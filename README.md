@@ -191,7 +191,8 @@ Each Bluetooth adapter emulates one controller, so the number of seats equals th
 
 - Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
 - Each input source (on-screen controller + keyboard, and each gamepad) can be sent to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
-- One person can cycle seats: hold `−` + `L3` and press `L`/`R` on a gamepad, or press `[` / `]` on the keyboard.
+- One device, several players taking turns: tap **1P / 2P / 3P** in the bar at the top, or on a gamepad hold the select button + press the left stick, then `L`/`R` (Xbox: View + LS + LB/RB, DualSense: Create + L3 + L1/R1). Keyboard: `[` / `]`. The **!** button next to the bar shows this with a picture.
+- Several devices: each device asks for its seat once and remembers it, so each player just uses their own gamepad on their turn. Seats picked by other devices are marked.
 - Inputs from different people on the same seat are merged, so one idle client no longer overrides another.
 - Rumble plays only on the gamepad driving that seat.
 - Recommended dongle: **ASUS USB-BT400** (Broadcom BCM20702). Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.

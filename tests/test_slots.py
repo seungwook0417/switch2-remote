@@ -297,11 +297,58 @@ def test_input_merge_and_status():
                 pass
 
 
+def test_seat_claims_and_validation():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1", "/org/bluez/hci2"])
+        server.init(nx_inst=fake)
+
+        # seat 형식·타입·범위 검증
+        assert server.parse_seat({"seat": []}) == set()
+        assert server.parse_seat({"seat": [1]}) == {1}
+        assert server.parse_seat({"seat": [2, 0, 2]}) == {0, 2}
+        for bad in (None, 0, "1", {"s": 0}, [True], [False], [1.0], ["1"], [-1], [3], [0] * 17):
+            try:
+                server.parse_seat({"seat": bad})
+                assert False, f"예외가 발생해야 함: {bad!r}"
+            except ValueError:
+                pass
+
+        # 최근 입력(inputs)이 전혀 없어도 seat 선택만으로 claimed 가 보고돼야 함
+        server.inputs.clear()
+        server.seats.clear()
+        server.seats[1] = server.parse_seat({"seat": [1]})
+        server.seats[2] = server.parse_seat({"seat": [0, 1]})
+
+        st1 = json.loads(server.status_msg(client_id=1, now=10.0))
+        assert st1["slots"][0]["users"] == 0
+        assert st1["slots"][0]["claimed"] == {"claimers": 1, "you": False}
+        assert st1["slots"][1]["claimed"] == {"claimers": 2, "you": True}
+        assert st1["slots"][2]["claimed"] == {"claimers": 0, "you": False}
+
+        st2 = json.loads(server.status_msg(client_id=2, now=10.0))
+        assert st2["slots"][0]["claimed"] == {"claimers": 1, "you": True}
+        assert st2["slots"][1]["claimed"] == {"claimers": 2, "you": True}
+
+        st3 = json.loads(server.status_msg(client_id=3, now=10.0))
+        assert st3["slots"][1]["claimed"] == {"claimers": 2, "you": False}
+
+        # client_id 없이 호출해도 하위 호환 유지 (you=False)
+        st_anon = json.loads(server.status_msg(now=10.0))
+        assert st_anon["slots"][1]["claimed"] == {"claimers": 2, "you": False}
+
+        # 클라이언트 이탈/해제 시 즉시 감소
+        server.seats.pop(1, None)
+        st2_after = json.loads(server.status_msg(client_id=2, now=10.0))
+        assert st2_after["slots"][1]["claimed"] == {"claimers": 1, "you": True}
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
     test_config_migration,
     test_input_merge_and_status,
+    test_seat_claims_and_validation,
 ]
 
 

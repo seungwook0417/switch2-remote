@@ -69,6 +69,7 @@ slots: list[Slot] = []
 clients: dict[object, int] = {}
 _next_client_id = 0
 inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -> (입력, monotonic 시각)
+seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
 
 
 def _is_mac(val):
@@ -268,6 +269,22 @@ def parse_slot(data, count=None):
     return s
 
 
+def parse_seat(data, count=None):
+    """WS 메시지 {"seat": [자리 목록]} 형식·타입·범위 검증."""
+    total = len(slots) if count is None else count
+    raw = data["seat"]
+    if not isinstance(raw, list) or len(raw) > max(total, 16):
+        raise ValueError("seat")
+    out = set()
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, int):
+            raise ValueError("seat")
+        if item < 0 or item >= total:
+            raise ValueError("seat")
+        out.add(item)
+    return out
+
+
 def rumble_amp(hexstr):
     """Switch HD 진동 8바이트(왼4·오른4) → 각 쪽 세기 0..1.
     한 쪽 4바이트: [1] 비트1-7 = 고주파 세기(최대 0xC8), [3] = 0x40 + 저주파 세기(최대 0x72)."""
@@ -413,6 +430,15 @@ def _check():
             assert False, f"잘못된 s 허용됨: {bad!r}"
         except ValueError:
             pass
+    # 자리 선택 목록 seat 검증: 빈 목록·중복 허용, 타입·범위·길이 위반 거부
+    assert parse_seat({"seat": []}, count=2) == set()
+    assert parse_seat({"seat": [1, 0, 1]}, count=2) == {0, 1}
+    for bad in (None, 0, "0", {}, [True], [False], [0.0], ["0"], [-1], [2], [0] * 17):
+        try:
+            parse_seat({"seat": bad}, count=2)
+            assert False, f"잘못된 seat 허용됨: {bad!r}"
+        except ValueError:
+            pass
 
 
 _check()
@@ -430,6 +456,7 @@ def init(nx_inst=None, max_slots=None):
     force_pair = os.environ.get("PAIR") == "1"  # PAIR=1 이면 모든 자리 페어링 대기
     slots = []
     inputs.clear()
+    seats.clear()
     for i, adapter_path in enumerate(adapters):
         scfg = ensure_cfg_slot(i)
         hci = adapter_path.rsplit("/", 1)[-1]
@@ -635,11 +662,14 @@ def status_msg(client_id=None, now=None):
             1 for (_, sid), (_, ts) in inputs.items()
             if sid == slot.slot_id and now - ts < USER_ACTIVE_SEC
         )
+        claimers = sum(1 for sset in seats.values() if slot.slot_id in sset)
+        you_claimed = client_id is not None and slot.slot_id in seats.get(client_id, ())
         slot_list.append({
             "state": st,
             "mode": slot.mode,
             "users": users,
             "pairing": not slot.addrs and st != "connected",
+            "claimed": {"claimers": claimers, "you": you_claimed},
         })
     s0 = slot_list[0] if slot_list else {"state": "unknown", "mode": "pro"}
     msg = {
@@ -702,6 +732,18 @@ async def ws_handler(req):
                     if not sock.closed:
                         await sock.send_str(status_msg(client_id))
                     continue
+                if "seat" in data:
+                    new_seats = parse_seat(data)
+                    changed = seats.get(client_id) != new_seats
+                    seats[client_id] = new_seats
+                    if changed:
+                        for s_sock, cid in list(clients.items()):
+                            if not s_sock.closed:
+                                try:
+                                    await s_sock.send_str(status_msg(cid))
+                                except (ConnectionError, RuntimeError):
+                                    pass
+                    continue
                 sid = parse_slot(data)
                 inp = parse_input(data)
             except (ValueError, TypeError, KeyError, OverflowError):
@@ -709,6 +751,7 @@ async def ws_handler(req):
             inputs[(client_id, sid)] = (inp, time.monotonic())
     finally:
         clients.pop(sock, None)
+        seats.pop(client_id, None)
         reporter.cancel()
         # 종료된 클라이언트의 입력만 제거해 다른 사용자의 입력은 유지
         for key in [k for k in inputs if k[0] == client_id]:
