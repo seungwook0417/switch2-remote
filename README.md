@@ -24,6 +24,7 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 - [Security Notice](#security-notice)
 - [File Structure](#file-structure)
 - [Trademarks](#trademarks)
+- [License](#license)
 
 ## Overview
 
@@ -283,3 +284,7 @@ nxbt/
 ## Trademarks
 
 Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with or endorsed by Nintendo.
+
+## License
+
+[MIT](LICENSE)
