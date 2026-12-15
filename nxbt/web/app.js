@@ -1,4 +1,5 @@
 const video = document.getElementById('video');
+const rumbleFx = document.getElementById('rumbleFx');
 const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
 const startBtn = document.getElementById('start');
@@ -8,6 +9,12 @@ function readStorage(key) {
 }
 function writeStorage(key, val) {
   try { localStorage.setItem(key, val); } catch {}
+}
+function readInt(key, min, max, fallback) {
+  const raw = readStorage(key);
+  if (raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
 }
 
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
@@ -67,8 +74,12 @@ const settingsDlg = document.getElementById('settingsDlg');
 const settingsClose = document.getElementById('settingsClose');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
+const swapAbOpt = document.getElementById('swapAbOpt');
+const deadzoneOpt = document.getElementById('deadzoneOpt');
+const deadzoneVal = document.getElementById('deadzoneVal');
 const qualitySel = document.getElementById('qualitySel');
 const statsOpt = document.getElementById('statsOpt');
+const rumbleVisOpt = document.getElementById('rumbleVisOpt');
 const langSel = document.getElementById('langSel');
 const modeDlg = document.getElementById('modeDlg');
 const modeTitle = document.getElementById('modeTitle');
@@ -76,8 +87,10 @@ const modeMsg = document.getElementById('modeMsg');
 const modeOk = document.getElementById('modeOk');
 
 settingsBtn.addEventListener('click', () => {
+  window.resetKeyboardInput?.();
   langSel.value = i18n.getLang();
   if (quality) qualitySel.value = quality;
+  syncRumbleVisOpt();
   settingsDlg.showModal();
 });
 settingsClose.addEventListener('click', () => settingsDlg.close());
@@ -106,6 +119,7 @@ const modeLabel = (m) => t(`mode_${m}`);
 const modeKeys = (m) => t(m === 'pro' ? 'keysPro' : 'keysJoycon');
 
 function openConfirm({ title, msg, okLabel, action }) {
+  window.resetKeyboardInput?.();
   pendingAction = action;
   modeTitle.textContent = title;
   modeMsg.textContent = msg;
@@ -261,19 +275,98 @@ function setStatsEnabled(on, save = true) {
 statsOpt.addEventListener('change', () => setStatsEnabled(statsOpt.checked));
 window.addEventListener('langchange', renderStats);
 
-// --- 입력: Gamepad API → WebSocket ---
-// 표준 매핑 인덱스 → Switch 버튼 (위치 기준: 아래=B, 오른쪽=A, 왼쪽=Y, 위=X)
+// --- 입력: Gamepad API + 터치 + 키보드 → WebSocket ---
+// 표준 매핑 인덱스 → Switch 버튼 (기본 위치 기준: 아래=B, 오른쪽=A, 왼쪽=Y, 위=X)
 const MAP = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'MINUS', 'PLUS', 'LS', 'RS',
              'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'HOME', 'CAPTURE'];
+// A/B 위치 바꾸기: 라벨 기준(아래=A, 오른쪽=B, 왼쪽=X, 위=Y)
+const MAP_SWAPPED = ['A', 'B', 'X', 'Y', ...MAP.slice(4)];
 const NEUTRAL = JSON.stringify({ b: [], l: [0, 0], r: [0, 0] });
-const axis = (v) => (Math.abs(v) < 0.08 ? 0 : Math.round(v * 100));
+
+let swapFace = readStorage('swapAB') === '1';
+swapAbOpt.checked = swapFace;
+swapAbOpt.addEventListener('change', () => {
+  swapFace = swapAbOpt.checked;
+  writeStorage('swapAB', swapFace ? '1' : '0');
+});
+
+let deadzonePct = readInt('deadzone', 0, 25, 8);
+let deadzone = deadzonePct / 100;
+function applyDeadzone(pct, save = true) {
+  deadzonePct = Math.max(0, Math.min(25, Math.round(Number(pct) || 0)));
+  deadzone = deadzonePct / 100;
+  const label = `${deadzonePct}%`;
+  deadzoneOpt.value = String(deadzonePct);
+  deadzoneOpt.setAttribute('aria-valuetext', label);
+  deadzoneVal.textContent = label;
+  if (save) writeStorage('deadzone', String(deadzonePct));
+}
+deadzoneOpt.addEventListener('input', () => applyDeadzone(deadzoneOpt.value));
+
+const axis = (v) => (!Number.isFinite(v) || Math.abs(v) < deadzone ? 0 : Math.round(v * 100) || 0);
 // Android 는 PS 버튼을 시스템이 가로채므로 Create(−) + Options(+) 동시 입력을 HOME 으로 대체
 const withHomeCombo = (b) =>
   b.includes('MINUS') && b.includes('PLUS') ? [...b.filter((x) => x !== 'MINUS' && x !== 'PLUS'), 'HOME'] : b;
 
 // 진동: 서버는 세기가 바뀔 때만 보내므로, 켜져 있는 동안 400ms 마다 다시 재생해 이어지게 함.
+// 진동 불가 환경(navigator.vibrate 및 vibrationActuator 없음)에서는 기본적으로 화면 가장자리 시각 피드백 표시.
 let rumble = [0, 0];
 let rumbleAt = 0;
+let rumbleVisPref = readStorage('rumbleVisual'); // '1' | '0' | null(자동)
+if (rumbleVisPref !== '1' && rumbleVisPref !== '0') rumbleVisPref = null;
+let rumbleFxTimer = null;
+let rumbleFxShownAt = 0;
+const RUMBLE_FX_MIN_MS = 180;
+const RUMBLE_FX_HOLD_MS = 450;
+
+function hasHardwareRumble(pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean)) {
+  return typeof navigator.vibrate === 'function' || pads.some((g) => Boolean(g.vibrationActuator));
+}
+function isRumbleVisualOn(pads) {
+  if (rumbleVisPref === '1') return true;
+  if (rumbleVisPref === '0') return false;
+  return !hasHardwareRumble(pads);
+}
+function syncRumbleVisOpt() {
+  rumbleVisOpt.checked = isRumbleVisualOn();
+}
+function clearVisualRumble() {
+  clearTimeout(rumbleFxTimer);
+  rumbleFxTimer = null;
+  rumbleFxShownAt = 0;
+  rumbleFx.classList.remove('on');
+}
+function triggerVisualRumble(l, r) {
+  const amp = Math.max(0, Math.min(1, Math.max(Number(l) || 0, Number(r) || 0)));
+  clearTimeout(rumbleFxTimer);
+  rumbleFxTimer = null;
+  if (amp > 0) {
+    const spread = Math.round(3 + amp * 13);
+    const blur = Math.round(10 + amp * 30);
+    const opacity = (0.25 + amp * 0.65).toFixed(2);
+    rumbleFx.style.setProperty('--rumble-spread', `${spread}px`);
+    rumbleFx.style.setProperty('--rumble-blur', `${blur}px`);
+    rumbleFx.style.setProperty('--rumble-opacity', opacity);
+    if (!rumbleFx.classList.contains('on')) {
+      rumbleFxShownAt = performance.now();
+      rumbleFx.classList.add('on');
+    }
+    rumbleFxTimer = setTimeout(clearVisualRumble, RUMBLE_FX_HOLD_MS);
+  } else if (rumbleFx.classList.contains('on')) {
+    const remain = RUMBLE_FX_MIN_MS - (performance.now() - rumbleFxShownAt);
+    if (remain > 0) {
+      rumbleFxTimer = setTimeout(clearVisualRumble, remain);
+    } else {
+      clearVisualRumble();
+    }
+  }
+}
+rumbleVisOpt.addEventListener('change', () => {
+  rumbleVisPref = rumbleVisOpt.checked ? '1' : '0';
+  writeStorage('rumbleVisual', rumbleVisPref);
+  if (!rumbleVisOpt.checked) clearVisualRumble();
+});
+
 function playRumble() {
   rumbleAt = performance.now();
   const [l, r] = rumble;
@@ -287,9 +380,15 @@ function playRumble() {
   } else if (document.body.classList.contains('tp-on')) {
     navigator.vibrate?.(Math.max(l, r) > 0.2 ? 600 : 0); // 폰 진동은 세기 조절이 안 됨: 약한 진동은 버림
   }
+  if (isRumbleVisualOn(pads)) {
+    triggerVisualRumble(l, r);
+  } else {
+    clearVisualRumble();
+  }
 }
 function stopRumble() {
   if (rumble[0] > 0 || rumble[1] > 0) { rumble = [0, 0]; playRumble(); }
+  clearVisualRumble();
 }
 function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -312,7 +411,8 @@ function connectWs() {
 }
 
 let padEvents = 0;
-window.addEventListener('gamepadconnected', () => { padEvents++; });
+window.addEventListener('gamepadconnected', () => { padEvents++; syncRumbleVisOpt(); });
+window.addEventListener('gamepaddisconnected', syncRumbleVisOpt);
 
 let lastMsg = NEUTRAL;
 let lastSent = 0;
@@ -321,15 +421,20 @@ function poll(tNow) {
   const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
   if ((rumble[0] > 0 || rumble[1] > 0) && tNow - rumbleAt > 400) playRumble();
   const ti = window.touchInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
+  const ki = window.keyboardInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
   window.updateTouchVisibility?.(Boolean(gp));
-  const touchStick = (s) => s[0] !== 0 || s[1] !== 0;
-  const touching = ti.buttons.size > 0 || touchStick(ti.l) || touchStick(ti.r);
-  if ((gp || touching) && ws?.readyState === WebSocket.OPEN) {
-    const b = new Set(gp ? MAP.filter((_, i) => gp.buttons[i]?.pressed) : []);
+  const nonZero = (s) => s[0] !== 0 || s[1] !== 0;
+  const touching = ti.buttons.size > 0 || nonZero(ti.l) || nonZero(ti.r);
+  const keying = ki.buttons.size > 0 || nonZero(ki.l) || nonZero(ki.r);
+  if ((gp || touching || keying) && ws?.readyState === WebSocket.OPEN) {
+    const activeMap = swapFace ? MAP_SWAPPED : MAP;
+    const b = new Set(gp ? activeMap.filter((_, i) => gp.buttons[i]?.pressed) : []);
     ti.buttons.forEach((x) => b.add(x));
-    // 스틱은 화면 스틱을 만지는 중이면 그 값, 아니면 패드 값 (Gamepad API 는 아래가 +, Switch 는 위가 +)
-    const pick = (touch, ax, ay) => (touchStick(touch) ? touch : gp ? [axis(gp.axes[ax]), -axis(gp.axes[ay])] : [0, 0]);
-    const msg = JSON.stringify({ b: withHomeCombo([...b]), l: pick(ti.l, 0, 1), r: pick(ti.r, 2, 3) });
+    ki.buttons.forEach((x) => b.add(x));
+    // 스틱은 터치 → 키보드 → 패드 순으로 0 이 아닌 값 우선 (Gamepad API 는 아래가 +, Switch 는 위가 +)
+    const pick = (touch, kbd, ax, ay) =>
+      (nonZero(touch) ? touch : nonZero(kbd) ? kbd : gp ? [axis(gp.axes[ax]), -axis(gp.axes[ay])] : [0, 0]);
+    const msg = JSON.stringify({ b: withHomeCombo([...b]), l: pick(ti.l, ki.l, 0, 1), r: pick(ti.r, ki.r, 2, 3) });
     // 바뀔 때 즉시, 그 외엔 100ms 마다 유지 신호 (서버는 300ms 무입력이면 중립 처리)
     if (msg !== lastMsg || tNow - lastSent > 100) {
       ws.send(msg);
@@ -360,7 +465,7 @@ function poll(tNow) {
 const sendNeutral = () => {
   if (lastMsg !== NEUTRAL && ws?.readyState === WebSocket.OPEN) { ws.send(NEUTRAL); lastMsg = NEUTRAL; }
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sendNeutral(); prevStats = null; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sendNeutral(); clearVisualRumble(); prevStats = null; } });
 window.addEventListener('blur', sendNeutral);
 
 startBtn.addEventListener('click', async () => {
@@ -371,6 +476,8 @@ startBtn.addEventListener('click', async () => {
   await navigator.wakeLock?.request('screen').catch(() => {});
 });
 
+applyDeadzone(deadzonePct, false);
+syncRumbleVisOpt();
 setStatsEnabled(statsOn, false);
 startVideo();
 connectWs();

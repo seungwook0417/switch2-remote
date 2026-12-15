@@ -60,6 +60,29 @@
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field input[type="checkbox"] { inline-size: 20px; block-size: 20px; margin: 0; accent-color: #4af; cursor: pointer; }
+  .range-field { display: flex; flex-direction: column; gap: 2px; }
+  .range-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .range-head output { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .range-field input[type="range"] { width: 100%; min-block-size: 44px; margin: 0; accent-color: #4af; cursor: pointer; }
+  .keymap { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .keymap caption { text-align: left; color: #bbb; font-size: 12px; margin-bottom: 6px; }
+  .keymap th, .keymap td { padding: 5px 6px; border-bottom: 1px solid #2b2b2b; text-align: left; vertical-align: middle; }
+  .keymap thead th { color: #bbb; font-weight: 600; border-bottom-color: #444; }
+  .keymap tbody th { font-weight: 500; color: #ddd; width: 46%; }
+  .keymap tbody tr:last-child th, .keymap tbody tr:last-child td { border-bottom: 0; }
+  .kbd-keys { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+  .key-item { display: inline-flex; align-items: center; gap: 2px; }
+  .keymap kbd { display: inline-block; padding: 1px 5px; border: 1px solid #4a4a4a; border-radius: 4px; background: #242424;
+                color: #f0f0f0; font: 500 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .key-dir { color: #aaa; font-size: 11px; }
+  /* --- 진동 시각 피드백 (하드웨어 진동 불가 환경용 화면 가장자리 테두리) --- */
+  #rumbleFx { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+              box-shadow: inset 0 0 var(--rumble-blur, 20px) var(--rumble-spread, 6px) #4af; }
+  #rumbleFx.on { opacity: var(--rumble-opacity, .5); }
+  @media (prefers-reduced-motion: no-preference) {
+    #rumbleFx { transition: opacity .22s ease-out; }
+    #rumbleFx.on { transition: opacity .06s ease-in; }
+  }
   #modeMsg { margin: 10px 0 16px; color: #ccc; text-wrap: pretty; }
   #modeDlg .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   #modeDlg button { min-inline-size: 72px; min-block-size: 44px; padding: 8px 16px; border: 1px solid #555; border-radius: 8px;
@@ -71,11 +94,11 @@
   }
   /* --- 화면 컨트롤러 --- */
   /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135 를 넘지 않게 */
-  #tp { --u: min(1vmin, 100vw / 135); display: none; position: fixed; inset: 0; z-index: 1;
+  #tp { --tp-scale: 1; --tp-opacity: .6; --u: calc(min(1vmin, 100vw / 135) * var(--tp-scale, 1)); display: none; position: fixed; inset: 0; z-index: 1;
         flex-direction: column; justify-content: space-between;
         /* 위쪽은 상태줄·도구 버튼 아래로 */
         padding: max(calc(var(--u) * 3), calc(56px + env(safe-area-inset-top, 0px))) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
-        opacity: .6; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        opacity: var(--tp-opacity, .6); pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body.tp-on #tp { display: flex; }
   #tp .row { display: flex; justify-content: space-between; align-items: center; }
   #tp .sl, #tp .sr, #tp .mid, #tp .lm, #tp .rm { display: flex; align-items: center; gap: calc(var(--u) * 3); }
@@ -99,13 +122,14 @@
   /* 폴드 안쪽 화면처럼 정사각형에 가까우면: 영상은 위, 컨트롤러는 영상 아래 여백에 (겹치지 않음) */
   @media (max-aspect-ratio: 4/3) {
     body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
-    body.tp-on #tp { --u: min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54); top: calc(100vw * 9 / 16);
+    body.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
   }
 </style>
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
+<div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
 <div id="hud">
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
@@ -138,6 +162,51 @@
       </select>
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+    <label class="toggle-field" for="swapAbOpt">
+      <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
+      <input id="swapAbOpt" type="checkbox">
+    </label>
+    <div class="range-field">
+      <div class="range-head">
+        <label for="deadzoneOpt" data-i18n="deadzone">스틱 데드존</label>
+        <output id="deadzoneVal" for="deadzoneOpt">8%</output>
+      </div>
+      <input id="deadzoneOpt" type="range" min="0" max="25" step="1" value="8" aria-valuetext="8%">
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secTouch">화면 컨트롤러</legend>
+    <div class="range-field">
+      <div class="range-head">
+        <label for="tpScaleOpt" data-i18n="tpScale">버튼 크기</label>
+        <output id="tpScaleVal" for="tpScaleOpt">100%</output>
+      </div>
+      <input id="tpScaleOpt" type="range" min="70" max="140" step="1" value="100" aria-valuetext="100%">
+    </div>
+    <div class="range-field">
+      <div class="range-head">
+        <label for="tpOpacityOpt" data-i18n="tpOpacity">불투명도</label>
+        <output id="tpOpacityVal" for="tpOpacityOpt">60%</output>
+      </div>
+      <input id="tpOpacityOpt" type="range" min="20" max="100" step="1" value="60" aria-valuetext="60%">
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secKeyboard">키보드</legend>
+    <label class="toggle-field" for="kbdOpt">
+      <span data-i18n="kbdToggle">키보드 입력</span>
+      <input id="kbdOpt" type="checkbox" checked>
+    </label>
+    <table class="keymap">
+      <caption data-i18n="kbdMapCaption">기본 키 매핑</caption>
+      <thead>
+        <tr>
+          <th scope="col" data-i18n="kbdColControl">Switch 입력</th>
+          <th scope="col" data-i18n="kbdColKey">키</th>
+        </tr>
+      </thead>
+      <tbody id="kbdMapBody"></tbody>
+    </table>
   </fieldset>
   <fieldset>
     <legend data-i18n="secQuality">화질</legend>
@@ -156,6 +225,10 @@
     <label class="toggle-field" for="statsOpt">
       <span data-i18n="statsToggle">통계 오버레이</span>
       <input id="statsOpt" type="checkbox">
+    </label>
+    <label class="toggle-field" for="rumbleVisOpt">
+      <span data-i18n="rumbleVisual">진동 시각 피드백</span>
+      <input id="rumbleVisOpt" type="checkbox">
     </label>
   </fieldset>
   <fieldset>
@@ -205,6 +278,7 @@
   </div>
 </div>
 <script src="i18n.js"></script>
+<script src="keyboard.js"></script>
 <script src="app.js"></script>
 <script src="touch.js"></script>
 </body>

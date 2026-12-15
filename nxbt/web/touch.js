@@ -122,3 +122,52 @@ tpToggle.addEventListener('click', () => {
 // 새 패드를 연결하면 수동 선택을 풀고 자동으로 돌아감
 window.addEventListener('gamepadconnected', () => { pref = null; try { localStorage.removeItem('touchpad'); } catch {} });
 updateTouchVisibility(false);
+
+// 레이아웃 설정: 버튼 크기(70~140%, 기본 100) · 불투명도(20~100%, 기본 60) → CSS 변수로 즉시 반영
+function readTouchInt(key, min, max, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveTouchVal(key, val) {
+  try { localStorage.setItem(key, String(val)); } catch {}
+}
+
+const tpScaleOpt = document.getElementById('tpScaleOpt');
+const tpScaleVal = document.getElementById('tpScaleVal');
+const tpOpacityOpt = document.getElementById('tpOpacityOpt');
+const tpOpacityVal = document.getElementById('tpOpacityVal');
+
+function applyTouchScale(pct, save = true) {
+  const v = Math.max(70, Math.min(140, Math.round(Number(pct) || 100)));
+  const label = `${v}%`;
+  tp.style.setProperty('--tp-scale', String(v / 100));
+  if (tpScaleOpt) {
+    tpScaleOpt.value = String(v);
+    tpScaleOpt.setAttribute('aria-valuetext', label);
+  }
+  if (tpScaleVal) tpScaleVal.textContent = label;
+  if (save) saveTouchVal('tpScale', v);
+}
+
+function applyTouchOpacity(pct, save = true) {
+  const v = Math.max(20, Math.min(100, Math.round(Number(pct) || 60)));
+  const label = `${v}%`;
+  tp.style.setProperty('--tp-opacity', String(v / 100));
+  if (tpOpacityOpt) {
+    tpOpacityOpt.value = String(v);
+    tpOpacityOpt.setAttribute('aria-valuetext', label);
+  }
+  if (tpOpacityVal) tpOpacityVal.textContent = label;
+  if (save) saveTouchVal('tpOpacity', v);
+}
+
+if (tpScaleOpt) tpScaleOpt.addEventListener('input', () => applyTouchScale(tpScaleOpt.value));
+if (tpOpacityOpt) tpOpacityOpt.addEventListener('input', () => applyTouchOpacity(tpOpacityOpt.value));
+applyTouchScale(readTouchInt('tpScale', 70, 140, 100), false);
+applyTouchOpacity(readTouchInt('tpOpacity', 20, 100, 60), false);
