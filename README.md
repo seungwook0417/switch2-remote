@@ -43,7 +43,7 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 
 The web client works as an installable fullscreen PWA. In addition to Pro Controller mode, it supports sideways Joy-Con L and Joy-Con R modes for games that require one sideways Joy-Con per player (such as two-player play on one system in *Clubhouse Games: 51 Worldwide Classics*).
 
-One Bluetooth adapter emulates one controller at a time. Multi-player remote sessions on a single host would require a second adapter, which is not currently supported.
+One Bluetooth adapter emulates one controller. Remote multiplayer uses one adapter per seat (up to 4); see [Multiple Players (Experimental)](#multiple-players-experimental).
 
 ## How It Works
 
