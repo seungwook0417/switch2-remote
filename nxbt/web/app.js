@@ -101,7 +101,14 @@ const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
 const qualitySel = document.getElementById('qualitySel');
+const lowlatOpt = document.getElementById('lowlatOpt');
 const statsOpt = document.getElementById('statsOpt');
+
+// 네이티브 <input type="checkbox" switch> 미지원 브라우저(Chromium/Firefox)용 role="switch" + CSS 폴백
+if (lowlatOpt && !('switch' in HTMLInputElement.prototype)) {
+  document.documentElement.classList.add('no-switch');
+  lowlatOpt.setAttribute('role', 'switch');
+}
 const rumbleVisOpt = document.getElementById('rumbleVisOpt');
 const langSel = document.getElementById('langSel');
 const modeDlg = document.getElementById('modeDlg');
@@ -114,6 +121,7 @@ settingsBtn.addEventListener('click', () => {
   window.resetTouchInput?.();
   langSel.value = i18n.getLang();
   if (quality) qualitySel.value = quality;
+  if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
   syncRumbleVisOpt();
   renderSlotsPanel(true);
   settingsDlg.showModal();
@@ -139,6 +147,7 @@ let ws;
 let switchState = 'unknown';
 let mode = null;
 let quality = null;
+let lowlat = null;
 let slotsInfo = []; // [{ state, mode, users, pairing, claimed }, ...]
 let youId = null;
 let pendingAction = null;
@@ -1086,6 +1095,18 @@ qualitySel.addEventListener('change', () => {
   pc?.retry();
 });
 
+lowlatOpt?.addEventListener('change', () => {
+  if (ws?.readyState !== WebSocket.OPEN) {
+    lowlatOpt.checked = (lowlat ?? 'on') === 'on';
+    return;
+  }
+  const next = lowlatOpt.checked ? 'on' : 'off';
+  lowlat = next;
+  ws.send(JSON.stringify({ lowlat: next }));
+  // 인코더 재시작 직후 새 스트림에 바로 붙도록 한 번 재연결 유도
+  pc?.retry();
+});
+
 modeDlg.addEventListener('close', () => {
   const choice = modeDlg.returnValue;
   modeDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
@@ -1110,78 +1131,237 @@ modeDlg.addEventListener('close', () => {
   }
 });
 
-// --- 통계 오버레이 (WebRTC inbound-rtp + WS 입력 RTT) ---
+// --- 입력 전용 WebRTC DataChannel (UDP 우선, 불가/끊김 시 자동 WS 폴백) ---
+let inputPc = null;
+let inputDc = null;
+let dcUnavailable = false;
+let dcRetryTimer = null;
+let inputSeq = 0;
+
+const isDcOpen = () => Boolean(inputDc && inputDc.readyState === 'open');
+const currentInputPath = () => t(isDcOpen() ? 'inputPath_dc' : 'inputPath_ws');
+
+function closeInputDc() {
+  clearTimeout(dcRetryTimer);
+  dcRetryTimer = null;
+  const dc = inputDc;
+  const dpc = inputPc;
+  inputDc = null;
+  inputPc = null;
+  if (dc) { try { dc.close(); } catch {} }
+  if (dpc) { try { dpc.close(); } catch {} }
+  renderStats();
+}
+
+function scheduleInputDcRetry() {
+  if (dcUnavailable || ws?.readyState !== WebSocket.OPEN || dcRetryTimer) return;
+  dcRetryTimer = setTimeout(() => {
+    dcRetryTimer = null;
+    startInputDc();
+  }, 5000);
+}
+
+async function startInputDc() {
+  if (dcUnavailable || typeof RTCPeerConnection !== 'function' || ws?.readyState !== WebSocket.OPEN) return;
+  closeInputDc();
+  // 외부 STUN 금지: 호스트 ICE 후보만 수집
+  const dpc = new RTCPeerConnection({ iceServers: [] });
+  inputPc = dpc;
+  const dc = dpc.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
+  inputDc = dc;
+  const onDrop = () => {
+    if (inputPc !== dpc) return;
+    closeInputDc();
+    scheduleInputDcRetry();
+  };
+  dc.onopen = () => {
+    if (inputDc !== dc) return;
+    if (statsOn) sendInputPing();
+    renderStats();
+  };
+  dc.onmessage = (e) => {
+    try {
+      const m = JSON.parse(e.data);
+      handlePong(m);
+    } catch {}
+  };
+  dc.onclose = onDrop;
+  dc.onerror = onDrop;
+  dpc.onconnectionstatechange = () => {
+    const s = dpc.connectionState;
+    if (s === 'failed' || s === 'disconnected' || s === 'closed') onDrop();
+  };
+  try {
+    await dpc.setLocalDescription(await dpc.createOffer());
+    await new Promise((done) => {
+      if (dpc.iceGatheringState === 'complete') return done();
+      dpc.onicegatheringstatechange = () => dpc.iceGatheringState === 'complete' && done();
+      setTimeout(done, 1500);
+    });
+    if (inputPc !== dpc || ws?.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({
+      dc_offer: {
+        type: dpc.localDescription.type,
+        sdp: dpc.localDescription.sdp,
+      },
+    }));
+  } catch (err) {
+    console.warn(err);
+    onDrop();
+  }
+}
+
+// --- 통계 오버레이 (WebRTC inbound-rtp + rVFC 표시 지연 + 입력 경로/RTT) ---
 let statsOn = readStorage('stats') === '1';
 let statsTimer = null;
 let prevStats = null;
-let lastStats = { res: '-', fps: '-', bitrate: '-', jitter: '-', buf: '-', loss: '-' };
+const EMPTY_STATS = () => ({
+  res: '-', fps: '-', bitrate: '-', dec: '-',
+  vrtt: '-', jitter: '-', buf: '-', loss: '-',
+  decMs: '-', procMs: '-', dispMs: '-',
+});
+let lastStats = EMPTY_STATS();
 let inputRtt = null;
+let rvfcId = null;
+let rvfcSum = 0;
+let rvfcCount = 0;
+
+function stopRvfc() {
+  if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+    try { video.cancelVideoFrameCallback(rvfcId); } catch {}
+  }
+  rvfcId = null;
+  rvfcSum = 0;
+  rvfcCount = 0;
+}
+
+function startRvfc() {
+  if (!statsOn || document.hidden || rvfcId !== null) return;
+  if (typeof video.requestVideoFrameCallback !== 'function') return;
+  const onFrame = (_now, meta) => {
+    rvfcId = null;
+    if (!statsOn || document.hidden) return;
+    if (meta && Number.isFinite(meta.expectedDisplayTime) && Number.isFinite(meta.receiveTime)) {
+      const d = meta.expectedDisplayTime - meta.receiveTime;
+      if (d >= 0 && d < 5000) {
+        rvfcSum += d;
+        rvfcCount++;
+      }
+    }
+    rvfcId = video.requestVideoFrameCallback(onFrame);
+  };
+  rvfcId = video.requestVideoFrameCallback(onFrame);
+}
+
+function sendInputPing() {
+  const payload = JSON.stringify({ ping: performance.now() });
+  if (isDcOpen()) {
+    try { inputDc.send(payload); return; } catch {}
+  }
+  if (ws?.readyState === WebSocket.OPEN) ws.send(payload);
+}
+
+function handlePong(m) {
+  if (m && typeof m.pong === 'number' && Number.isFinite(m.pong)) {
+    const rtt = performance.now() - m.pong;
+    if (rtt >= 0 && rtt < 10000) {
+      inputRtt = rtt;
+      renderStats();
+    }
+  }
+}
 
 function formatBitrate(bps) {
   if (!Number.isFinite(bps) || bps < 0) return '-';
   return bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`;
 }
 
+function intervalAvgMs(same, curSum, curCnt, prevSum, prevCnt) {
+  if (same && Number.isFinite(curSum) && Number.isFinite(curCnt) &&
+      Number.isFinite(prevSum) && Number.isFinite(prevCnt)) {
+    const ds = curSum - prevSum;
+    const dc = curCnt - prevCnt;
+    if (ds >= 0 && dc > 0) return (ds / dc) * 1000;
+  }
+  if (Number.isFinite(curSum) && Number.isFinite(curCnt) && curCnt > 0) {
+    return (curSum / curCnt) * 1000;
+  }
+  return NaN;
+}
+
 function renderStats() {
   if (!statsOn) return;
   const rtt = Number.isFinite(inputRtt) ? inputRtt.toFixed(1) : '-';
+  const path = currentInputPath();
   statsEl.textContent = [
     t('statsLine1', lastStats),
     t('statsLine2', lastStats),
-    t('statsLine3', { rtt }),
+    t('statsLine3', lastStats),
+    t('statsLine4', { path, rtt }),
   ].join('\n');
 }
 
 async function sampleStats() {
   if (!statsOn || document.hidden) { prevStats = null; return; }
-  if (ws?.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ ping: performance.now() }));
-  }
+  startRvfc();
+  sendInputPing();
+  const dispMs = rvfcCount > 0 ? rvfcSum / rvfcCount : NaN;
+  rvfcSum = 0;
+  rvfcCount = 0;
   const curPc = pc;
   if (!curPc || curPc.connectionState !== 'connected') {
     prevStats = null;
-    lastStats = { res: '-', fps: '-', bitrate: '-', jitter: '-', buf: '-', loss: '-' };
+    lastStats = EMPTY_STATS();
     renderStats();
     return;
   }
   try {
     const report = await curPc.getStats();
     let v = null;
+    let selectedPairId = null;
+    let fallbackPair = null;
     report.forEach((r) => {
       if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') v = r;
+      else if (r.type === 'transport' && r.selectedCandidatePairId) selectedPairId = r.selectedCandidatePairId;
+      else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) fallbackPair = r;
     });
     if (!v || curPc !== pc) return;
+    const pair = (selectedPairId && report.get(selectedPairId)) || fallbackPair;
+    const vrttMs = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : NaN;
     const same = prevStats && prevStats.pc === curPc && v.timestamp > prevStats.ts;
     let bps = NaN;
     if (same && Number.isFinite(v.bytesReceived) && v.bytesReceived >= prevStats.bytes) {
       bps = ((v.bytesReceived - prevStats.bytes) * 8) / ((v.timestamp - prevStats.ts) / 1000);
     }
-    // 최근 1초 구간의 평균 버퍼 지연(ms)을 우선 계산하고, 첫 샘플은 누적 평균 사용
-    let bufMs = NaN;
-    if (same && Number.isFinite(v.jitterBufferDelay) && Number.isFinite(v.jitterBufferEmittedCount)) {
-      const dDelay = v.jitterBufferDelay - prevStats.jbDelay;
-      const dCount = v.jitterBufferEmittedCount - prevStats.jbCount;
-      if (dDelay >= 0 && dCount > 0) bufMs = (dDelay / dCount) * 1000;
-    }
-    if (!Number.isFinite(bufMs) && Number.isFinite(v.jitterBufferDelay) && v.jitterBufferEmittedCount > 0) {
-      bufMs = (v.jitterBufferDelay / v.jitterBufferEmittedCount) * 1000;
-    }
+    const bufMs = intervalAvgMs(same, v.jitterBufferDelay, v.jitterBufferEmittedCount, prevStats?.jbDelay, prevStats?.jbCount);
+    const decMs = intervalAvgMs(same, v.totalDecodeTime, v.framesDecoded, prevStats?.decodeTime, prevStats?.framesDecoded);
+    const procMs = intervalAvgMs(same, v.totalProcessingDelay, v.framesDecoded, prevStats?.procDelay, prevStats?.framesDecoded);
     prevStats = {
       pc: curPc,
       ts: v.timestamp,
       bytes: v.bytesReceived ?? 0,
-      jbDelay: v.jitterBufferDelay ?? 0,
-      jbCount: v.jitterBufferEmittedCount ?? 0,
+      jbDelay: v.jitterBufferDelay,
+      jbCount: v.jitterBufferEmittedCount,
+      decodeTime: v.totalDecodeTime,
+      procDelay: v.totalProcessingDelay,
+      framesDecoded: v.framesDecoded,
     };
     const w = v.frameWidth || video.videoWidth;
     const h = v.frameHeight || video.videoHeight;
+    const dec = typeof v.decoderImplementation === 'string' && v.decoderImplementation.trim()
+      ? v.decoderImplementation.trim() : '-';
     lastStats = {
       res: w && h ? `${w}×${h}` : '-',
       fps: Number.isFinite(v.framesPerSecond) ? Math.round(v.framesPerSecond) : '-',
       bitrate: formatBitrate(bps),
+      dec,
+      vrtt: Number.isFinite(vrttMs) ? vrttMs.toFixed(1) : '-',
       jitter: Number.isFinite(v.jitter) ? (v.jitter * 1000).toFixed(1) : '-',
       buf: Number.isFinite(bufMs) ? bufMs.toFixed(1) : '-',
       loss: Number.isFinite(v.packetsLost) ? v.packetsLost : '-',
+      decMs: Number.isFinite(decMs) ? decMs.toFixed(1) : '-',
+      procMs: Number.isFinite(procMs) ? procMs.toFixed(1) : '-',
+      dispMs: Number.isFinite(dispMs) ? dispMs.toFixed(1) : '-',
     };
     renderStats();
   } catch {}
@@ -1195,7 +1375,9 @@ function setStatsEnabled(on, save = true) {
   clearInterval(statsTimer);
   statsTimer = null;
   prevStats = null;
+  stopRvfc();
   if (statsOn) {
+    startRvfc();
     renderStats();
     sampleStats();
     statsTimer = setInterval(sampleStats, 1000);
@@ -1217,7 +1399,7 @@ const MAP = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'MINUS', 'PLUS', 'LS', 'R
              'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'HOME', 'CAPTURE'];
 // A/B 위치 바꾸기: 라벨 기준(아래=A, 오른쪽=B, 왼쪽=X, 위=Y)
 const MAP_SWAPPED = ['A', 'B', 'X', 'Y', ...MAP.slice(4)];
-const neutralPayload = (sid) => JSON.stringify(isMultiSlot() ? { b: [], l: [0, 0], r: [0, 0], s: sid } : { b: [], l: [0, 0], r: [0, 0] });
+const neutralBase = (sid) => (isMultiSlot() ? { b: [], l: [0, 0], r: [0, 0], s: sid } : { b: [], l: [0, 0], r: [0, 0] });
 
 let swapFace = readStorage('swapAB') === '1';
 swapAbOpt.checked = swapFace;
@@ -1374,14 +1556,28 @@ function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => {
     lastSentSeatJson = null;
-    if (statsOn) ws.send(JSON.stringify({ ping: performance.now() }));
+    inputSeq = 0;
+    dcUnavailable = false;
+    startInputDc();
+    if (statsOn) sendInputPing();
     syncSeatClaim(true);
   };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (typeof m.pong === 'number' && Number.isFinite(m.pong)) {
-      const rtt = performance.now() - m.pong;
-      if (rtt >= 0) { inputRtt = rtt; renderStats(); }
+    handlePong(m);
+    if (m.dc_unavailable) {
+      dcUnavailable = true;
+      closeInputDc();
+    }
+    if (m.dc_error) {
+      closeInputDc();
+      scheduleInputDcRetry();
+    }
+    if (m.dc_answer && inputPc && inputPc.signalingState === 'have-local-offer') {
+      inputPc.setRemoteDescription(m.dc_answer).catch(() => {
+        closeInputDc();
+        scheduleInputDcRetry();
+      });
     }
     if (typeof m.you === 'number') youId = m.you;
     if (Array.isArray(m.slots)) {
@@ -1393,6 +1589,10 @@ function connectWs() {
     }
     if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) modeSel.value = mode; }
     if (m.quality && m.quality !== quality) { quality = m.quality; qualitySel.value = quality; }
+    if ((m.lowlat === 'on' || m.lowlat === 'off') && m.lowlat !== lowlat) {
+      lowlat = m.lowlat;
+      if (lowlatOpt) lowlatOpt.checked = lowlat === 'on';
+    }
     if (Array.isArray(m.rumble)) {
       const sid = Number.isInteger(m.s) && m.s >= 0 ? m.s : 0;
       slotRumble.set(sid, { amp: [Number(m.rumble[0]) || 0, Number(m.rumble[1]) || 0], at: performance.now() });
@@ -1403,6 +1603,7 @@ function connectWs() {
     lastSentSeatJson = null;
     switchState = 'bridge_closed';
     inputRtt = null;
+    closeInputDc();
     renderStats();
     stopAllRumble();
     setTimeout(connectWs, 1000);
@@ -1414,6 +1615,7 @@ let lastBarSourceKey = KBD_TOUCH_KEY;
 window.addEventListener('gamepadconnected', () => {
   padEvents++;
   const pads = getPads();
+  syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
   renderSlotShortcutHint(pads);
@@ -1422,6 +1624,7 @@ window.addEventListener('gamepadconnected', () => {
 });
 window.addEventListener('gamepaddisconnected', () => {
   const pads = getPads();
+  syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
   renderSlotShortcutHint(pads);
@@ -1429,9 +1632,13 @@ window.addEventListener('gamepaddisconnected', () => {
   syncSeatClaim(false, pads);
 });
 
-const lastSlotInput = new Map(); // slotId -> { msg, sentAt, neutral }
+const lastSlotInput = new Map(); // slotId -> { sig, bKey, sentAt, keepaliveAt, neutral }
 const nonZero = (s) => s[0] !== 0 || s[1] !== 0;
 const pickAbs = (a, b) => (Math.abs(b) > Math.abs(a) ? b : a);
+const STICK_MIN_INTERVAL_MS = 4;
+let inputLoopTimer = null;
+let inputLoopMs = 0;
+let pendingStickTimer = null;
 
 function getBucket(buckets, sid) {
   let b = buckets.get(sid);
@@ -1442,15 +1649,38 @@ function getBucket(buckets, sid) {
   return b;
 }
 
-function poll(tNow) {
-  const pads = getPads();
-  const gp = primaryPad(pads);
-  for (const [sid, entry] of slotRumble) {
-    if ((entry.amp[0] > 0 || entry.amp[1] > 0) && tNow - entry.at > 400) playSlotRumble(sid, pads);
+function sendInputPacket(baseObj, { forceWs = false, alsoWs = false } = {}) {
+  const wsOpen = ws?.readyState === WebSocket.OPEN;
+  const dcOpen = isDcOpen();
+  if (!wsOpen && !dcOpen) return null;
+  const wire = JSON.stringify({ ...baseObj, seq: ++inputSeq });
+  let sentVia = null;
+  if (!forceWs && dcOpen) {
+    try {
+      inputDc.send(wire);
+      sentVia = 'dc';
+    } catch {}
   }
+  if ((forceWs || alsoWs || sentVia === null) && wsOpen) {
+    ws.send(wire);
+    sentVia = sentVia === 'dc' ? 'both' : 'ws';
+  }
+  return sentVia;
+}
+
+function scheduleTrailingInput() {
+  if (pendingStickTimer || document.hidden) return;
+  pendingStickTimer = setTimeout(() => {
+    pendingStickTimer = null;
+    flushInput();
+  }, STICK_MIN_INTERVAL_MS);
+}
+
+function flushInput(tNow = performance.now()) {
+  if (document.hidden) return;
+  const pads = getPads();
   const ti = window.touchInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
   const ki = window.keyboardInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
-  window.updateTouchVisibility?.(pads.length > 0);
   const touching = ti.buttons.size > 0 || nonZero(ti.l) || nonZero(ti.r);
   const keying = ki.buttons.size > 0 || nonZero(ki.l) || nonZero(ki.r);
 
@@ -1501,31 +1731,91 @@ function poll(tNow) {
     bucket.kr = ki.r;
   }
 
-  if (ws?.readyState === WebSocket.OPEN) {
+  if (ws?.readyState === WebSocket.OPEN || isDcOpen()) {
     for (const [sid, bucket] of buckets) {
       // 같은 자리에 묶인 소스끼리는 스틱 터치 → 키보드 → 패드 순 우선
       const l = nonZero(bucket.tl) ? bucket.tl : nonZero(bucket.kl) ? bucket.kl : bucket.pl;
       const r = nonZero(bucket.tr) ? bucket.tr : nonZero(bucket.kr) ? bucket.kr : bucket.pr;
-      const b = withHomeCombo([...bucket.buttons]);
+      const b = withHomeCombo([...bucket.buttons]).sort();
       const isNeu = b.length === 0 && !nonZero(l) && !nonZero(r);
-      const msg = JSON.stringify(multi ? { b, l, r, s: sid } : { b, l, r });
+      const baseObj = multi ? { b, l, r, s: sid } : { b, l, r };
+      const sig = JSON.stringify(baseObj);
+      const bKey = b.join(',');
       const prev = lastSlotInput.get(sid);
-      // 바뀔 때 즉시, 그 외엔 100ms 마다 유지 신호 (서버는 300ms 무입력이면 중립 처리)
-      if (!prev || msg !== prev.msg || tNow - prev.sentAt > 100) {
-        ws.send(msg);
-        lastSlotInput.set(sid, { msg, sentAt: tNow, neutral: isNeu });
+      const changed = !prev || sig !== prev.sig;
+      const urgent = !prev || bKey !== prev.bKey || isNeu !== prev.neutral;
+      if (changed) {
+        if (urgent || tNow - prev.sentAt >= STICK_MIN_INTERVAL_MS) {
+          // 중립 복귀 또는 100ms 주기 도달 시 DC 유실 대비 WS 동시 전송(동일 seq 로 서버가 중복 무시)
+          const alsoWs = Boolean(
+            (isNeu && prev && !prev.neutral) ||
+            (prev && tNow - prev.keepaliveAt >= 100)
+          );
+          const via = sendInputPacket(baseObj, { alsoWs });
+          if (via) {
+            const kaAt = (via === 'ws' || via === 'both') ? tNow : (prev ? prev.keepaliveAt : tNow);
+            lastSlotInput.set(sid, { sig, bKey, sentAt: tNow, keepaliveAt: kaAt, neutral: isNeu });
+          }
+        } else {
+          scheduleTrailingInput();
+        }
+      } else if (tNow - prev.keepaliveAt >= 100) {
+        // 100ms 마다 WS 로도 유지 신호(DC 유실 시 복구 + 서버 300ms stale 방지)
+        const via = sendInputPacket(baseObj, { forceWs: true });
+        if (via) {
+          lastSlotInput.set(sid, { ...prev, sentAt: tNow, keepaliveAt: tNow });
+        }
       }
     }
     for (const [sid, prev] of lastSlotInput) {
       if (!buckets.has(sid) && !prev.neutral) {
-        // 손을 떼거나 자리를 옮긴 순간 한 번만 중립을 보냄 (서버가 병합하므로 다른 사용자 입력은 보존)
-        const nMsg = neutralPayload(sid);
-        ws.send(nMsg);
-        lastSlotInput.set(sid, { msg: nMsg, sentAt: tNow, neutral: true });
+        // 손을 떼거나 자리를 옮긴 순간 중립을 DC+WS 로 전송해 버튼 해제 유실 방지
+        const baseObj = neutralBase(sid);
+        const sig = JSON.stringify(baseObj);
+        const via = sendInputPacket(baseObj, { alsoWs: true });
+        if (via) {
+          lastSlotInput.set(sid, { sig, bKey: '', sentAt: tNow, keepaliveAt: tNow, neutral: true });
+        }
       }
     }
   }
+}
 
+function stopInputLoop() {
+  clearInterval(inputLoopTimer);
+  inputLoopTimer = null;
+  inputLoopMs = 0;
+  clearTimeout(pendingStickTimer);
+  pendingStickTimer = null;
+}
+
+function syncInputLoop(hasPads = getPads().length > 0) {
+  if (document.hidden) {
+    stopInputLoop();
+    return;
+  }
+  // 게임패드 연결 시 4ms(250Hz) 폴링, 미연결 시 키보드/터치는 이벤트 즉시 전송 + 50ms keepalive 타이머
+  const targetMs = hasPads ? 4 : 50;
+  if (inputLoopTimer && inputLoopMs === targetMs) return;
+  clearInterval(inputLoopTimer);
+  inputLoopMs = targetMs;
+  inputLoopTimer = setInterval(() => flushInput(), targetMs);
+}
+
+window.notifyInputChange = () => {
+  if (!document.hidden) flushInput();
+};
+
+function renderFrame(tNow) {
+  const pads = getPads();
+  const gp = primaryPad(pads);
+  syncInputLoop(pads.length > 0);
+  for (const [sid, entry] of slotRumble) {
+    if ((entry.amp[0] > 0 || entry.amp[1] > 0) && tNow - entry.at > 400) playSlotRumble(sid, pads);
+  }
+  window.updateTouchVisibility?.(pads.length > 0);
+
+  const multi = isMultiSlot();
   if (multi) {
     const curBarSrc = barSourceKey(pads);
     if (curBarSrc !== lastBarSourceKey) {
@@ -1546,6 +1836,7 @@ function poll(tNow) {
     n: padEvents,
   });
   const videoText = i18n.has(videoStateKey) ? t(videoStateKey) : videoStateKey.replace(/^video_/, '');
+  const path = currentInputPath();
   let sw, padText, text;
   if (multi) {
     const mySeat = slotName(getSourceSlot(barSourceKey(pads)));
@@ -1559,30 +1850,44 @@ function poll(tNow) {
     } else {
       padText = `${t('padNone', { diag })} (${slotName(getSourceSlot(KBD_TOUCH_KEY))})`;
     }
-    text = t('statusLineMulti', { seat: mySeat, sw, video: videoText, pad: padText });
+    text = t('statusLineMulti', { seat: mySeat, sw, video: videoText, path, pad: padText });
   } else {
     padText = gp ? gpShortName(gp)
       : document.body.classList.contains('tp-on') ? t('touchpad') : t('padNone', { diag });
     const swText = i18n.has(`sw_${switchState}`) ? t(`sw_${switchState}`) : switchState;
     sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
-    text = t('statusLine', { sw, video: videoText, pad: padText });
+    text = t('statusLine', { sw, video: videoText, path, pad: padText });
   }
   if (statusEl.textContent !== text) statusEl.textContent = text;
-  requestAnimationFrame(poll);
+  requestAnimationFrame(renderFrame);
 }
 
 const sendNeutral = () => {
-  if (ws?.readyState !== WebSocket.OPEN) return;
+  if (ws?.readyState !== WebSocket.OPEN && !isDcOpen()) return;
   const now = performance.now();
   for (const [sid, prev] of lastSlotInput) {
     if (!prev.neutral) {
-      const nMsg = neutralPayload(sid);
-      ws.send(nMsg);
-      lastSlotInput.set(sid, { msg: nMsg, sentAt: now, neutral: true });
+      const baseObj = neutralBase(sid);
+      const sig = JSON.stringify(baseObj);
+      const via = sendInputPacket(baseObj, { alsoWs: true });
+      if (via) {
+        lastSlotInput.set(sid, { sig, bKey: '', sentAt: now, keepaliveAt: now, neutral: true });
+      }
     }
   }
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sendNeutral(); clearVisualRumble(); prevStats = null; } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopInputLoop();
+    sendNeutral();
+    clearVisualRumble();
+    prevStats = null;
+    stopRvfc();
+  } else {
+    syncInputLoop();
+    if (statsOn) startRvfc();
+  }
+});
 window.addEventListener('blur', sendNeutral);
 
 startBtn.addEventListener('click', async () => {
@@ -1619,4 +1924,5 @@ console.assert(detectPadKind('') === 'generic', 'detectPadKind: empty');
 
 startVideo();
 connectWs();
-requestAnimationFrame(poll);
+syncInputLoop();
+requestAnimationFrame(renderFrame);

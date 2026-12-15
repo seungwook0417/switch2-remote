@@ -15,6 +15,15 @@ import aiohttp
 from aiohttp import web
 import nxbt
 
+try:
+    from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+    HAS_AIORTC = True
+    _AIORTC_ERR = None
+except Exception as _err:
+    RTCConfiguration = RTCPeerConnection = RTCSessionDescription = None
+    HAS_AIORTC = False
+    _AIORTC_ERR = _err
+
 WEB = Path(__file__).parent / "web"
 FILES = {"": "index.html", "index.html": "index.html", "i18n.js": "i18n.js",
          "keyboard.js": "keyboard.js", "app.js": "app.js", "touch.js": "touch.js",
@@ -38,10 +47,13 @@ CFG = BT_DIR / "switch2-remote.json"
 _MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
-# 화질 프리셋: 공유 볼륨(/config/quality)에 쓰면 encoder/run.sh 가 감지해 ffmpeg 를 재시작
+# 화질 프리셋·저지연 인코딩: 공유 볼륨(/config/*)에 쓰면 encoder/run.sh 가 감지해 ffmpeg 를 재시작
 QUALITIES = ("1080p60", "1080p60-low", "720p60", "720p30")
 DEFAULT_QUALITY = "1080p60"
 QUALITY_FILE = Path("/config/quality")
+LOWLAT_VALUES = ("on", "off")
+DEFAULT_LOWLAT = "on"
+LOWLAT_FILE = Path("/config/lowlat")
 
 
 @dataclass
@@ -69,7 +81,9 @@ slots: list[Slot] = []
 clients: dict[object, int] = {}
 _next_client_id = 0
 inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -> (입력, monotonic 시각)
+input_seqs: dict[tuple[int, int], int] = {}  # (client_id, slot_id) -> 마지막 반영 순번(seq)
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
+client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
 
 
 def _is_mac(val):
@@ -238,6 +252,29 @@ def set_quality(new):
         print(f"화질 저장 실패: {e}", flush=True)
 
 
+def read_lowlat():
+    try:
+        v = LOWLAT_FILE.read_text().strip()
+        if v in LOWLAT_VALUES:
+            return v
+    except OSError:
+        pass
+    return DEFAULT_LOWLAT
+
+
+def set_lowlat(new):
+    if not isinstance(new, str) or new not in LOWLAT_VALUES:
+        raise ValueError(new)
+    try:
+        LOWLAT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = LOWLAT_FILE.with_suffix(".tmp")
+        tmp.write_text(new + "\n")
+        os.replace(tmp, LOWLAT_FILE)
+        print(f"저지연 인코딩 변경: {new}", flush=True)
+    except OSError as e:
+        print(f"저지연 인코딩 저장 실패: {e}", flush=True)
+
+
 def make_packet():
     """빈 nxbt 입력 패킷 생성 (런타임에는 nx.create_input_packet 사용)."""
     if nx is not None:
@@ -316,6 +353,16 @@ SIDEWAYS = {
 }
 SHOULDER = {"L": "SL", "ZL": "SL", "R": "SR", "ZR": "SR"}
 DPAD_VEC = {"DPAD_UP": (0, 100), "DPAD_DOWN": (0, -100), "DPAD_LEFT": (-100, 0), "DPAD_RIGHT": (100, 0)}
+
+
+def parse_seq(data):
+    """입력 메시지 순번 seq(선택) 검증: 음이 아닌 정수만 허용."""
+    if "seq" not in data:
+        return None
+    seq = data["seq"]
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+        raise ValueError("seq")
+    return seq
 
 
 def parse_input(msg):
@@ -456,6 +503,7 @@ def init(nx_inst=None, max_slots=None):
     force_pair = os.environ.get("PAIR") == "1"  # PAIR=1 이면 모든 자리 페어링 대기
     slots = []
     inputs.clear()
+    input_seqs.clear()
     seats.clear()
     for i, adapter_path in enumerate(adapters):
         scfg = ensure_cfg_slot(i)
@@ -568,6 +616,37 @@ async def _probe_addrs(slot):
         slot.addrs = found
 
 
+def push_slot_input(slot, now=None, neutral=None):
+    """지정 자리의 유효 입력을 병합해 즉시 nxbt 에 반영 (연결 상태일 때만)."""
+    if slot.recreating or slot_state(slot) != "connected":
+        return False
+    ts = time.monotonic() if now is None else now
+    entries = [v for (_, sid), v in inputs.items() if sid == slot.slot_id]
+    merged = merge_inputs(entries, ts)
+    pkt = to_packet(merged, slot.mode) if merged is not None else (
+        neutral if neutral is not None else make_packet()
+    )
+    nx.set_controller_input(slot.idx, pkt)
+    return True
+
+
+def apply_client_input(client_id, data, now=None):
+    """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영."""
+    sid = parse_slot(data)
+    inp = parse_input(data)
+    seq = parse_seq(data)
+    key = (client_id, sid)
+    if seq is not None:
+        prev = input_seqs.get(key)
+        if prev is not None and seq <= prev:
+            return False
+        input_seqs[key] = seq
+    ts = time.monotonic() if now is None else now
+    inputs[key] = (inp, ts)
+    push_slot_input(slots[sid], now=ts)
+    return True
+
+
 async def pump():
     neutral = make_packet()
     while True:
@@ -597,10 +676,7 @@ async def pump():
                 schedule_recreate(slot, recreate_slot, slot, reason="retry")
                 continue
             if s == "connected":
-                entries = [v for (_, sid), v in inputs.items() if sid == slot.slot_id]
-                merged = merge_inputs(entries, now)
-                pkt = to_packet(merged, slot.mode) if merged is not None else neutral
-                nx.set_controller_input(slot.idx, pkt)
+                push_slot_input(slot, now=now, neutral=neutral)
         await asyncio.sleep(1 / HZ)
 
 
@@ -677,15 +753,111 @@ def status_msg(client_id=None, now=None):
         "state": s0["state"],  # 하위 호환용(자리 0)
         "mode": s0["mode"],
         "quality": read_quality(),
+        "lowlat": read_lowlat(),
     }
     if client_id is not None:
         msg["you"] = client_id
     return json.dumps(msg)
 
 
+def _valid_ping_val(v):
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
+
+
+async def _close_pc(pc):
+    try:
+        await pc.close()
+    except Exception:
+        pass
+
+
+async def handle_dc_offer(client_id, offer, sock):
+    """WS 위로 SDP offer/answer 를 교환해 입력 전용 WebRTC DataChannel(호스트 ICE 후보만) 수립."""
+    if not HAS_AIORTC:
+        if not sock.closed:
+            try:
+                await sock.send_str(json.dumps({"dc_unavailable": True}))
+            except (ConnectionError, RuntimeError):
+                pass
+        return
+    if not isinstance(offer, dict):
+        return
+    sdp = offer.get("sdp")
+    typ = offer.get("type")
+    if not isinstance(sdp, str) or typ != "offer" or len(sdp) > 65536:
+        return
+
+    prev_pc = client_pcs.pop(client_id, None)
+    if prev_pc is not None:
+        asyncio.create_task(_close_pc(prev_pc))
+
+    # 외부 STUN 금지: iceServers=[] 로 호스트 후보만 수집
+    pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+    client_pcs[client_id] = pc
+
+    @pc.on("datachannel")
+    def on_datachannel(channel):
+        if channel.label != "input":
+            return
+
+        @channel.on("message")
+        def on_message(message):
+            if client_pcs.get(client_id) is not pc:
+                return
+            if not isinstance(message, str) or len(message) > 4096:
+                return
+            try:
+                data = json.loads(message, parse_constant=_reject_const)
+                if not isinstance(data, dict):
+                    return
+                if "ping" in data:
+                    v = data["ping"]
+                    if _valid_ping_val(v) and channel.readyState == "open":
+                        try:
+                            channel.send(json.dumps({"pong": v}))
+                        except Exception:
+                            pass
+                    return
+                apply_client_input(client_id, data)
+            except (ValueError, TypeError, KeyError, OverflowError):
+                return
+
+    @pc.on("connectionstatechange")
+    async def on_conn_state():
+        if pc.connectionState in ("failed", "closed"):
+            if client_pcs.get(client_id) is pc:
+                client_pcs.pop(client_id, None)
+            await _close_pc(pc)
+
+    try:
+        await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type=typ))
+        answer = await pc.createAnswer()
+        await pc.setLocalDescription(answer)
+        if client_pcs.get(client_id) is not pc or sock.closed:
+            await _close_pc(pc)
+            return
+        await sock.send_str(json.dumps({
+            "dc_answer": {
+                "type": pc.localDescription.type,
+                "sdp": pc.localDescription.sdp,
+            }
+        }))
+    except Exception as e:
+        print(f"DC 시그널링 실패(client {client_id}): {e}", flush=True)
+        if client_pcs.get(client_id) is pc:
+            client_pcs.pop(client_id, None)
+        await _close_pc(pc)
+        if not sock.closed:
+            try:
+                await sock.send_str(json.dumps({"dc_error": True}))
+            except (ConnectionError, RuntimeError):
+                pass
+
+
 async def ws_handler(req):
     global _next_client_id
-    sock = web.WebSocketResponse(heartbeat=5, max_msg_size=4096)
+    # WebRTC SDP offer 수용을 위해 max_msg_size=65536 (일반 메시지는 아래에서 4096B 제한)
+    sock = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
     await sock.prepare(req)
     _next_client_id += 1
     client_id = _next_client_id
@@ -708,10 +880,15 @@ async def ws_handler(req):
                 data = json.loads(m.data, parse_constant=_reject_const)
                 if not isinstance(data, dict):
                     continue
+                if "dc_offer" in data:
+                    asyncio.create_task(handle_dc_offer(client_id, data["dc_offer"], sock))
+                    continue
+                if len(m.data) > 4096:
+                    continue
                 if "ping" in data:
                     v = data["ping"]
                     # 입력 RTT 측정: 유한 숫자만 회신 (bool 은 int 하위 타입이라 제외)
-                    if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and not sock.closed:
+                    if _valid_ping_val(v) and not sock.closed:
                         await sock.send_str(json.dumps({"pong": v}))
                     continue
                 if "pair" in data:
@@ -732,6 +909,11 @@ async def ws_handler(req):
                     if not sock.closed:
                         await sock.send_str(status_msg(client_id))
                     continue
+                if "lowlat" in data:
+                    set_lowlat(data["lowlat"])
+                    if not sock.closed:
+                        await sock.send_str(status_msg(client_id))
+                    continue
                 if "seat" in data:
                     new_seats = parse_seat(data)
                     changed = seats.get(client_id) != new_seats
@@ -744,18 +926,26 @@ async def ws_handler(req):
                                 except (ConnectionError, RuntimeError):
                                     pass
                     continue
-                sid = parse_slot(data)
-                inp = parse_input(data)
+                apply_client_input(client_id, data)
             except (ValueError, TypeError, KeyError, OverflowError):
                 continue
-            inputs[(client_id, sid)] = (inp, time.monotonic())
     finally:
         clients.pop(sock, None)
         seats.pop(client_id, None)
         reporter.cancel()
-        # 종료된 클라이언트의 입력만 제거해 다른 사용자의 입력은 유지
+        pc = client_pcs.pop(client_id, None)
+        if pc is not None:
+            asyncio.create_task(_close_pc(pc))
+        # 종료된 클라이언트의 입력·순번만 제거해 다른 사용자의 입력은 유지하고 즉시 반영
+        affected = set()
         for key in [k for k in inputs if k[0] == client_id]:
             inputs.pop(key, None)
+            affected.add(key[1])
+        for key in [k for k in input_seqs if k[0] == client_id]:
+            input_seqs.pop(key, None)
+        for sid in affected:
+            if 0 <= sid < len(slots):
+                push_slot_input(slots[sid])
     return sock
 
 
@@ -780,16 +970,26 @@ async def start_pump(app):
     app["class"] = asyncio.create_task(class_guard())
 
 
+async def stop_pcs(app):
+    pcs = list(client_pcs.values())
+    client_pcs.clear()
+    if pcs:
+        await asyncio.gather(*(_close_pc(pc) for pc in pcs), return_exceptions=True)
+
+
 def make_app():
     app = web.Application()
     app.router.add_get("/ws", ws_handler)
     app.router.add_post("/whep", whep)
     app.router.add_get("/{name:.*}", static)
     app.on_startup.append(start_pump)
+    app.on_shutdown.append(stop_pcs)
     return app
 
 
 def main():
+    if not HAS_AIORTC:
+        print(f"aiortc 미사용 (WS 전용으로 동작): {_AIORTC_ERR}", flush=True)
     init()
     # 기본은 LAN 전체에 공개. tailscale serve 등 앞단 프록시만 쓰려면 HOST=127.0.0.1
     web.run_app(

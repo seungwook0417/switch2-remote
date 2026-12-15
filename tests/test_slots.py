@@ -1,4 +1,5 @@
 """하드웨어 없이 가짜 nx 객체로 server.py 의 멀티 슬롯 동작을 검증하는 자기완결 테스트."""
+import asyncio
 import importlib.util
 import json
 import os
@@ -32,6 +33,7 @@ def _install_stubs():
                 def __init__(self, *a, **kw):
                     self.router = types.SimpleNamespace(add_get=lambda *x, **y: None, add_post=lambda *x, **y: None)
                     self.on_startup = []
+                    self.on_shutdown = []
 
             fake_aio.WSMsgType = _WSMsgType
             fake_aio.ClientSession = _Dummy
@@ -152,6 +154,7 @@ def _setup_env(tmp):
     server.SYS_BT = sys_bt
     server.CFG = bt_dir / "switch2-remote.json"
     server.QUALITY_FILE = tmp / "quality"
+    server.LOWLAT_FILE = tmp / "lowlat"
     os.environ.pop("PAIR", None)
     os.environ.pop("SLOTS", None)
     return bt_dir, sys_bt
@@ -343,12 +346,161 @@ def test_seat_claims_and_validation():
         assert st2_after["slots"][1]["claimed"] == {"claimers": 1, "you": True}
 
 
+def test_immediate_input_and_seq():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        assert fake.sent == []
+
+        # 1) pump() 없이도 입력 도착 시 즉시 nx.set_controller_input 호출
+        assert server.apply_client_input(1, {"b": ["A"], "l": [80, 0], "r": [0, 0], "seq": 1}, now=100.0) is True
+        assert len(fake.sent) == 1
+        idx, pkt = fake.sent[-1]
+        assert idx == slots[0].idx and pkt["A"] is True and pkt["L_STICK"]["X_VALUE"] == 80
+
+        # 2) 다른 클라이언트 입력과 즉시 병합 반영
+        assert server.apply_client_input(2, {"b": ["B"], "l": [-20, 90], "r": [0, 0], "seq": 1}, now=100.01) is True
+        assert len(fake.sent) == 2
+        _, pkt2 = fake.sent[-1]
+        assert pkt2["A"] is True and pkt2["B"] is True
+        assert pkt2["L_STICK"]["X_VALUE"] == 80 and pkt2["L_STICK"]["Y_VALUE"] == 90
+
+        # 3) 버튼 해제(seq=3) 즉시 반영 후, 뒤늦게 도착한 오래된/중복 seq(2, 3) 무시
+        assert server.apply_client_input(1, {"b": [], "l": [0, 0], "r": [0, 0], "seq": 3}, now=100.02) is True
+        assert len(fake.sent) == 3
+        assert fake.sent[-1][1]["A"] is False and fake.sent[-1][1]["B"] is True
+
+        assert server.apply_client_input(1, {"b": ["A"], "l": [100, 0], "r": [0, 0], "seq": 2}, now=100.03) is False
+        assert server.apply_client_input(1, {"b": ["A"], "l": [100, 0], "r": [0, 0], "seq": 3}, now=100.04) is False
+        assert len(fake.sent) == 3  # 오래된/중복 seq 는 set_controller_input 호출 안 함
+
+        # 더 큰 seq=4 는 다시 반영
+        assert server.apply_client_input(1, {"b": ["X"], "l": [0, 0], "r": [0, 0], "seq": 4}, now=100.05) is True
+        assert len(fake.sent) == 4 and fake.sent[-1][1]["X"] is True
+
+        # 잘못된 seq 타입·범위 거부
+        for bad in (-1, True, False, 1.5, "1", None):
+            try:
+                server.parse_seq({"seq": bad})
+                assert False, f"잘못된 seq 허용됨: {bad!r}"
+            except ValueError:
+                pass
+
+        # 미연결 슬롯은 에러 없이 저장만 하고 set_controller_input 미호출
+        fake.state[slots[1].idx]["state"] = "connecting"
+        before = len(fake.sent)
+        assert server.apply_client_input(1, {"b": ["Y"], "l": [0, 0], "r": [0, 0], "s": 1, "seq": 1}, now=100.06) is True
+        assert len(fake.sent) == before
+
+
+def test_lowlat_setting_and_dc_fallback():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        server.init(nx_inst=fake)
+
+        # 기본값 on 및 status 포함 확인
+        assert server.read_lowlat() == "on"
+        st = json.loads(server.status_msg(client_id=1, now=10.0))
+        assert st["lowlat"] == "on"
+
+        # off 저장·읽기·status 반영
+        server.set_lowlat("off")
+        assert server.LOWLAT_FILE.read_text().strip() == "off"
+        assert server.read_lowlat() == "off"
+        assert json.loads(server.status_msg(client_id=1, now=10.0))["lowlat"] == "off"
+
+        # on 복구 및 잘못된 값 거부
+        server.set_lowlat("on")
+        assert server.read_lowlat() == "on"
+        for bad in ("yes", "true", True, False, 1, None):
+            try:
+                server.set_lowlat(bad)
+                assert False, f"잘못된 lowlat 허용됨: {bad!r}"
+            except ValueError:
+                pass
+
+        # aiortc 미설치/비활성 환경에서도 WS 폴백 응답 정상 동작
+        sent_msgs = []
+
+        class _FakeSock:
+            closed = False
+
+            async def send_str(self, s):
+                sent_msgs.append(json.loads(s))
+
+        orig_has = server.HAS_AIORTC
+        server.HAS_AIORTC = False
+        try:
+            asyncio.run(server.handle_dc_offer(1, {"type": "offer", "sdp": "v=0\r\n"}, _FakeSock()))
+        finally:
+            server.HAS_AIORTC = orig_has
+        assert sent_msgs == [{"dc_unavailable": True}]
+
+
+def test_ws_handler_immediate_and_lowlat():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        slots = server.init(nx_inst=fake)
+
+        incoming = [
+            json.dumps({"lowlat": "off"}),
+            json.dumps({"b": ["A"], "l": [50, -50], "r": [0, 0], "seq": 1}),
+            json.dumps({"b": ["B"], "l": [0, 0], "r": [0, 0], "seq": 1}),  # 중복 seq 무시
+            json.dumps({"ping": 12.5}),
+        ]
+        outgoing = []
+
+        class _FakeWS:
+            def __init__(self, *a, **kw):
+                self.closed = False
+
+            async def prepare(self, req):
+                return self
+
+            async def send_str(self, data):
+                outgoing.append(json.loads(data))
+
+            def __aiter__(self):
+                self._it = iter(incoming)
+                return self
+
+            async def __anext__(self):
+                try:
+                    raw = next(self._it)
+                except StopIteration:
+                    self.closed = True
+                    raise StopAsyncIteration
+                return types.SimpleNamespace(type=server.aiohttp.WSMsgType.TEXT, data=raw)
+
+        orig_ws = server.web.WebSocketResponse
+        server.web.WebSocketResponse = _FakeWS
+        try:
+            asyncio.run(server.ws_handler(None))
+        finally:
+            server.web.WebSocketResponse = orig_ws
+
+        # lowlat=off 가 파일과 상태 회신에 반영됨
+        assert server.read_lowlat() == "off"
+        assert any(m.get("lowlat") == "off" for m in outgoing)
+        assert any(m.get("pong") == 12.5 for m in outgoing)
+        # WS 입력 1회 즉시 반영 + 연결 종료 시 중립 1회 즉시 반영 (중복 seq=1 은 무시 → 총 2회)
+        assert len(fake.sent) == 2
+        assert fake.sent[0][0] == slots[0].idx and fake.sent[0][1]["A"] is True and fake.sent[0][1]["B"] is False
+        assert fake.sent[1][0] == slots[0].idx and fake.sent[1][1]["A"] is False
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
     test_config_migration,
     test_input_merge_and_status,
     test_seat_claims_and_validation,
+    test_immediate_input_and_seq,
+    test_lowlat_setting_and_dc_fallback,
+    test_ws_handler_immediate_and_lowlat,
 ]
 
 

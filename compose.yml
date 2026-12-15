@@ -22,6 +22,7 @@ services:
       MTX_RTSPADDRESS: 127.0.0.1:8554
       MTX_WEBRTCADDRESS: 127.0.0.1:8889   # 시그널링은 nxbt 브리지가 /whep 로 프록시
       MTX_WEBRTCLOCALUDPADDRESS: :8189    # 미디어 UDP (Tailscale 경유)
+      MTX_UDPMAXPAYLOADSIZE: "1200"       # Tailscale MTU 1280 대응 (WebRTC RTP 페이로드 상한 1164B)
       MTX_RTMP: "no"
       MTX_HLS: "no"
       MTX_SRT: "no"
@@ -42,6 +43,7 @@ services:
       VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
       AUDIO_DEVICE: ${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
       VAAPI_DEVICE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
+      CAPTURE_FORMAT: ${CAPTURE_FORMAT:-auto}  # auto(nv12→yuyv422→mjpeg 자동 감지) | nv12 | yuyv422 | mjpeg
     volumes:
       - config:/config
     depends_on: [mediamtx]

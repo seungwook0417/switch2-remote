@@ -214,6 +214,27 @@
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field input[type="checkbox"] { inline-size: 20px; block-size: 20px; margin: 0; accent-color: #4af; cursor: pointer; }
+  .switch-block { display: flex; flex-direction: column; gap: 2px; }
+  .toggle-field input[type="checkbox"][switch] { inline-size: auto; block-size: auto; accent-color: #4af; margin: 0; cursor: pointer; }
+  .no-switch .toggle-field input[type="checkbox"][switch] {
+    appearance: none; -webkit-appearance: none; flex: none; position: relative;
+    inline-size: 44px; block-size: 24px; border: 1px solid #666; border-radius: 999px; background: #2a2a2a;
+  }
+  .no-switch .toggle-field input[type="checkbox"][switch]::before {
+    content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px;
+    inline-size: 18px; block-size: 18px; border-radius: 50%; background: #ddd;
+  }
+  .no-switch .toggle-field input[type="checkbox"][switch]:checked { background: #4af; border-color: #4af; }
+  .no-switch .toggle-field input[type="checkbox"][switch]:checked::before { transform: translateX(20px); background: #07131f; }
+  @media (prefers-reduced-motion: no-preference) {
+    .no-switch .toggle-field input[type="checkbox"][switch],
+    .no-switch .toggle-field input[type="checkbox"][switch]::before { transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+  }
+  @media (forced-colors: active) {
+    .no-switch .toggle-field input[type="checkbox"][switch]::before { background: ButtonText; }
+    .no-switch .toggle-field input[type="checkbox"][switch]:checked { background: Highlight; border-color: Highlight; }
+    .no-switch .toggle-field input[type="checkbox"][switch]:checked::before { background: HighlightText; }
+  }
   .range-field { display: flex; flex-direction: column; gap: 2px; }
   .range-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .range-head output { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -415,6 +436,13 @@
         <option value="720p60" data-i18n="qualityOpt_720p60">720p 60fps · 5Mbps</option>
         <option value="720p30" data-i18n="qualityOpt_720p30">720p 30fps · 2.5Mbps (저대역)</option>
       </select>
+    </div>
+    <div class="switch-block">
+      <label class="toggle-field" for="lowlatOpt">
+        <span data-i18n="lowlatToggle">저지연 인코딩</span>
+        <input id="lowlatOpt" type="checkbox" switch checked aria-describedby="lowlatHint">
+      </label>
+      <p id="lowlatHint" class="slot-hint" data-i18n="lowlatHint">지연을 줄이는 대신 화질이 약간 떨어질 수 있습니다.</p>
     </div>
   </fieldset>
   <fieldset>

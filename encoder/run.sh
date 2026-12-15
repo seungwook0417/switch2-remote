@@ -1,10 +1,20 @@
 #!/bin/sh
-# /config/quality 프리셋을 감시하며 VAAPI H.264 + Opus RTSP 인코더(ffmpeg)를 관리
+# /config/quality · /config/lowlat 설정을 감시하며 VAAPI H.264 + Opus RTSP 인코더(ffmpeg)를 관리
 VIDEO_DEVICE=${VIDEO_DEVICE:-/dev/video0}
 AUDIO_DEVICE=${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
 VAAPI_DEVICE=${VAAPI_DEVICE:-/dev/dri/renderD128}
+CAPTURE_FORMAT=${CAPTURE_FORMAT:-auto}
 QUALITY_FILE=/config/quality
+LOWLAT_FILE=/config/lowlat
+CAPTURE_CACHE_FILE=/config/capture_format_detected
 PID=
+CAPT_FMT=mjpeg
+CAPT_CACHED=0
+PROBE_FRAMES=0
+LOWLAT_FALLBACK=0
+LOWLAT_TRIED_FALLBACK=0
+LAST_LOWLAT=off
+START_TS=0
 
 read_quality() {
   q=
@@ -15,6 +25,103 @@ read_quality() {
     1080p60|1080p60-low|720p60|720p30) printf '%s\n' "$q" ;;
     *) printf '%s\n' "1080p60" ;;
   esac
+}
+
+read_lowlat() {
+  ll=
+  if [ -r "$LOWLAT_FILE" ]; then
+    ll=$(tr -d ' \t\r\n' < "$LOWLAT_FILE" 2>/dev/null)
+  fi
+  case "$ll" in
+    on|off) printf '%s\n' "$ll" ;;
+    *) printf '%s\n' "on" ;;
+  esac
+}
+
+effective_lowlat() {
+  if [ "$LOWLAT_FALLBACK" -eq 1 ]; then
+    printf '%s\n' "off"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+save_capture_cache() {
+  tmp="${CAPTURE_CACHE_FILE}.tmp"
+  if printf '%s\n' "$1" > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$CAPTURE_CACHE_FILE" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+  fi
+}
+
+probe_capture_format() {
+  fmt=$1
+  PROBE_FRAMES=0
+  if command -v timeout >/dev/null 2>&1; then
+    out=$(timeout 6 ffmpeg -hide_banner -loglevel error -nostats -progress pipe:1 \
+      -f v4l2 -input_format "$fmt" -video_size 1920x1080 -framerate 60 \
+      -i "$VIDEO_DEVICE" -t 2 -an -f null - 2>/dev/null) || return 1
+  else
+    out=$(ffmpeg -hide_banner -loglevel error -nostats -progress pipe:1 \
+      -f v4l2 -input_format "$fmt" -video_size 1920x1080 -framerate 60 \
+      -i "$VIDEO_DEVICE" -t 2 -an -f null - 2>/dev/null) || return 1
+  fi
+  frames=0
+  old_ifs=$IFS
+  IFS='
+'
+  for line in $out; do
+    case "$line" in
+      frame=*)
+        val=$(printf '%s' "${line#frame=}" | tr -d ' \t\r')
+        case "$val" in
+          ''|*[!0-9]*) ;;
+          *) frames=$val ;;
+        esac
+        ;;
+    esac
+  done
+  IFS=$old_ifs
+  PROBE_FRAMES=$frames
+  # 2초 캡처에서 60fps 근처(90프레임 이상, ~45fps+)가 나와야 채택 (30fps=60프레임과 구분)
+  [ "$frames" -ge 90 ] 2>/dev/null
+}
+
+resolve_capture_format() {
+  req=$(printf '%s' "$CAPTURE_FORMAT" | tr -d ' \t\r\n')
+  case "$req" in
+    yuyv) req=yuyv422 ;;
+  esac
+  case "$req" in
+    nv12|yuyv422|mjpeg)
+      CAPT_FMT=$req
+      CAPT_CACHED=0
+      echo "encoder: capture format $CAPT_FMT (configured)"
+      return 0
+      ;;
+  esac
+  if [ -r "$CAPTURE_CACHE_FILE" ]; then
+    cached=$(tr -d ' \t\r\n' < "$CAPTURE_CACHE_FILE" 2>/dev/null)
+    case "$cached" in
+      nv12|yuyv422|mjpeg)
+        CAPT_FMT=$cached
+        CAPT_CACHED=1
+        echo "encoder: capture format $CAPT_FMT (cached)"
+        return 0
+        ;;
+    esac
+  fi
+  CAPT_CACHED=0
+  for fmt in nv12 yuyv422 mjpeg; do
+    if probe_capture_format "$fmt"; then
+      CAPT_FMT=$fmt
+      save_capture_cache "$fmt"
+      echo "encoder: capture format $CAPT_FMT (auto-detected, ${PROBE_FRAMES} frames/2s)"
+      return 0
+    fi
+    echo "encoder: capture probe $fmt skipped (${PROBE_FRAMES} frames/2s)"
+  done
+  CAPT_FMT=mjpeg
+  echo "encoder: capture format mjpeg (fallback)"
 }
 
 is_alive() {
@@ -31,28 +138,40 @@ is_alive() {
 
 start_ffmpeg() {
   preset=$1
+  lowlat=$2
+  # nv12 입력은 format=nv12 가 변환 없이 통과, yuyv422/mjpeg 는 NV12 로 변환 후 VAAPI 업로드
   case "$preset" in
-    1080p60-low) vf="format=nv12,hwupload";                          fps=60; gop=120; rate="6M" ;;
-    720p60)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=60; gop=120; rate="5M" ;;
-    720p30)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=30; gop=60;  rate="2.5M" ;;
-    *)           vf="format=nv12,hwupload";                          fps=60; gop=120; rate="10M" ;;
+    1080p60-low) vf="format=nv12,hwupload";                          fps=60; gop=120; rate="6M";   buf="1500k" ;;
+    720p60)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=60; gop=120; rate="5M";   buf="1250k" ;;
+    720p30)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=30; gop=60;  rate="2.5M"; buf="625k" ;;
+    *)           vf="format=nv12,hwupload";                          fps=60; gop=120; rate="10M";  buf="2500k" ;;
   esac
 
   set -- \
     -hide_banner -loglevel warning \
-    -fflags nobuffer -thread_queue_size 64 \
-    -f v4l2 -input_format mjpeg -video_size 1920x1080 -framerate 60 -i "$VIDEO_DEVICE" \
-    -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE" \
+    -fflags nobuffer -thread_queue_size 64
+  if [ "$CAPT_FMT" = "mjpeg" ]; then
+    set -- "$@" -flags low_delay
+  fi
+  set -- "$@" \
+    -f v4l2 -input_format "$CAPT_FMT" -video_size 1920x1080 -framerate 60 -i "$VIDEO_DEVICE" \
+    -fflags nobuffer -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE" \
     -vaapi_device "$VAAPI_DEVICE" -vf "$vf" \
     -c:v h264_vaapi -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+  if [ "$lowlat" = "on" ]; then
+    set -- "$@" -async_depth 1 -rc_mode CBR -bufsize "$buf"
+  fi
   if [ "$fps" -eq 30 ]; then
     set -- "$@" -r 30
   fi
   set -- "$@" \
-    -c:a libopus -b:a 128k -application lowdelay \
+    -c:a libopus -b:a 128k -application lowdelay -frame_duration 10 \
+    -flush_packets 1 -max_delay 0 \
     -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/switch
 
-  echo "encoder: $preset (${fps}fps, $rate)"
+  LAST_LOWLAT=$lowlat
+  START_TS=$(date +%s)
+  echo "encoder: $preset (${fps}fps, $rate, fmt=$CAPT_FMT, lowlat=$lowlat)"
   ffmpeg "$@" &
   PID=$!
 }
@@ -72,23 +191,51 @@ cleanup() {
 
 trap cleanup TERM INT
 
-CUR=$(read_quality)
-start_ffmpeg "$CUR"
+resolve_capture_format
+CUR_Q=$(read_quality)
+CUR_LL=$(read_lowlat)
+start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
 
 while true; do
   sleep 1
-  NEXT=$(read_quality)
-  if [ "$NEXT" != "$CUR" ]; then
-    echo "encoder: quality $CUR -> $NEXT"
+  NEXT_Q=$(read_quality)
+  NEXT_LL=$(read_lowlat)
+  if [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
+    echo "encoder: config $CUR_Q/$CUR_LL -> $NEXT_Q/$NEXT_LL"
+    if [ "$NEXT_LL" != "$CUR_LL" ]; then
+      LOWLAT_FALLBACK=0
+      LOWLAT_TRIED_FALLBACK=0
+    fi
     stop_ffmpeg
-    CUR=$NEXT
-    start_ffmpeg "$CUR"
+    CUR_Q=$NEXT_Q
+    CUR_LL=$NEXT_LL
+    start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
   elif ! is_alive "$PID"; then
     wait "$PID" 2>/dev/null || true
     PID=
+    elapsed=$(( $(date +%s) - START_TS ))
+    if [ "$LAST_LOWLAT" = "on" ] && [ "$elapsed" -le 5 ] && [ "$LOWLAT_FALLBACK" -eq 0 ]; then
+      echo "encoder: lowlat options failed immediately, retrying without lowlat options"
+      LOWLAT_FALLBACK=1
+      LOWLAT_TRIED_FALLBACK=1
+      start_ffmpeg "$CUR_Q" "off"
+      continue
+    fi
+    if [ "$LOWLAT_TRIED_FALLBACK" -eq 1 ] && [ "$elapsed" -le 5 ]; then
+      # 저지연 옵션을 빼도 즉시 죽으면 옵션 문제가 아님(mediamtx 대기·캡처 포맷 등) → 폴백 해제
+      LOWLAT_FALLBACK=0
+      LOWLAT_TRIED_FALLBACK=0
+      if [ "$CAPTURE_FORMAT" = "auto" ] && [ "$CAPT_CACHED" -eq 1 ]; then
+        rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
+        resolve_capture_format
+      fi
+    else
+      LOWLAT_TRIED_FALLBACK=0
+    fi
     echo "encoder: ffmpeg exited, restarting in 2s"
     sleep 2
-    CUR=$(read_quality)
-    start_ffmpeg "$CUR"
+    CUR_Q=$(read_quality)
+    CUR_LL=$(read_lowlat)
+    start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
   fi
 done

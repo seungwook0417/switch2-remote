@@ -1,8 +1,10 @@
-// 화면 컨트롤러: 상태만 window.touchInput 에 기록하고, 전송은 app.js 의 poll() 이 패드 입력과 합쳐서 함.
+// 화면 컨트롤러: 상태를 window.touchInput 에 갱신하고 이벤트 시점에 즉시 전송을 트리거함.
 const tp = document.getElementById('tp');
 const tpToggle = document.getElementById('tpToggle');
 const ti = (window.touchInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
 const resets = [];
+let resetting = false;
+const emitTouchChange = () => { if (!resetting) window.notifyInputChange?.(); };
 const buzz = () => navigator.vibrate?.(8); // 안드로이드만 지원, iOS 는 무시됨
 
 tp.addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 누를 때 메뉴 방지
@@ -15,11 +17,17 @@ tp.querySelectorAll('[data-btn]').forEach((el) => {
   const name = el.dataset.btn;
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
+    const had = ti.buttons.has(name);
     ti.buttons.add(name);
     el.classList.add('on');
+    if (!had) emitTouchChange();
     buzz();
   });
-  const up = () => { ti.buttons.delete(name); el.classList.remove('on'); };
+  const up = () => {
+    const removed = ti.buttons.delete(name);
+    el.classList.remove('on');
+    if (removed) emitTouchChange();
+  };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   el.addEventListener('lostpointercapture', up);
@@ -31,11 +39,17 @@ const dpad = tp.querySelector('.dpad');
 const DIRS = { u: 'DPAD_UP', d: 'DPAD_DOWN', l: 'DPAD_LEFT', r: 'DPAD_RIGHT' };
 let dpadRect = null;
 function setDpad(dirs) {
+  let changed = false;
   for (const [k, name] of Object.entries(DIRS)) {
     const on = dirs.includes(k);
-    on ? ti.buttons.add(name) : ti.buttons.delete(name);
+    if (on) {
+      if (!ti.buttons.has(name)) { ti.buttons.add(name); changed = true; }
+    } else if (ti.buttons.delete(name)) {
+      changed = true;
+    }
     dpad.classList.toggle(k, on);
   }
+  if (changed) emitTouchChange();
 }
 function dpadMove(e) {
   const x = e.clientX - (dpadRect.left + dpadRect.width / 2);
@@ -74,7 +88,12 @@ tp.querySelectorAll('[data-stick]').forEach((base) => {
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
     knob.style.transform = `translate(${x * rad * 0.55}px, ${y * rad * 0.55}px)`;
-    ti[key] = [Math.round(x * 100), Math.round(-y * 100)];
+    const nx = Math.round(x * 100);
+    const ny = Math.round(-y * 100);
+    if (ti[key][0] !== nx || ti[key][1] !== ny) {
+      ti[key] = [nx, ny];
+      emitTouchChange();
+    }
   };
   base.addEventListener('pointerdown', (e) => {
     base.setPointerCapture(e.pointerId);
@@ -83,7 +102,13 @@ tp.querySelectorAll('[data-stick]').forEach((base) => {
     buzz();
   });
   base.addEventListener('pointermove', (e) => rect && move(e));
-  const end = () => { rect = null; knob.style.transform = ''; ti[key] = [0, 0]; };
+  const end = () => {
+    const changed = ti[key][0] !== 0 || ti[key][1] !== 0;
+    rect = null;
+    knob.style.transform = '';
+    ti[key] = [0, 0];
+    if (changed) emitTouchChange();
+  };
   base.addEventListener('pointerup', end);
   base.addEventListener('pointercancel', end);
   base.addEventListener('lostpointercapture', end);
@@ -92,10 +117,17 @@ tp.querySelectorAll('[data-stick]').forEach((base) => {
 
 // 포커스·화면 이탈 시 누른 채 고정되는 것 방지
 const resetTouch = () => {
-  resets.forEach((fn) => fn());
-  ti.buttons.clear();
-  ti.l = [0, 0];
-  ti.r = [0, 0];
+  const hadAny = ti.buttons.size > 0 || ti.l[0] !== 0 || ti.l[1] !== 0 || ti.r[0] !== 0 || ti.r[1] !== 0;
+  resetting = true;
+  try {
+    resets.forEach((fn) => fn());
+    ti.buttons.clear();
+    ti.l = [0, 0];
+    ti.r = [0, 0];
+  } finally {
+    resetting = false;
+  }
+  if (hadAny) emitTouchChange();
 };
 window.resetTouchInput = resetTouch;
 document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
