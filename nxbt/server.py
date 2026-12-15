@@ -188,6 +188,18 @@ async def pump():
         await asyncio.sleep(1 / HZ)
 
 
+async def class_guard():
+    """페어링 대기 중 어댑터 Class 를 게임패드(0x002508)로 유지.
+    nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음."""
+    while not addrs and state() != "connected":
+        p = await asyncio.create_subprocess_exec("hciconfig", "hci0", "class", stdout=asyncio.subprocess.PIPE)
+        out = (await p.communicate())[0].decode()
+        if "0x002508" not in out:
+            await (await asyncio.create_subprocess_exec("hciconfig", "hci0", "class", "0x002508")).wait()
+            print("페어링 대기: 어댑터 Class 를 게임패드로 다시 설정", flush=True)
+        await asyncio.sleep(2)
+
+
 async def ws_handler(req):
     global current, last_input
     sock = web.WebSocketResponse(heartbeat=5)
@@ -248,6 +260,7 @@ async def static(req):
 async def start_pump(app):
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
+    app["class"] = asyncio.create_task(class_guard())
 
 
 app = web.Application()
