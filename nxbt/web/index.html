@@ -20,7 +20,7 @@
   /* 화면 컨트롤러 사용 중: 버튼 사이를 빗맞힌 연타·두 손가락도 확대로 이어지지 않게 */
   body.tp-on { touch-action: none; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-  :where(button, select, input):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  :where(button, select, input, [tabindex="0"]):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
     width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
@@ -49,12 +49,25 @@
   #tpToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
   /* --- 상단 중앙 자리 전환 바 (2자리 이상일 때만 표시) --- */
   #seatBar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2;
-             display: inline-flex; align-items: stretch; gap: 3px; padding: 4px;
+             display: inline-flex; align-items: center; gap: 3px; padding: 4px;
              max-width: calc(100vw - 236px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
              box-sizing: border-box; border: 1px solid rgb(255 255 255 / .2); border-radius: 11px;
              background: rgb(14 14 14 / .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
              opacity: .94; }
-  @media (prefers-reduced-motion: no-preference) { #seatBar { transition: opacity .35s ease; } }
+  .seat-radios { display: inline-flex; align-items: stretch; gap: 3px; padding-inline-end: 3px;
+                 border-inline-end: 1px solid rgb(255 255 255 / .14); }
+  .seat-help-btn { min-inline-size: 44px; min-block-size: 44px; flex: 0 0 auto; padding: 0;
+                   display: inline-grid; place-items: center; border: 0; border-radius: 8px;
+                   background: transparent; color: #ccc; cursor: pointer; touch-action: manipulation;
+                   -webkit-tap-highlight-color: transparent; }
+  .seat-help-btn:focus-visible { outline-offset: 1px; }
+  .seat-help-ring { inline-size: 26px; block-size: 26px; border-radius: 50%;
+                    border: 1.5px solid rgb(255 255 255 / .36); background: rgb(255 255 255 / .08);
+                    display: inline-grid; place-items: center; }
+  @media (prefers-reduced-motion: no-preference) {
+    #seatBar { transition: opacity .35s ease; }
+    .seat-help-ring { transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+  }
   body.playing #seatBar.dim { opacity: .28; }
   body.playing #seatBar:has(:focus-visible) { opacity: .94; }
   .seat-btn { min-inline-size: 44px; min-block-size: 44px; padding: 4px 10px; flex: 0 0 auto;
@@ -127,7 +140,53 @@
   .seat-pick-title { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
   .seat-pick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #bbb; }
   .seat-pick-free { color: #8fe3b0; font-size: 11px; }
-  .seat-dlg-foot { display: flex; justify-content: flex-end; }
+  .seat-dlg-foot { display: flex; flex-direction: column; gap: 6px; }
+  .link-btn { min-block-size: 44px; min-inline-size: 44px; padding: 8px 10px; align-self: flex-start;
+              display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+              border: 0; border-radius: 8px; background: transparent; color: #7ac4ff;
+              font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
+              cursor: pointer; touch-action: manipulation; }
+  .seat-dlg-foot .link-btn { align-self: center; }
+  /* --- 자리 바꾸는 방법 도움말 대화상자 --- */
+  #seatHelpDlg { --pad-body: #1f2228; --pad-stroke: rgb(255 255 255 / .36); --pad-muted: rgb(255 255 255 / .12);
+                 --pad-muted-stroke: rgb(255 255 255 / .28); --pad-accent: #4af;
+                 --pad-accent-fill: rgb(68 170 255 / .3); --pad-badge-bg: #4af; --pad-badge-fg: #07131f; }
+  .help-sec { margin: 0 0 14px; }
+  .help-sec:last-of-type { margin-bottom: 10px; }
+  .help-sec h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #aaa; }
+  .help-sec p { margin: 0; font-size: 13px; color: #e5e5e5; text-wrap: pretty; }
+  .pad-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+              padding: 4px; margin-bottom: 10px; border: 1px solid #333; border-radius: 10px; background: #1a1a1a; }
+  .pad-tabs button[role="tab"] { position: relative; min-block-size: 44px; min-inline-size: 44px; padding: 6px 8px;
+                                 border: 1px solid transparent; border-radius: 7px; background: transparent; color: #bbb;
+                                 font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+                                 overflow: hidden; text-overflow: ellipsis; touch-action: manipulation; }
+  .pad-tabs button[role="tab"][aria-selected="true"] { background: rgb(68 170 255 / .16); border-color: rgb(68 170 255 / .45); color: #fff; }
+  .pad-tabs button[role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 10px 0;
+                                                              border-block-end: 3px solid var(--pad-accent); border-radius: 2px; }
+  .pad-panel-body { padding: 10px 10px 12px; border: 1px solid #2e2e2e; border-radius: 10px; background: #181a1f; }
+  .pad-svg { display: block; width: 100%; max-width: 320px; height: auto; margin: 0 auto 8px; color: #e5e5e5; }
+  .pad-shell { fill: var(--pad-body); stroke: var(--pad-stroke); stroke-width: 1.8; stroke-linejoin: round; }
+  .pad-trigger, .pad-btn { fill: var(--pad-muted); stroke: var(--pad-muted-stroke); stroke-width: 1.2; }
+  .pad-hi { fill: var(--pad-accent-fill); stroke: var(--pad-accent); stroke-width: 2; }
+  .pad-hi-inner { fill: rgb(68 170 255 / .45); stroke: var(--pad-accent); stroke-width: 1.5; }
+  .pad-dot-hi { fill: var(--pad-accent); }
+  .pad-leader { fill: none; stroke: var(--pad-accent); stroke-width: 1.5; stroke-linecap: round; }
+  .pad-badge-bg { fill: var(--pad-badge-bg); }
+  .pad-badge-txt { fill: var(--pad-badge-fg); font: 700 11px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+  .pad-lbl { fill: currentColor; font: 600 11px/1 system-ui, sans-serif; }
+  .pad-icon { fill: none; stroke: #fff; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+  .pad-icon-muted { fill: none; stroke: rgb(255 255 255 / .5); stroke-width: 1.2; stroke-linecap: round; }
+  .pad-combo-desc { margin: 0; font-size: 13px; color: #f0f0f0; line-height: 1.5; text-wrap: pretty; }
+  .help-note { margin: 8px 0 0; font-size: 12px; color: #aaa; text-wrap: pretty; }
+  .help-kbd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #e5e5e5; }
+  .help-kbd-row kbd { display: inline-block; padding: 1px 6px; border: 1px solid #4a4a4a; border-radius: 4px; background: #242424;
+                      color: #f0f0f0; font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .help-kbd-sep { color: #777; }
+  .help-footer-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #2b2b2b; font-size: 12px; color: #aaa; text-wrap: pretty; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pad-tabs button[role="tab"], .link-btn { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+  }
   .slot-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .slot-card-actions select { flex: 1; min-block-size: 44px; min-inline-size: 140px; padding: 8px 10px;
                               border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
@@ -193,6 +252,10 @@
     body.playing #seatBar:hover { opacity: .94; }
     .seat-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
     .seat-btn[aria-checked="true"]:hover { background: rgb(68 170 255 / .32); }
+    .seat-help-btn:hover .seat-help-ring { border-color: #4af; background: rgb(68 170 255 / .22); color: #fff; }
+    .link-btn:hover { color: #a8d8ff; background: rgb(68 170 255 / .1); }
+    .pad-tabs button[role="tab"]:hover { color: #fff; background: rgb(255 255 255 / .08); }
+    .pad-tabs button[role="tab"][aria-selected="true"]:hover { background: rgb(68 170 255 / .24); }
     .seat-pick-card:hover { border-color: #4af; background: #222a33; }
   }
   /* --- 화면 컨트롤러 --- */
@@ -240,7 +303,14 @@
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
   <div id="stats" hidden></div>
 </div>
-<div id="seatBar" role="radiogroup" data-i18n-aria="seatBarAria" aria-label="자리 전환" hidden></div>
+<div id="seatBar" hidden>
+  <div id="seatRadios" class="seat-radios" role="radiogroup" data-i18n-aria="seatBarAria" aria-label="자리 전환"></div>
+  <button id="seatHelpBtn" type="button" class="seat-help-btn" data-i18n-aria="seatHelpTitle" aria-label="자리 바꾸는 방법">
+    <span class="seat-help-ring" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
+    </span>
+  </button>
+</div>
 <div id="slotToast" popover="manual" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="topActions">
   <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
@@ -267,7 +337,11 @@
     <button id="seatResetBtn" type="button" class="action-btn" data-i18n="seatReset">자리 선택 다시 묻기 (초기화)</button>
     <div class="slot-subhead" data-i18n="slotSourcesHeading">입력 소스별 자리</div>
     <div id="slotSources" class="slot-sources"></div>
-    <p class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − + L3 누른 채 L / R · 키보드: [ / ]</p>
+    <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: 선택 버튼 + 왼쪽 스틱 누른 채 숄더 버튼 · 키보드: [ / ]</p>
+    <button id="settingsSeatHelpBtn" type="button" class="link-btn">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
+      <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
+    </button>
     <div class="slot-subhead" data-i18n="slotListHeading">자리별 상태</div>
     <div id="slotCards" class="slot-cards"></div>
   </fieldset>
@@ -377,8 +451,161 @@
     <div id="seatPickGrid" class="seat-pick-grid"></div>
     <div class="seat-dlg-foot">
       <button type="submit" value="cancel" class="action-btn" data-i18n="seatPickerLater">나중에 정하기</button>
+      <button id="seatDlgHelpBtn" type="button" class="link-btn" data-i18n="seatPickerHelp">패드로 자리 바꾸는 방법</button>
     </div>
   </form>
+</dialog>
+<dialog id="seatHelpDlg" closedby="any" aria-labelledby="seatHelpTitle">
+  <div class="dlg-head">
+    <h1 id="seatHelpTitle" data-i18n="seatHelpTitle">자리 바꾸는 방법</h1>
+    <button id="seatHelpClose" type="button" class="dlg-close" autofocus data-i18n-aria="close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <section class="help-sec">
+    <h2 data-i18n="seatHelpScreenHeading">화면</h2>
+    <p data-i18n="seatHelpScreenDesc">위쪽 1P / 2P / 3P 자리 버튼을 탭하세요.</p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="seatHelpPadHeading">게임패드</h2>
+    <div id="padTabList" class="pad-tabs" role="tablist" data-i18n-aria="seatHelpPadTabsAria" aria-label="게임패드 종류">
+      <button type="button" role="tab" id="padTabXbox" data-pad-tab="xbox" aria-selected="true" tabindex="0" data-i18n="seatHelpTab_xbox">Xbox</button>
+      <button type="button" role="tab" id="padTabPlaystation" data-pad-tab="playstation" aria-selected="false" tabindex="-1" data-i18n="seatHelpTab_playstation">DualSense</button>
+      <button type="button" role="tab" id="padTabNintendo" data-pad-tab="nintendo" aria-selected="false" tabindex="-1" data-i18n="seatHelpTab_nintendo">Pro · 기타</button>
+    </div>
+    <div id="padPanelXbox" class="pad-panel" role="tabpanel" aria-labelledby="padTabXbox" data-pad-panel="xbox" tabindex="0">
+      <div class="pad-panel-body">
+        <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitleXbox">
+          <title id="padSvgTitleXbox" data-i18n="seatHelpSvgTitle_xbox">Xbox 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 View 버튼, 2번 왼쪽 위 스틱 누르기(LS), 3번 위쪽 숄더 버튼 LB와 RB가 강조되어 있습니다.</title>
+          <g aria-hidden="true">
+            <path class="pad-trigger" d="M 70 34 C 77 26, 92 24, 106 25 L 106 31 C 92 30, 79 32, 73 37 Z"/>
+            <path class="pad-trigger" d="M 250 34 C 243 26, 228 24, 214 25 L 214 31 C 228 30, 241 32, 247 37 Z"/>
+            <path class="pad-shell" d="M 96 42 C 118 39, 202 39, 224 42 C 254 46, 272 66, 280 98 C 287 128, 282 156, 262 163 C 244 169, 226 152, 212 134 C 204 124, 194 122, 160 122 C 126 122, 116 124, 108 134 C 94 152, 76 169, 58 163 C 38 156, 33 128, 40 98 C 48 66, 66 46, 96 42 Z"/>
+            <path class="pad-hi" d="M 60 46 C 70 33, 92 29, 114 31 L 114 40 C 95 39, 77 42, 66 50 Z"/>
+            <path class="pad-hi" d="M 260 46 C 250 33, 228 29, 206 31 L 206 40 C 225 39, 243 42, 254 50 Z"/>
+            <circle class="pad-btn" cx="160" cy="58" r="7.5"/>
+            <circle class="pad-btn" cx="183" cy="77" r="6.5"/>
+            <path class="pad-icon-muted" d="M 179.5 74.5 h 7 M 179.5 77 h 7 M 179.5 79.5 h 7"/>
+            <rect class="pad-btn" x="155" y="88" width="10" height="5" rx="2.5"/>
+            <path class="pad-btn" d="M 116 96 h 8 v 8 h 8 v 8 h -8 v 8 h -8 v -8 h -8 v -8 h 8 z"/>
+            <circle class="pad-btn" cx="198" cy="108" r="14.5"/>
+            <circle class="pad-btn" cx="198" cy="108" r="9.5"/>
+            <circle class="pad-btn" cx="232" cy="64" r="5.5"/>
+            <circle class="pad-btn" cx="245" cy="77" r="5.5"/>
+            <circle class="pad-btn" cx="232" cy="90" r="5.5"/>
+            <circle class="pad-btn" cx="219" cy="77" r="5.5"/>
+            <circle class="pad-hi" cx="88" cy="77" r="15.5"/>
+            <circle class="pad-hi-inner" cx="88" cy="77" r="10"/>
+            <circle class="pad-dot-hi" cx="88" cy="77" r="2.2"/>
+            <circle class="pad-hi" cx="137" cy="77" r="7.5"/>
+            <rect class="pad-icon" x="133.2" y="74.2" width="4.6" height="3.8" rx="0.6"/>
+            <rect class="pad-icon" x="136.2" y="76.4" width="4.6" height="3.8" rx="0.6"/>
+            <line class="pad-leader" x1="137" y1="22" x2="137" y2="68"/>
+            <line class="pad-leader" x1="27" y1="77" x2="71" y2="77"/>
+            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">3</text>
+            <text class="pad-lbl" x="77" y="17">LB</text>
+            <text class="pad-lbl" x="243" y="17" text-anchor="end">RB</text>
+            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">3</text>
+            <circle class="pad-badge-bg" cx="137" cy="13" r="8.5"/><text class="pad-badge-txt" x="137" y="13">1</text>
+            <text class="pad-lbl" x="149" y="17">View</text>
+            <circle class="pad-badge-bg" cx="18" cy="77" r="8.5"/><text class="pad-badge-txt" x="18" y="77">2</text>
+            <text class="pad-lbl" x="18" y="97" text-anchor="middle">LS</text>
+          </g>
+        </svg>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_xbox">① View를 누른 채 ② 왼쪽 스틱을 누르고 ③ LB = 이전 자리 / RB = 다음 자리</p>
+      </div>
+    </div>
+    <div id="padPanelPlaystation" class="pad-panel" role="tabpanel" aria-labelledby="padTabPlaystation" data-pad-panel="playstation" hidden>
+      <div class="pad-panel-body">
+        <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitlePs">
+          <title id="padSvgTitlePs" data-i18n="seatHelpSvgTitle_playstation">DualSense 컨트롤러 자리 전환 조합 도식: 1번 터치패드 왼쪽 위 Create 버튼, 2번 아래쪽 왼쪽 스틱 누르기(L3), 3번 위쪽 숄더 버튼 L1과 R1이 강조되어 있습니다.</title>
+          <g aria-hidden="true">
+            <path class="pad-trigger" d="M 66 34 C 72 26, 86 24, 98 25 L 98 31 C 86 30, 74 32, 69 37 Z"/>
+            <path class="pad-trigger" d="M 254 34 C 248 26, 234 24, 222 25 L 222 31 C 234 30, 246 32, 251 37 Z"/>
+            <path class="pad-shell" d="M 98 42 L 222 42 C 254 42, 274 62, 282 98 C 288 130, 286 158, 268 164 C 254 168, 240 152, 226 130 C 216 124, 206 124, 198 128 C 188 132, 178 126, 160 126 C 142 126, 132 132, 122 128 C 114 124, 104 124, 94 130 C 80 152, 66 168, 52 164 C 34 158, 32 130, 38 98 C 46 62, 66 42, 98 42 Z"/>
+            <path class="pad-hi" d="M 58 46 C 67 33, 86 29, 104 31 L 104 41 C 87 40, 72 42, 64 50 Z"/>
+            <path class="pad-hi" d="M 262 46 C 253 33, 234 29, 216 31 L 216 41 C 233 40, 248 42, 256 50 Z"/>
+            <path class="pad-btn" d="M 124 42 L 196 42 L 191 81 C 190 85, 187 87, 183 87 L 137 87 C 133 87, 130 85, 129 81 Z"/>
+            <rect class="pad-btn" x="202" y="49" width="7" height="14" rx="3.5"/>
+            <path class="pad-btn" d="M 78 66 h 8 v 8 h 8 v 8 h -8 v 8 h -8 v -8 h -8 v -8 h 8 z"/>
+            <circle class="pad-btn" cx="238" cy="65" r="5.5"/>
+            <circle class="pad-btn" cx="251" cy="78" r="5.5"/>
+            <circle class="pad-btn" cx="238" cy="91" r="5.5"/>
+            <circle class="pad-btn" cx="225" cy="78" r="5.5"/>
+            <circle class="pad-btn" cx="160" cy="108" r="5.5"/>
+            <circle class="pad-btn" cx="194" cy="110" r="15"/>
+            <circle class="pad-btn" cx="194" cy="110" r="9.5"/>
+            <rect class="pad-hi" x="111" y="49" width="7" height="14" rx="3.5"/>
+            <circle class="pad-hi" cx="126" cy="110" r="15"/>
+            <circle class="pad-hi-inner" cx="126" cy="110" r="9.5"/>
+            <circle class="pad-dot-hi" cx="126" cy="110" r="2.2"/>
+            <line class="pad-leader" x1="114.5" y1="22" x2="114.5" y2="48"/>
+            <line class="pad-leader" x1="126" y1="146" x2="126" y2="126"/>
+            <circle class="pad-badge-bg" cx="62" cy="13" r="8.5"/><text class="pad-badge-txt" x="62" y="13">3</text>
+            <text class="pad-lbl" x="75" y="17">L1</text>
+            <text class="pad-lbl" x="245" y="17" text-anchor="end">R1</text>
+            <circle class="pad-badge-bg" cx="258" cy="13" r="8.5"/><text class="pad-badge-txt" x="258" y="13">3</text>
+            <circle class="pad-badge-bg" cx="114.5" cy="13" r="8.5"/><text class="pad-badge-txt" x="114.5" y="13">1</text>
+            <text class="pad-lbl" x="127" y="17">Create</text>
+            <circle class="pad-badge-bg" cx="126" cy="155" r="8.5"/><text class="pad-badge-txt" x="126" y="155">2</text>
+            <text class="pad-lbl" x="139" y="159">L3</text>
+          </g>
+        </svg>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_playstation">① Create(Share)를 누른 채 ② L3를 누르고 ③ L1 = 이전 자리 / R1 = 다음 자리</p>
+      </div>
+    </div>
+    <div id="padPanelNintendo" class="pad-panel" role="tabpanel" aria-labelledby="padTabNintendo" data-pad-panel="nintendo" hidden>
+      <div class="pad-panel-body">
+        <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitlePro">
+          <title id="padSvgTitlePro" data-i18n="seatHelpSvgTitle_nintendo">Switch Pro 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 − 버튼, 2번 왼쪽 위 L스틱 누르기, 3번 위쪽 숄더 버튼 L과 R이 강조되어 있습니다.</title>
+          <g aria-hidden="true">
+            <path class="pad-trigger" d="M 68 34 C 74 26, 88 24, 102 25 L 102 31 C 88 30, 76 32, 71 37 Z"/>
+            <path class="pad-trigger" d="M 252 34 C 246 26, 232 24, 218 25 L 218 31 C 232 30, 244 32, 249 37 Z"/>
+            <path class="pad-shell" d="M 94 42 L 226 42 C 254 44, 272 62, 279 96 C 284 122, 278 152, 258 160 C 242 166, 226 150, 214 130 C 204 122, 194 122, 160 122 C 126 122, 116 122, 106 130 C 94 150, 78 166, 62 160 C 42 152, 36 122, 41 96 C 48 62, 66 44, 94 42 Z"/>
+            <path class="pad-hi" d="M 59 46 C 68 33, 88 29, 110 31 L 110 41 C 91 40, 74 42, 65 50 Z"/>
+            <path class="pad-hi" d="M 261 46 C 252 33, 232 29, 210 31 L 210 41 C 229 40, 246 42, 255 50 Z"/>
+            <circle class="pad-btn" cx="186" cy="65" r="6.5"/>
+            <path class="pad-icon-muted" d="M 183 65 h 6 M 186 62 v 6"/>
+            <rect class="pad-btn" x="137" y="80" width="9" height="9" rx="2"/>
+            <circle class="pad-btn" cx="178" cy="84.5" r="5.5"/>
+            <path class="pad-btn" d="M 116 94 h 8 v 8 h 8 v 8 h -8 v 8 h -8 v -8 h -8 v -8 h 8 z"/>
+            <circle class="pad-btn" cx="198" cy="106" r="14.5"/>
+            <circle class="pad-btn" cx="198" cy="106" r="9.5"/>
+            <circle class="pad-btn" cx="232" cy="63" r="5.5"/>
+            <circle class="pad-btn" cx="245" cy="76" r="5.5"/>
+            <circle class="pad-btn" cx="232" cy="89" r="5.5"/>
+            <circle class="pad-btn" cx="219" cy="76" r="5.5"/>
+            <circle class="pad-hi" cx="88" cy="76" r="15.5"/>
+            <circle class="pad-hi-inner" cx="88" cy="76" r="10"/>
+            <circle class="pad-dot-hi" cx="88" cy="76" r="2.2"/>
+            <circle class="pad-hi" cx="134" cy="65" r="7.5"/>
+            <path class="pad-icon" d="M 130.5 65 h 7"/>
+            <line class="pad-leader" x1="134" y1="22" x2="134" y2="56"/>
+            <line class="pad-leader" x1="27" y1="76" x2="71" y2="76"/>
+            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">3</text>
+            <text class="pad-lbl" x="77" y="17">L</text>
+            <text class="pad-lbl" x="243" y="17" text-anchor="end">R</text>
+            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">3</text>
+            <circle class="pad-badge-bg" cx="134" cy="13" r="8.5"/><text class="pad-badge-txt" x="134" y="13">1</text>
+            <text class="pad-lbl" x="147" y="17">−</text>
+            <circle class="pad-badge-bg" cx="18" cy="76" r="8.5"/><text class="pad-badge-txt" x="18" y="76">2</text>
+            <text class="pad-lbl" x="18" y="96" text-anchor="middle">LS</text>
+          </g>
+        </svg>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_nintendo">① −를 누른 채 ② L스틱을 누르고 ③ L = 이전 자리 / R = 다음 자리</p>
+      </div>
+    </div>
+    <p class="help-note" data-i18n="seatHelpNoPass">이 조합 입력은 Switch로 전달되지 않습니다.</p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="seatHelpKbdHeading">키보드</h2>
+    <div class="help-kbd-row">
+      <kbd>[</kbd><span>=</span><span data-i18n="seatHelpKbdPrev">이전 자리</span>
+      <span class="help-kbd-sep" aria-hidden="true">·</span>
+      <kbd>]</kbd><span>=</span><span data-i18n="seatHelpKbdNext">다음 자리</span>
+    </div>
+  </section>
+  <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>
 </dialog>
 <dialog id="modeDlg" aria-labelledby="modeTitle" aria-describedby="modeMsg">
   <form method="dialog">

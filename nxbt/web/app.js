@@ -3,6 +3,8 @@ const rumbleFx = document.getElementById('rumbleFx');
 const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
 const seatBar = document.getElementById('seatBar');
+const seatRadios = document.getElementById('seatRadios');
+const seatHelpBtn = document.getElementById('seatHelpBtn');
 const slotToast = document.getElementById('slotToast');
 const startBtn = document.getElementById('start');
 
@@ -81,9 +83,17 @@ const slotsFieldset = document.getElementById('slotsFieldset');
 const deviceSeatSel = document.getElementById('deviceSeatSel');
 const seatResetBtn = document.getElementById('seatResetBtn');
 const slotSourcesEl = document.getElementById('slotSources');
+const slotShortcutHint = document.getElementById('slotShortcutHint');
+const settingsSeatHelpBtn = document.getElementById('settingsSeatHelpBtn');
 const slotCardsEl = document.getElementById('slotCards');
 const seatDlg = document.getElementById('seatDlg');
 const seatPickGrid = document.getElementById('seatPickGrid');
+const seatDlgHelpBtn = document.getElementById('seatDlgHelpBtn');
+const seatHelpDlg = document.getElementById('seatHelpDlg');
+const seatHelpClose = document.getElementById('seatHelpClose');
+const padTabList = document.getElementById('padTabList');
+const padTabs = padTabList ? [...padTabList.querySelectorAll('[role="tab"]')] : [];
+const padPanels = seatHelpDlg ? [...seatHelpDlg.querySelectorAll('[role="tabpanel"]')] : [];
 const singleModeField = document.getElementById('singleModeField');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
@@ -186,9 +196,20 @@ let lastActiveSource = null;
 let seatPromptDone = false;
 let lastSentSeatJson = null;
 const gpComboState = new Map();
+// 게임패드 id 문자열로 패드 종류 판별 (대소문자 무시): 'xbox' | 'playstation' | 'nintendo' | 'generic'
+function detectPadKind(id) {
+  const s = String(id ?? '').toLowerCase();
+  if (s.includes('xbox') || s.includes('xinput') || s.includes('045e')) return 'xbox';
+  if (s.includes('dualsense') || s.includes('dualshock') || s.includes('054c')) return 'playstation';
+  if (s.includes('pro controller') || s.includes('057e')) return 'nintendo';
+  if (s.includes('wireless controller')) return 'playstation';
+  return 'generic';
+}
+const padKindLabel = (kind) => t(`padKind_${kind}`);
 const getPads = () => [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
+const primaryPad = (pads = getPads()) => pads.find((g) => g.mapping === 'standard') ?? pads[0] ?? null;
 const gpKey = (gp) => `${gp.id}#${gp.index}`;
-const gpShortName = (gp) => gp.id.split('(')[0].trim() || t('gamepad');
+const gpShortName = (gp) => padKindLabel(detectPadKind(gp?.id));
 function gpDisplayName(gp, pads) {
   const base = gpShortName(gp);
   const dup = pads.filter((g) => gpShortName(g) === base).length > 1;
@@ -328,7 +349,7 @@ function setDeviceDefaultSeat(nextSlot, { clearOverrides = false } = {}) {
 
 // 전환 바·상태줄 기준 주 입력 소스: 연결된 패드가 있으면 첫 패드, 없으면 터치·키보드
 function barSourceKey(pads = getPads()) {
-  const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
+  const gp = primaryPad(pads);
   return gp ? gpKey(gp) : KBD_TOUCH_KEY;
 }
 
@@ -439,7 +460,7 @@ function selectBarSlot(sid) {
 function updateSeatBarInPlace(pads = getPads()) {
   if (!seatBar || !isMultiSlot()) return;
   const activeSlot = getSourceSlot(barSourceKey(pads));
-  const btns = seatBar.querySelectorAll('[role="radio"]');
+  const btns = (seatRadios ?? seatBar).querySelectorAll('[role="radio"]');
   let layoutChanged = false;
   for (let i = 0; i < slotsInfo.length && i < btns.length; i++) {
     const info = slotsInfo[i];
@@ -524,7 +545,7 @@ function renderSeatBar(force = false, pads = getPads()) {
     });
     frag.appendChild(btn);
   }
-  seatBar.replaceChildren(frag);
+  (seatRadios ?? seatBar).replaceChildren(frag);
   updateSeatBarInPlace(pads);
   syncSeatBarLayout();
   scheduleSeatBarDim();
@@ -542,12 +563,14 @@ if (seatBar) {
   });
   seatBar.addEventListener('keydown', (e) => {
     if (!SEAT_BAR_KEYS.has(e.key)) return;
-    const btns = [...seatBar.querySelectorAll('[role="radio"]')];
-    if (btns.length === 0) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.stopPropagation();
       return;
     }
+    const group = seatRadios ?? seatBar;
+    if (!group.contains(e.target)) return;
+    const btns = [...group.querySelectorAll('[role="radio"]')];
+    if (btns.length === 0) return;
     e.preventDefault();
     e.stopPropagation();
     const cur = btns.indexOf(document.activeElement);
@@ -564,6 +587,63 @@ if (seatBar) {
     if (SEAT_BAR_KEYS.has(e.key)) e.stopPropagation();
   });
 }
+
+// --- 자리 바꾸는 방법 도움말 대화상자 ---
+function padKindToHelpTab(kind) {
+  return kind === 'xbox' || kind === 'playstation' || kind === 'nintendo' ? kind : 'nintendo';
+}
+
+function selectPadTab(tabKey, { focus = false } = {}) {
+  const key = tabKey === 'playstation' || tabKey === 'nintendo' ? tabKey : 'xbox';
+  let activeTab = null;
+  for (const tab of padTabs) {
+    const on = tab.dataset.padTab === key;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    if (on) activeTab = tab;
+  }
+  for (const panel of padPanels) {
+    const on = panel.dataset.padPanel === key;
+    panel.hidden = !on;
+    if (on) panel.tabIndex = 0;
+    else panel.removeAttribute('tabindex');
+  }
+  if (focus && activeTab) {
+    activeTab.focus();
+    activeTab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function openSeatHelp() {
+  if (!seatHelpDlg || seatHelpDlg.open) return;
+  window.resetKeyboardInput?.();
+  window.resetTouchInput?.();
+  const gp = primaryPad();
+  selectPadTab(gp ? padKindToHelpTab(detectPadKind(gp.id)) : 'xbox');
+  seatHelpDlg.showModal();
+}
+
+seatHelpBtn?.addEventListener('click', openSeatHelp);
+settingsSeatHelpBtn?.addEventListener('click', openSeatHelp);
+seatDlgHelpBtn?.addEventListener('click', openSeatHelp);
+seatHelpClose?.addEventListener('click', () => seatHelpDlg?.close());
+seatHelpDlg?.addEventListener('close', () => wakeSeatBar());
+for (const tab of padTabs) {
+  tab.addEventListener('click', () => selectPadTab(tab.dataset.padTab));
+}
+padTabList?.addEventListener('keydown', (e) => {
+  if (padTabs.length === 0) return;
+  const cur = padTabs.indexOf(document.activeElement);
+  if (cur < 0) return;
+  let next = -1;
+  if (e.key === 'ArrowRight') next = (cur + 1) % padTabs.length;
+  else if (e.key === 'ArrowLeft') next = (cur - 1 + padTabs.length) % padTabs.length;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = padTabs.length - 1;
+  if (next < 0) return;
+  e.preventDefault();
+  selectPadTab(padTabs[next].dataset.padTab, { focus: true });
+});
 
 document.addEventListener('pointerdown', (e) => {
   if (!document.body.classList.contains('playing') || !isMultiSlot()) return;
@@ -969,6 +1049,15 @@ function renderSlotCards(force = false) {
   updateSlotCardsInPlace();
 }
 
+function renderSlotShortcutHint(pads = getPads()) {
+  if (!slotShortcutHint) return;
+  const gp = primaryPad(pads);
+  const kind = gp ? detectPadKind(gp.id) : 'generic';
+  const key = kind === 'generic' ? 'slotShortcutHint' : `slotShortcutHint_${kind}`;
+  const next = t(key);
+  if (slotShortcutHint.textContent !== next) slotShortcutHint.textContent = next;
+}
+
 function renderSlotsPanel(force = false) {
   const multi = isMultiSlot();
   if (slotsFieldset) slotsFieldset.hidden = !multi;
@@ -980,8 +1069,10 @@ function renderSlotsPanel(force = false) {
     lastCardsSig = '';
     return;
   }
+  const pads = getPads();
   renderDeviceSeatSelect(force);
-  renderSlotSources(force);
+  renderSlotSources(force, pads);
+  renderSlotShortcutHint(pads);
   renderSlotCards(force);
 }
 
@@ -1325,6 +1416,7 @@ window.addEventListener('gamepadconnected', () => {
   const pads = getPads();
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
+  renderSlotShortcutHint(pads);
   updateSeatBarInPlace(pads);
   syncSeatClaim(false, pads);
 });
@@ -1332,6 +1424,7 @@ window.addEventListener('gamepaddisconnected', () => {
   const pads = getPads();
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
+  renderSlotShortcutHint(pads);
   updateSeatBarInPlace(pads);
   syncSeatClaim(false, pads);
 });
@@ -1351,7 +1444,7 @@ function getBucket(buckets, sid) {
 
 function poll(tNow) {
   const pads = getPads();
-  const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
+  const gp = primaryPad(pads);
   for (const [sid, entry] of slotRumble) {
     if ((entry.amp[0] > 0 || entry.amp[1] > 0) && tNow - entry.at > 400) playSlotRumble(sid, pads);
   }
@@ -1441,7 +1534,10 @@ function poll(tNow) {
       syncSeatClaim(false, pads);
     }
   }
-  if (settingsDlg.open && multi) renderSlotSources(false, pads);
+  if (settingsDlg.open && multi) {
+    renderSlotSources(false, pads);
+    renderSlotShortcutHint(pads);
+  }
 
   // 패드가 안 잡힐 때 원인 구분용: 보안 컨텍스트 / API 존재 / 연결 이벤트 수
   const diag = t('diag', {
@@ -1508,6 +1604,19 @@ else {
   renderSlotsPanel(false);
   renderSeatBar(false);
 }
+// 패드 종류 감지 자기검사
+console.assert(detectPadKind('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)') === 'xbox', 'detectPadKind: xbox wireless');
+console.assert(detectPadKind('Xbox 360 Controller (XInput STANDARD GAMEPAD)') === 'xbox', 'detectPadKind: xinput');
+console.assert(detectPadKind('Microsoft Pad (Vendor: 045E Product: 02EA)') === 'xbox', 'detectPadKind: 045e');
+console.assert(detectPadKind('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)') === 'playstation', 'detectPadKind: dualsense');
+console.assert(detectPadKind('DUALSHOCK 4 Wireless Controller') === 'playstation', 'detectPadKind: dualshock');
+console.assert(detectPadKind('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)') === 'playstation', 'detectPadKind: 054c');
+console.assert(detectPadKind('Wireless Controller') === 'playstation', 'detectPadKind: wireless controller');
+console.assert(detectPadKind('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)') === 'nintendo', 'detectPadKind: pro controller');
+console.assert(detectPadKind('057E-200E-Joy-Con') === 'nintendo', 'detectPadKind: 057e');
+console.assert(detectPadKind('Generic USB Gamepad') === 'generic', 'detectPadKind: generic');
+console.assert(detectPadKind('') === 'generic', 'detectPadKind: empty');
+
 startVideo();
 connectWs();
 requestAnimationFrame(poll);
