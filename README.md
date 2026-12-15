@@ -170,9 +170,23 @@ Open the settings dialog from the gear button at the top right.
 
 Select **Pro Controller**, **Joy-Con L (Sideways)**, or **Joy-Con R (Sideways)** in **Settings → Controller**. Sideways Joy-Con modes are designed for games that require one sideways Joy-Con per player (for example, two players on one system in *Clubhouse Games: 51 Worldwide Classics*).
 
-- Changing the controller type restarts the bridge and waits for registration. Open **Change Grip/Order** or the game's controller screen on the Switch, then press **L+R** (mapped to **SL+SR** in Joy-Con modes).
+- Changing the controller type re-creates only that seat's controller and waits for registration. Open **Change Grip/Order** or the game's controller screen on the Switch, then press **L+R** (mapped to **SL+SR** in Joy-Con modes).
 - Inputs stay screen-relative (`right = A`, pushing up = up). The bridge rotates stick and face-button coordinates for the sideways Joy-Con, maps the D-pad (including diagonals) to the stick, maps `L`/`ZL` to `SL` and `R`/`ZR` to `SR`, and ignores buttons not present on that Joy-Con (such as `HOME` on Joy-Con L or `Capture` on Joy-Con R).
 - Switch back to Pro Controller the same way from a controller registration screen.
+
+### Multiple Players (Experimental)
+
+Each Bluetooth adapter emulates one controller, so the number of seats equals the number of adapters (up to 4). Add USB Bluetooth dongles and restart the `nxbt` container; each new seat starts in pairing mode, so open **Change Grip/Order** on the Switch.
+
+- Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
+- Each input source (on-screen controller + keyboard, and each gamepad) can be sent to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
+- One person can cycle seats: hold `−` + `L3` and press `L`/`R` on a gamepad, or press `[` / `]` on the keyboard.
+- Inputs from different people on the same seat are merged, so one idle client no longer overrides another.
+- Rumble plays only on the gamepad driving that seat.
+- Prefer dongles with a Broadcom BCM20702 chip. Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.
+
+> [!NOTE]
+> Tested with one adapter only. Multi-adapter operation is implemented but not yet verified on hardware.
 
 ### Rumble
 
@@ -196,6 +210,7 @@ Switch HD Rumble waveforms are approximated by intensity only (left = strong mot
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
+| `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
 
 ### Volumes and Ports
 
