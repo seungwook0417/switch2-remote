@@ -1,0 +1,11 @@
+#!/bin/sh
+# 컨테이너엔 systemd가 없음. nxbt가 부르는 `systemctl restart bluetooth`만 bluetoothd 재시작으로 대신함
+case "$*" in
+  *restart*bluetooth*)
+    pkill -x bluetoothd 2>/dev/null
+    sleep 0.3
+    /usr/libexec/bluetooth/bluetoothd -n --compat --noplugin='*' >/var/log/bluetoothd.log 2>&1 &
+    sleep 1
+    ;;
+esac
+exit 0

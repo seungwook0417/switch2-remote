@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#e60012"/>
+  <!-- 왼쪽: 윤곽 + 점 -->
+  <path fill="#fff" fill-rule="evenodd" d="M236 106H176A60 60 0 0 0 116 166V346A60 60 0 0 0 176 406H236Z M212 130H176A36 36 0 0 0 140 166V346A36 36 0 0 0 176 382H212Z"/>
+  <circle cx="176" cy="190" r="26" fill="#fff"/>
+  <!-- 오른쪽: 채움 + 구멍 -->
+  <path fill="#fff" d="M256 106H336A60 60 0 0 1 396 166V346A60 60 0 0 1 336 406H256Z"/>
+  <circle cx="326" cy="300" r="28" fill="#e60012"/>
+</svg>

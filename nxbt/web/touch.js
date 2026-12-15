@@ -1,0 +1,103 @@
+// 화면 컨트롤러: 상태만 window.touchInput 에 기록하고, 전송은 app.js 의 poll() 이 패드 입력과 합쳐서 함.
+const tp = document.getElementById('tp');
+const tpToggle = document.getElementById('tpToggle');
+const ti = (window.touchInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
+const buzz = () => navigator.vibrate?.(8); // 안드로이드만 지원, iOS 는 무시됨
+
+tp.addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 누를 때 메뉴 방지
+
+// 버튼: 손가락마다 독립 (멀티터치)
+tp.querySelectorAll('[data-btn]').forEach((el) => {
+  const name = el.dataset.btn;
+  el.addEventListener('pointerdown', (e) => {
+    el.setPointerCapture(e.pointerId);
+    ti.buttons.add(name);
+    el.classList.add('on');
+    buzz();
+  });
+  const up = () => { ti.buttons.delete(name); el.classList.remove('on'); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+});
+
+// 방향키: 누른 위치의 각도로 8방향 (손가락을 미끄러뜨려 방향 전환 가능)
+const dpad = tp.querySelector('.dpad');
+const DIRS = { u: 'DPAD_UP', d: 'DPAD_DOWN', l: 'DPAD_LEFT', r: 'DPAD_RIGHT' };
+let dpadRect = null;
+function setDpad(dirs) {
+  for (const [k, name] of Object.entries(DIRS)) {
+    const on = dirs.includes(k);
+    on ? ti.buttons.add(name) : ti.buttons.delete(name);
+    dpad.classList.toggle(k, on);
+  }
+}
+function dpadMove(e) {
+  const x = e.clientX - (dpadRect.left + dpadRect.width / 2);
+  const y = e.clientY - (dpadRect.top + dpadRect.height / 2);
+  if (Math.hypot(x, y) < dpadRect.width * 0.12) return setDpad([]); // 가운데는 무입력
+  const a = (Math.atan2(y, x) * 180) / Math.PI; // 0=오른쪽, 90=아래
+  const dirs = [];
+  if (a > -67.5 && a < 67.5) dirs.push('r');
+  if (a > 22.5 && a < 157.5) dirs.push('d');
+  if (a > 112.5 || a < -112.5) dirs.push('l');
+  if (a > -157.5 && a < -22.5) dirs.push('u');
+  setDpad(dirs);
+}
+dpad.addEventListener('pointerdown', (e) => {
+  dpad.setPointerCapture(e.pointerId);
+  dpadRect = dpad.getBoundingClientRect();
+  dpadMove(e);
+  buzz();
+});
+dpad.addEventListener('pointermove', (e) => dpadRect && dpadMove(e));
+const dpadEnd = () => { dpadRect = null; setDpad([]); };
+dpad.addEventListener('pointerup', dpadEnd);
+dpad.addEventListener('pointercancel', dpadEnd);
+
+// 스틱: 중심에서 끌어간 거리 = 기울기 (-100..100, 위가 +)
+tp.querySelectorAll('[data-stick]').forEach((base) => {
+  const knob = base.firstElementChild;
+  const key = base.dataset.stick;
+  let rect = null;
+  const move = (e) => {
+    const rad = rect.width / 2;
+    let x = (e.clientX - rect.left - rad) / rad;
+    let y = (e.clientY - rect.top - rad) / rad;
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    knob.style.transform = `translate(${x * rad * 0.55}px, ${y * rad * 0.55}px)`;
+    ti[key] = [Math.round(x * 100), Math.round(-y * 100)];
+  };
+  base.addEventListener('pointerdown', (e) => {
+    base.setPointerCapture(e.pointerId);
+    rect = base.getBoundingClientRect();
+    move(e);
+    buzz();
+  });
+  base.addEventListener('pointermove', (e) => rect && move(e));
+  const end = () => { rect = null; knob.style.transform = ''; ti[key] = [0, 0]; };
+  base.addEventListener('pointerup', end);
+  base.addEventListener('pointercancel', end);
+});
+
+// 표시 여부: 저장된 수동 선택 > 자동(터치 기기이고 패드가 없을 때)
+const coarse = matchMedia('(pointer: coarse)');
+let pref = localStorage.getItem('touchpad'); // 'on' | 'off' | null(자동)
+let shown = null;
+window.updateTouchVisibility = (hasPad) => {
+  const show = pref ? pref === 'on' : coarse.matches && !hasPad;
+  if (show === shown) return;
+  shown = show;
+  document.body.classList.toggle('tp-on', show);
+  tpToggle.setAttribute('aria-pressed', String(show));
+  if (!show) { ti.buttons.clear(); ti.l = [0, 0]; ti.r = [0, 0]; }
+};
+tpToggle.addEventListener('click', () => {
+  pref = shown ? 'off' : 'on';
+  localStorage.setItem('touchpad', pref);
+  shown = null;
+  updateTouchVisibility(false);
+});
+// 새 패드를 연결하면 수동 선택을 풀고 자동으로 돌아감
+window.addEventListener('gamepadconnected', () => { pref = null; localStorage.removeItem('touchpad'); });
+updateTouchVisibility(false);

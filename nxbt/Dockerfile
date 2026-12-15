@@ -1,0 +1,28 @@
+# NXBT는 2021년 이후 정체: 호스트(3.14)가 아닌 3.11로 고정
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bluez dbus rfkill iproute2 procps v4l-utils vainfo intel-media-va-driver \
+      build-essential pkg-config libdbus-1-dev libglib2.0-dev \
+ && rm -rf /var/lib/apt/lists/* \
+ && test -f /lib/systemd/system/bluetooth.service
+
+# nxbt의 고정 버전 의존성(cryptography 3.3, eventlet 0.31 등)은 3.11에서 깨지므로 컨트롤러 동작에 필요한 것만 설치
+RUN pip install --no-cache-dir dbus-python psutil blessed aiohttp \
+ && pip install --no-cache-dir --no-deps nxbt \
+ # nxbt가 검색 가능 시간을 180초로 고정함: 그 뒤엔 Switch 가 서버를 못 찾으므로 무제한(0)으로
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/controller.py \
+ && sed -i 's/set_discoverable_timeout(180)/set_discoverable_timeout(0)/' $f \
+ && grep -q 'set_discoverable_timeout(0)' $f \
+ # nxbt 는 Switch 가 보내는 진동(rumble) 8바이트를 버림: 바뀔 때만 공유 상태에 기록 (매 패킷 IPC 방지)
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/server.py \
+ && sed -i 's/^                reply = itr.recv(50)$/&\n                rb = bytes(reply[3:11]).hex() if len(reply) > 10 and reply[1] in (0x01, 0x10) else None\n                if rb and rb != getattr(self, "_rb", None): self._rb = rb; self.state["rumble"] = rb/' $f \
+ && grep -q 'self.state\["rumble"\] = rb' $f && python -m py_compile $f
+
+COPY systemctl /usr/local/bin/systemctl
+COPY entrypoint.sh check.sh pair_test.py server.py /app/
+COPY web /app/web
+RUN chmod +x /usr/local/bin/systemctl /app/*.sh
+
+ENTRYPOINT ["/app/entrypoint.sh"]
+CMD ["check"]

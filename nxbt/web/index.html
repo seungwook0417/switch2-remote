@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Switch 2">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- iOS/iPadOS 는 매니페스트 SVG 아이콘을 쓰지 않음: PNG 가 없으면 홈 화면 아이콘이 스크린샷이 됨 -->
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Switch 2 리모트</title>
+<style>
+  html { color-scheme: dark; }
+  @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #status { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); max-width: 80vw;
+            padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: 12px; font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere; transition: opacity .4s; z-index: 2; }
+  body.playing #status { opacity: .25; }
+  #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 14px 22px; z-index: 3;
+           border: 1px solid #555; border-radius: 8px; background: #111; color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
+  #start:focus-visible, #tpToggle:focus-visible { outline: 2px solid #4af; outline-offset: 3px; }
+  body.playing #start { display: none; }
+
+  /* --- 화면 컨트롤러 --- */
+  #tpToggle { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); z-index: 2;
+              width: 40px; height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
+  #tpToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
+  /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135 를 넘지 않게 */
+  #tp { --u: min(1vmin, 100vw / 135); display: none; position: fixed; inset: 0; z-index: 1;
+        flex-direction: column; justify-content: space-between;
+        /* 위쪽은 상태줄·토글 버튼 아래로 */
+        padding: max(calc(var(--u) * 3), 44px) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
+        opacity: .6; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.tp-on #tp { display: flex; }
+  #tp .row { display: flex; justify-content: space-between; align-items: center; }
+  #tp .sl, #tp .sr, #tp .mid, #tp .lm, #tp .rm { display: flex; align-items: center; gap: calc(var(--u) * 3); }
+  #tp button, #tp .stick, #tp .dpad { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #tp button { width: calc(var(--u) * 11); height: calc(var(--u) * 11); padding: 0; border-radius: 50%;
+               border: 1px solid rgb(255 255 255 / .35); background: rgb(255 255 255 / .12); color: #fff;
+               font: 600 calc(var(--u) * 4) / 1 system-ui, sans-serif; }
+  #tp .sl button, #tp .sr button { width: calc(var(--u) * 15); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 3); }
+  #tp .mid button { width: calc(var(--u) * 8); height: calc(var(--u) * 8); font-size: calc(var(--u) * 3.6); }
+  #tp button.on, #tp .dpad.u > .u, #tp .dpad.d > .d, #tp .dpad.l > .l, #tp .dpad.r > .r { background: rgb(255 255 255 / .45); }
+  #tp .stick { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; display: grid; place-items: center;
+               border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .07); }
+  #tp .knob { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: 50%; background: rgb(255 255 255 / .35); }
+  #tp .dpad { width: calc(var(--u) * 26); height: calc(var(--u) * 26); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+  #tp .dpad > span { border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .12); }
+  #tp .dpad > .u { grid-area: 1 / 2; } #tp .dpad > .l { grid-area: 2 / 1; } #tp .dpad > .r { grid-area: 2 / 3; }
+  #tp .dpad > .d { grid-area: 3 / 2; } #tp .dpad > .c { grid-area: 2 / 2; border: 0; }
+  #tp .abxy { display: grid; grid-template-areas: ". x ." "y . a" ". b ."; gap: calc(var(--u) * 1); }
+  #tp .abxy [data-btn="X"] { grid-area: x; } #tp .abxy [data-btn="Y"] { grid-area: y; }
+  #tp .abxy [data-btn="A"] { grid-area: a; } #tp .abxy [data-btn="B"] { grid-area: b; }
+  /* 폴드 안쪽 화면처럼 정사각형에 가까우면: 영상은 위, 컨트롤러는 영상 아래 여백에 (겹치지 않음) */
+  @media (max-aspect-ratio: 4/3) {
+    body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
+    body.tp-on #tp { --u: min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54); top: calc(100vw * 9 / 16);
+                     padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<button id="start" type="button">시작 (소리 켜기 · 전체 화면)</button>
+<div id="status" role="status">연결 중…</div>
+<button id="tpToggle" type="button" aria-label="화면 컨트롤러" aria-pressed="false">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
+</button>
+<div id="tp" aria-hidden="true">
+  <div class="row">
+  <div class="sl"><button type="button" tabindex="-1" data-btn="ZL">ZL</button><button type="button" tabindex="-1" data-btn="L">L</button></div>
+  <div class="mid">
+    <button type="button" tabindex="-1" data-btn="MINUS">−</button>
+    <button type="button" tabindex="-1" data-btn="CAPTURE">●</button>
+    <button type="button" tabindex="-1" data-btn="HOME">⌂</button>
+    <button type="button" tabindex="-1" data-btn="PLUS">+</button>
+  </div>
+  <div class="sr"><button type="button" tabindex="-1" data-btn="R">R</button><button type="button" tabindex="-1" data-btn="ZR">ZR</button></div>
+  </div>
+  <div class="row">
+  <div class="lm">
+    <div class="stick" data-stick="l"><div class="knob"></div></div>
+    <div class="dpad"><span class="u"></span><span class="l"></span><span class="c"></span><span class="r"></span><span class="d"></span></div>
+  </div>
+  <div class="rm">
+    <div class="abxy">
+      <button type="button" tabindex="-1" data-btn="X">X</button><button type="button" tabindex="-1" data-btn="Y">Y</button>
+      <button type="button" tabindex="-1" data-btn="A">A</button><button type="button" tabindex="-1" data-btn="B">B</button>
+    </div>
+    <div class="stick" data-stick="r"><div class="knob"></div></div>
+  </div>
+  </div>
+</div>
+<script src="app.js"></script>
+<script src="touch.js"></script>
+</body>
+</html>
