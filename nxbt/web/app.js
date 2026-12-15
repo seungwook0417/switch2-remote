@@ -4,37 +4,52 @@ const startBtn = document.getElementById('start');
 
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
 let videoState = '연결 중';
+let pc = null;
 async function startVideo() {
-  const pc = new RTCPeerConnection();
+  const me = new RTCPeerConnection();
+  pc = me;
   const stream = new MediaStream();
   video.srcObject = stream;
-  pc.addTransceiver('video', { direction: 'recvonly' });
-  pc.addTransceiver('audio', { direction: 'recvonly' });
-  pc.ontrack = (e) => {
+  me.addTransceiver('video', { direction: 'recvonly' });
+  me.addTransceiver('audio', { direction: 'recvonly' });
+  me.ontrack = (e) => {
     e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
     stream.addTrack(e.track);
   };
-  const retry = () => { pc.close(); videoState = '재연결 중'; setTimeout(startVideo, 2000); };
-  pc.onconnectionstatechange = () => {
-    videoState = { connected: '수신 중', failed: '실패', disconnected: '끊김' }[pc.connectionState] ?? pc.connectionState;
-    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') retry();
+  const retry = () => { if (pc !== me) return; me.close(); pc = null; videoState = '재연결 중'; setTimeout(startVideo, 2000); };
+  me.retry = retry;
+  me.onconnectionstatechange = () => {
+    videoState = { connected: '수신 중', failed: '실패', disconnected: '끊김' }[me.connectionState] ?? me.connectionState;
+    if (me.connectionState === 'failed' || me.connectionState === 'disconnected') retry();
   };
   try {
-    await pc.setLocalDescription(await pc.createOffer());
+    await me.setLocalDescription(await me.createOffer());
     // 비-trickle: 후보 수집을 끝내고 한 번에 보냄 (최대 2초)
     await new Promise((done) => {
-      if (pc.iceGatheringState === 'complete') return done();
-      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && done();
+      if (me.iceGatheringState === 'complete') return done();
+      me.onicegatheringstatechange = () => me.iceGatheringState === 'complete' && done();
       setTimeout(done, 2000);
     });
-    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription.sdp });
+    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp });
     if (!res.ok) throw new Error(`whep ${res.status}`);
-    await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+    await me.setRemoteDescription({ type: 'answer', sdp: await res.text() });
   } catch (err) {
     console.warn(err);
     retry();
   }
 }
+
+// 시스템 대화상자·탭 전환 등으로 <video> 가 일시정지되면 다시 재생
+video.addEventListener('pause', () => { if (document.body.classList.contains('playing')) video.play().catch(() => {}); });
+// 연결은 살아 있는데 화면이 3초 넘게 멈추면 영상만 다시 연결
+let lastTime = -1, stalls = 0;
+setInterval(() => {
+  if (!pc || pc.connectionState !== 'connected' || document.hidden) { stalls = 0; return; }
+  stalls = video.currentTime === lastTime ? stalls + 1 : 0;
+  lastTime = video.currentTime;
+  if (stalls === 1) video.play().catch(() => {});
+  if (stalls >= 3) { stalls = 0; pc.retry(); }
+}, 1000);
 
 // --- 입력: Gamepad API → WebSocket ---
 // 표준 매핑 인덱스 → Switch 버튼 (위치 기준: 아래=B, 오른쪽=A, 왼쪽=Y, 위=X)
@@ -54,8 +69,15 @@ let mode = null;
 modeSel.addEventListener('change', () => {
   const next = modeSel.value;
   // 종류를 바꾸면 Switch 에 새로 등록해야 함: 등록 화면이 열려 있어야 붙는다
-  const ok = confirm(`컨트롤러를 ${MODE_NAMES[next]}(으)로 바꿉니다.\n\n잠시 끊기고 등록을 기다립니다. Switch 에서 "컨트롤러 잡는 방법/순서 변경" 이나 게임의 컨트롤러 연결 화면이 열려 있어야 합니다. 등록되면 그 화면에서 ${next === 'pro' ? 'L+R' : 'SL+SR(L+R 버튼)'} 을 누르세요.`);
-  if (ok && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ mode: next }));
+  // confirm() 은 모바일에서 영상을 멈추게 하므로 페이지 안 대화상자를 씀
+  document.getElementById('modeMsg').textContent =
+    `${MODE_NAMES[next]}(으)로 바꿉니다. 잠시 끊기고 등록을 기다립니다. Switch 에서 "컨트롤러 잡는 방법/순서 변경" 이나 게임의 컨트롤러 연결 화면을 연 뒤 ${next === 'pro' ? 'L+R' : 'L+R(= SL+SR)'} 을 누르세요.`;
+  modeDlg.returnValue = '';
+  modeDlg.showModal();
+});
+const modeDlg = document.getElementById('modeDlg');
+modeDlg.addEventListener('close', () => {
+  if (modeDlg.returnValue === 'ok' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ mode: modeSel.value }));
   else modeSel.value = mode;
 });
 

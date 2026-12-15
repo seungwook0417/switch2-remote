@@ -29,6 +29,11 @@
           height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; font: 12px system-ui, sans-serif; }
   body.playing #start { display: none; }
 
+  #modeDlg { max-width: min(420px, 90vw); border: 1px solid #555; border-radius: 8px; background: #111; color: #ddd; font: 14px/1.5 system-ui, sans-serif; }
+  #modeDlg::backdrop { background: rgb(0 0 0 / .5); }
+  #modeDlg .row { display: flex; justify-content: flex-end; gap: 8px; }
+  #modeDlg button { padding: 8px 16px; border: 1px solid #555; border-radius: 6px; background: #222; color: #fff; font: inherit; }
+  #modeDlg button:focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
   /* --- 화면 컨트롤러 --- */
   #tpToggle { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); z-index: 2;
               width: 40px; height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
@@ -76,6 +81,12 @@
   <option value="joycon_l">조이콘 L (옆으로)</option>
   <option value="joycon_r">조이콘 R (옆으로)</option>
 </select>
+<dialog id="modeDlg" aria-labelledby="modeMsg">
+  <form method="dialog">
+    <p id="modeMsg"></p>
+    <div class="row"><button value="cancel">취소</button><button value="ok" autofocus>바꾸기</button></div>
+  </form>
+</dialog>
 <button id="tpToggle" type="button" aria-label="화면 컨트롤러" aria-pressed="false">
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
 </button>
