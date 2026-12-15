@@ -15,6 +15,7 @@
 <title>Switch 2 리모트</title>
 <style>
   html { color-scheme: dark; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; touch-action: manipulation; }
   /* 화면 컨트롤러 사용 중: 버튼 사이를 빗맞힌 연타·두 손가락도 확대로 이어지지 않게 */
   body.tp-on { touch-action: none; }
@@ -58,6 +59,43 @@
   .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .field select { min-block-size: 44px; min-inline-size: 160px; max-inline-size: 100%; padding: 8px 10px;
                   border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .slot-subhead { font-size: 12px; font-weight: 600; color: #aaa; }
+  .slot-hint { margin: 0; font-size: 11px; color: #999; }
+  .slot-sources, .slot-cards { display: flex; flex-direction: column; gap: 8px; }
+  .slot-sources .field label { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+  .slot-sources .field select { min-inline-size: 92px; }
+  .slot-card { padding: 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a;
+               display: flex; flex-direction: column; gap: 8px; }
+  .slot-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .slot-tag { font-weight: 600; color: #fff; }
+  .slot-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #bbb; font-variant-numeric: tabular-nums; }
+  .slot-badge { padding: 1px 7px; border-radius: 999px; border: 1px solid #444; font-size: 11px; color: #ddd; }
+  .slot-badge.connected { border-color: #2e8b57; color: #8fe3b0; }
+  .slot-badge.waiting { border-color: #8a6d1f; color: #f2cf66; }
+  .slot-badge.disconnected { border-color: #7a3b3b; color: #f09b9b; }
+  .slot-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .slot-card-actions select { flex: 1; min-block-size: 44px; min-inline-size: 140px; padding: 8px 10px;
+                              border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .slot-card-actions button { min-block-size: 44px; padding: 8px 12px; border: 1px solid #555; border-radius: 8px;
+                              background: #222; color: #fff; font: inherit; cursor: pointer; }
+  /* --- 자리 전환 토스트 (Top Layer popover="manual" + 폴백) --- */
+  #slotToast { position: fixed; inset: auto; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%);
+               margin: 0; padding: 7px 14px; border: 1px solid #555; border-radius: 999px; background: rgb(16 16 16 / .88);
+               color: #fff; font: 600 13px/1.3 system-ui, sans-serif; pointer-events: none; z-index: 4;
+               max-width: calc(100vw - 32px); text-align: center; opacity: 0; }
+  #slotToast:not(.show) { display: none; }
+  #slotToast.show { display: block; opacity: 1; }
+  @supports selector(:popover-open) {
+    #slotToast[popover]:not(:popover-open) { display: none; opacity: 0; }
+    #slotToast[popover]:popover-open { display: block; opacity: 1; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #slotToast { transition: opacity .15s ease, display .15s ease, overlay .15s ease; transition-behavior: allow-discrete; }
+    @starting-style { #slotToast.show { opacity: 0; } }
+    @supports selector(:popover-open) {
+      @starting-style { #slotToast[popover]:popover-open { opacity: 0; } }
+    }
+  }
   .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
@@ -91,7 +129,7 @@
                     background: #222; color: #fff; font: inherit; cursor: pointer; }
   #modeOk { border-color: #4af; background: #16324a; }
   @media (hover: hover) {
-    #topActions button:hover, #settingsClose:hover, .action-btn:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
+    #topActions button:hover, #settingsClose:hover, .action-btn:hover, .slot-card-actions button:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
     #modeOk:hover { border-color: #6cf; background: #1d4261; }
   }
   /* --- 화면 컨트롤러 --- */
@@ -137,6 +175,7 @@
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
   <div id="stats" hidden></div>
 </div>
+<div id="slotToast" popover="manual" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="topActions">
   <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
@@ -153,9 +192,17 @@
     </button>
   </div>
   <!-- 이후 키보드·터치 설정을 섹션 단위로 추가하기 위한 fieldset 구조 -->
+  <fieldset id="slotsFieldset" hidden>
+    <legend data-i18n="secSlots">자리</legend>
+    <div class="slot-subhead" data-i18n="slotSourcesHeading">입력 소스별 자리</div>
+    <div id="slotSources" class="slot-sources"></div>
+    <p class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − + L3 누른 채 L / R · 키보드: [ / ]</p>
+    <div class="slot-subhead" data-i18n="slotListHeading">자리별 상태</div>
+    <div id="slotCards" class="slot-cards"></div>
+  </fieldset>
   <fieldset>
     <legend data-i18n="secController">컨트롤러</legend>
-    <div class="field">
+    <div class="field" id="singleModeField">
       <label for="mode" data-i18n="controllerMode">컨트롤러 종류</label>
       <select id="mode">
         <option value="pro" data-i18n="modeOpt_pro">Pro 컨트롤러</option>
