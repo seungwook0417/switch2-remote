@@ -318,6 +318,7 @@
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
+<audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
 <div id="hud">
@@ -443,6 +444,13 @@
         <input id="lowlatOpt" type="checkbox" switch checked aria-describedby="lowlatHint">
       </label>
       <p id="lowlatHint" class="slot-hint" data-i18n="lowlatHint">지연을 줄이는 대신 화질이 약간 떨어질 수 있습니다.</p>
+    </div>
+    <div class="switch-block">
+      <label class="toggle-field" for="avUnsyncOpt">
+        <span data-i18n="avUnsyncToggle">소리 동기화 끄기 (지연 우선)</span>
+        <input id="avUnsyncOpt" type="checkbox" switch checked aria-describedby="avUnsyncHint">
+      </label>
+      <p id="avUnsyncHint" class="slot-hint" data-i18n="avUnsyncHint">화면이 더 빨리 나오지만 소리가 약간 어긋날 수 있어요</p>
     </div>
   </fieldset>
   <fieldset>
