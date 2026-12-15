@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work (video, input, pairing, rumble, UI)
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: bt
+    attributes:
+      label: Bluetooth adapter
+      description: Model and chipset, e.g. "Intel AX201 (built-in)" or "ASUS USB-BT400 (BCM20702)"
+    validations:
+      required: true
+  - type: input
+    id: capture
+    attributes:
+      label: Capture card and GPU
+      placeholder: e.g. Genki ShadowCast 3 Pro, Intel UHD 630
+  - type: input
+    id: client
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Safari on iPad (iPadOS 26), Chrome on Galaxy Z Fold
+  - type: dropdown
+    id: access
+    attributes:
+      label: How you open the page
+      options: [Plain http on LAN, HTTPS (Tailscale or reverse proxy)]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker compose logs --tail 50 nxbt encoder`. Remove anything private.
+      render: text

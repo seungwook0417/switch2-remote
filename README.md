@@ -4,6 +4,10 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 
 **English** · [한국어](README.ko.md)
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white) ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white) ![WebRTC](https://img.shields.io/badge/WebRTC-WHEP-333333?logo=webrtc&logoColor=white) ![PWA](https://img.shields.io/badge/PWA-ready-5A0FC8?logo=pwa&logoColor=white)
+
+<p align="center"><img src="docs/images/tablet.png" alt="Playing a Switch 2 game in a tablet browser with the on-screen controller" width="820"></p>
+
 - Emulates a Pro Controller or sideways Joy-Con L/R directly over Bluetooth via NXBT (no external receiver needed)
 - Streams 1080p60 HDMI and USB audio over WebRTC (Intel VAAPI H.264 + Opus via mediamtx WHEP)
 - Supports physical gamepads, a customizable on-screen touch controller, and keyboard input
@@ -13,6 +17,7 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 
 **Contents**
 
+- [Screenshots](#screenshots)
 - [Overview](#overview)
 - [How It Works](#how-it-works)
 - [Requirements](#requirements)
@@ -25,6 +30,12 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 - [File Structure](#file-structure)
 - [Trademarks](#trademarks)
 - [License](#license)
+
+## Screenshots
+
+| Phone (landscape) | Settings panel and stats overlay |
+|---|---|
+| <img src="docs/images/phone.png" alt="Phone in landscape with the on-screen controller" width="400"> | <img src="docs/images/settings.png" alt="Settings panel with the stats overlay in the top-left corner" width="400"> |
 
 ## Overview
 
