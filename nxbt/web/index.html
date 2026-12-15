@@ -126,7 +126,7 @@
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
-  <!-- 이후 화질·키보드·터치 설정을 섹션 단위로 추가하기 위한 fieldset 구조 -->
+  <!-- 이후 키보드·터치 설정을 섹션 단위로 추가하기 위한 fieldset 구조 -->
   <fieldset>
     <legend data-i18n="secController">컨트롤러</legend>
     <div class="field">
@@ -138,6 +138,18 @@
       </select>
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secQuality">화질</legend>
+    <div class="field">
+      <label for="qualitySel" data-i18n="qualityPreset">화질 프리셋</label>
+      <select id="qualitySel" name="quality">
+        <option value="1080p60" data-i18n="qualityOpt_1080p60">1080p 60fps · 10Mbps (기본)</option>
+        <option value="1080p60-low" data-i18n="qualityOpt_1080p60_low">1080p 60fps · 6Mbps</option>
+        <option value="720p60" data-i18n="qualityOpt_720p60">720p 60fps · 5Mbps</option>
+        <option value="720p30" data-i18n="qualityOpt_720p30">720p 30fps · 2.5Mbps (저대역)</option>
+      </select>
+    </div>
   </fieldset>
   <fieldset>
     <legend data-i18n="secDisplay">화면</legend>

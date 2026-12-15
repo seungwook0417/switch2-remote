@@ -56,6 +56,35 @@ def load_cfg():
     return {"mode": "pro", "pair": False}
 
 
+# 화질 프리셋: 공유 볼륨(/config/quality)에 쓰면 encoder/run.sh 가 감지해 ffmpeg 를 재시작
+QUALITIES = ("1080p60", "1080p60-low", "720p60", "720p30")
+DEFAULT_QUALITY = "1080p60"
+QUALITY_FILE = Path("/config/quality")
+
+
+def read_quality():
+    try:
+        q = QUALITY_FILE.read_text().strip()
+        if q in QUALITIES:
+            return q
+    except OSError:
+        pass
+    return DEFAULT_QUALITY
+
+
+def set_quality(new):
+    if not isinstance(new, str) or new not in QUALITIES:
+        raise ValueError(new)
+    try:
+        QUALITY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = QUALITY_FILE.with_suffix(".tmp")
+        tmp.write_text(new + "\n")
+        os.replace(tmp, QUALITY_FILE)
+        print(f"화질 변경: {new}", flush=True)
+    except OSError as e:
+        print(f"화질 저장 실패: {e}", flush=True)
+
+
 cfg = load_cfg()
 mode = cfg["mode"]
 # PAIR=1 또는 종류를 막 바꾼 경우: 저장된 주소를 무시하고 페어링 대기
@@ -227,6 +256,10 @@ def _reject_const(s):
     raise ValueError(s)
 
 
+def status_msg():
+    return json.dumps({"state": state(), "mode": mode, "quality": read_quality()})
+
+
 async def ws_handler(req):
     global current, last_input
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=4096)
@@ -234,7 +267,7 @@ async def ws_handler(req):
 
     async def report():
         while not sock.closed:
-            await sock.send_str(json.dumps({"state": state(), "mode": mode}))
+            await sock.send_str(status_msg())
             await asyncio.sleep(1)
 
     reporter = asyncio.create_task(report())
@@ -259,6 +292,11 @@ async def ws_handler(req):
                     continue
                 if "mode" in data:
                     switch_mode(data["mode"])
+                    continue
+                if "quality" in data:
+                    set_quality(data["quality"])
+                    if not sock.closed:
+                        await sock.send_str(status_msg())
                     continue
                 current = to_packet(data, mode)
             except (ValueError, TypeError, KeyError, OverflowError):

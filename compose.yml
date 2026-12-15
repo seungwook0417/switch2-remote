@@ -12,6 +12,7 @@ services:
     environment: [PAIR, HOST, PORT]   # 재페어링: PAIR=1 deploy (그립/순서 변경 화면을 연 상태에서)
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
+      - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정
     restart: unless-stopped
 
   mediamtx:
@@ -30,7 +31,7 @@ services:
 
   # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
   encoder:
-    image: lscr.io/linuxserver/ffmpeg:latest
+    build: ./encoder
     network_mode: host
     devices:
       - /dev/video0
@@ -38,17 +39,14 @@ services:
       - /dev/snd
     environment:
       LIBVA_DRIVER_NAME: iHD
-    command: >
-      -hide_banner -loglevel warning
-      -fflags nobuffer -thread_queue_size 64
-      -f v4l2 -input_format mjpeg -video_size 1920x1080 -framerate 60 -i /dev/video0
-      -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i hw:CARD=S3,DEV=0
-      -vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload
-      -c:v h264_vaapi -bf 0 -g 120 -b:v 10M -maxrate 10M
-      -c:a libopus -b:a 128k -application lowdelay
-      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/switch
+      VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
+      AUDIO_DEVICE: ${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
+      VAAPI_DEVICE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
+    volumes:
+      - config:/config
     depends_on: [mediamtx]
     restart: unless-stopped   # mediamtx 준비 전이거나 캡처가 끊기면 재시도
 
 volumes:
   bt:
+  config:

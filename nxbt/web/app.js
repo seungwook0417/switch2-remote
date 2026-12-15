@@ -67,6 +67,7 @@ const settingsDlg = document.getElementById('settingsDlg');
 const settingsClose = document.getElementById('settingsClose');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
+const qualitySel = document.getElementById('qualitySel');
 const statsOpt = document.getElementById('statsOpt');
 const langSel = document.getElementById('langSel');
 const modeDlg = document.getElementById('modeDlg');
@@ -76,6 +77,7 @@ const modeOk = document.getElementById('modeOk');
 
 settingsBtn.addEventListener('click', () => {
   langSel.value = i18n.getLang();
+  if (quality) qualitySel.value = quality;
   settingsDlg.showModal();
 });
 settingsClose.addEventListener('click', () => settingsDlg.close());
@@ -98,6 +100,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 let ws;
 let switchState = 'unknown';
 let mode = null;
+let quality = null;
 let pendingAction = null;
 const modeLabel = (m) => t(`mode_${m}`);
 const modeKeys = (m) => t(m === 'pro' ? 'keysPro' : 'keysJoycon');
@@ -130,6 +133,16 @@ pairBtn.addEventListener('click', () => {
     okLabel: t('confirmPairOk'),
     action: { type: 'pair' },
   });
+});
+
+qualitySel.addEventListener('change', () => {
+  if (ws?.readyState !== WebSocket.OPEN) {
+    qualitySel.value = quality ?? '1080p60';
+    return;
+  }
+  ws.send(JSON.stringify({ quality: qualitySel.value }));
+  // 인코더 재시작 직후 새 스트림에 바로 붙도록 한 번 재연결 유도
+  pc?.retry();
 });
 
 modeDlg.addEventListener('close', () => {
@@ -292,6 +305,7 @@ function connectWs() {
       if (m.state !== 'connected') stopRumble(); // 끊긴 뒤 poll() 이 마지막 진동을 계속 재생하지 않게
     }
     if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) modeSel.value = mode; }
+    if (m.quality && m.quality !== quality) { quality = m.quality; qualitySel.value = quality; }
     if (m.rumble) { rumble = m.rumble; playRumble(); }
   };
   ws.onclose = () => { switchState = 'bridge_closed'; inputRtt = null; renderStats(); stopRumble(); setTimeout(connectWs, 1000); };
