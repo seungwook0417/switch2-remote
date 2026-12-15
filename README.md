@@ -1,113 +1,141 @@
 # switch2-remote
 
-Nintendo Switch 2 를 브라우저(PWA)로 원격 플레이하는 셀프 호스팅 구성.
-리눅스 서버 한 대가 캡처보드로 화면을 받아 WebRTC 로 보내고, 블루투스로 **Pro 컨트롤러를 흉내 내어** Switch 2 에 직접 입력을 넣는다.
+**English** · [한국어](README.ko.md)
+
+Self-hosted remote play for the Nintendo Switch 2 in a browser (PWA).
+One Linux box captures the Switch's HDMI output and streams it over WebRTC, and **emulates a Pro Controller over Bluetooth** to send your input straight to the Switch 2. No extra controller receiver is needed.
 
 ```
-[Switch 2 독] ─HDMI→ [캡처보드] ─USB→ ┌──────────── 리눅스 서버 (Docker) ────────────┐
-                                     │ encoder : ffmpeg VAAPI H.264 + Opus → RTSP    │
-                                     │ mediamtx: RTSP → WebRTC (WHEP)                │
-[Switch 2] ←─ Bluetooth (Pro 컨트롤러) ─│ nxbt    : 입력 브리지 + PWA + /whep 프록시     │
-                                     └──────────────── :8080 ────────────────────────┘
-                                                       │ http://서버:8080  (선택: HTTPS 프록시 · Tailscale)
-                                                       ▼
-                                  폰 · 태블릿 · PC 브라우저 (듀얼센스 또는 화면 컨트롤러)
+[Switch 2 dock] ─HDMI→ [capture card] ─USB→ ┌────────────── Linux box (Docker) ──────────────┐
+                                            │ encoder : ffmpeg VAAPI H.264 + Opus → RTSP      │
+                                            │ mediamtx: RTSP → WebRTC (WHEP)                  │
+[Switch 2] ←── Bluetooth (Pro Controller) ──│ nxbt    : input bridge + PWA + /whep proxy      │
+                                            └──────────────────── :8080 ───────────────────────┘
+                                                              │ http://server:8080  (optional: HTTPS proxy · Tailscale)
+                                                              ▼
+                                       Phone · tablet · PC browser (DualSense or on-screen controller)
 ```
 
-## 구성 요소
+## What you need
 
-| 서비스 | 역할 |
+**Required**
+
+| Item | Notes |
 |---|---|
-| `nxbt` | [NXBT](https://github.com/Brikwerk/nxbt) 로 Pro 컨트롤러 에뮬레이션. aiohttp 로 PWA, 입력 WebSocket(`/ws`), WHEP 프록시(`/whep`) 제공. 자체 dbus·bluetoothd 실행 |
-| `mediamtx` | RTSP 를 받아 WebRTC 로 재전송. 시그널링은 127.0.0.1 에만, 미디어는 UDP `:8189` |
-| `encoder` | 캡처보드 MJPEG 1080p60 + USB 오디오 → Intel VAAPI H.264(10Mbps, B프레임 없음) + Opus |
+| Nintendo Switch 2 + dock | Docked (TV) mode, so the picture goes out over HDMI |
+| HDMI capture card | USB Video Class (driverless on Linux) with MJPEG 1080p60 output. Plug it into a **USB 3 port**: on USB 2 it gives no picture. Tested: Genki ShadowCast 3 Pro |
+| Bluetooth adapter | Built-in or a USB dongle that BlueZ supports. The container **takes over this adapter**, so other Bluetooth devices on it stop working. Keep it within a few meters of the Switch. Tested: Intel AX201; other chipsets untested |
+| Linux machine with Docker | Always on, next to the Switch. Tested: Ubuntu, i7-10700 |
 
-### NXBT 패치 (Dockerfile)
-- Python 3.11 에서 깨지는 고정 의존성을 피해 `--no-deps` 로 설치하고 필요한 것만 추가
-- 검색 가능 시간 180초 고정 → 무제한(0)
-- Switch 가 보내는 진동(rumble) 8바이트를 버리지 않고 공유 상태에 기록
-- 컨테이너에 systemd 가 없으므로 `systemctl restart bluetooth` 를 흉내 내는 셈(shim) 포함
+**Recommended**
 
-## 준비물
+| Item | Notes |
+|---|---|
+| Intel iGPU (VAAPI) | Hardware H.264 encoding, as configured. Without it, see [No Intel GPU](#no-intel-gpu) |
+| Gamepad on the client | Any controller the browser sees (DualSense tested). Without one, use the on-screen controller |
+| HTTPS | Needed for gamepads in the browser. Use Tailscale or a reverse proxy, see [HTTPS](#https-required-for-gamepads) |
 
-- Switch 2 + 독, HDMI 캡처보드 (UVC, MJPEG 1080p60 — 검증: Genki ShadowCast 3 Pro, **USB 3 포트 필수**)
-- 리눅스 서버: Docker, 블루투스 어댑터(검증: Intel AX201), Intel iGPU(VAAPI)
-- 클라이언트: 최신 브라우저 (게임패드를 쓰려면 HTTPS 필요, 아래 참고)
+**Not needed:** a third-party controller adapter (such as 8BitDo), an HDMI dummy plug, Moonlight or Sunshine.
 
-## 설치 · 배포
+## Services
+
+| Service | Role |
+|---|---|
+| `nxbt` | Pro Controller emulation via [NXBT](https://github.com/Brikwerk/nxbt). An aiohttp server serves the PWA, the input WebSocket (`/ws`) and a WHEP proxy (`/whep`). Runs its own dbus and bluetoothd |
+| `mediamtx` | Takes RTSP and serves WebRTC. Signaling listens on 127.0.0.1 only; media goes over UDP `:8189` |
+| `encoder` | Capture card MJPEG 1080p60 + USB audio → Intel VAAPI H.264 (10 Mbps, no B-frames) + Opus |
+
+### NXBT patches (Dockerfile)
+- Installed with `--no-deps`, plus only what it needs, because its pinned dependencies break on Python 3.11
+- The hardcoded 180-second discoverable timeout is set to unlimited (0)
+- The 8 rumble bytes the Switch sends are kept in shared state instead of being dropped
+- A `systemctl` shim fakes `systemctl restart bluetooth`, since the container has no systemd
+
+## Install and deploy
 
 ```sh
-# 1) 환경 점검 (블루투스 · 캡처 · VAAPI · Tailscale 선택)
+# 1) Check the environment (Bluetooth · capture · VAAPI · optional Tailscale)
 docker compose run --rm nxbt check
 
-# 2) 배포
+# 2) Deploy
 docker compose up -d --build --remove-orphans
 ```
 
-브라우저에서 `http://<서버 IP>:8080` 접속 → **시작** 버튼(소리 켜기 · 전체 화면).
+Open `http://<server IP>:8080` in a browser and press **Start** (turns on sound and goes full screen).
+Add it to the home screen to open it full screen like an app (iPad: Safari Share → Add to Home Screen).
 
-| 환경변수 | 기본값 | 설명 |
+> Change the ALSA device (`hw:CARD=S3`) and `/dev/video0` in `encoder` to match your capture card (`arecord -l`, `v4l2-ctl --list-devices`).
+
+| Variable | Default | Meaning |
 |---|---|---|
-| `HOST` | `0.0.0.0` | 브리지 바인드 주소. 앞단 프록시만 쓰려면 `127.0.0.1` |
-| `PORT` | `8080` | 브리지 포트 |
-| `PAIR` | (없음) | `1` 이면 저장된 Switch 를 무시하고 페어링 대기 |
+| `HOST` | `0.0.0.0` | Bridge bind address. Use `127.0.0.1` when only a reverse proxy should reach it |
+| `PORT` | `8080` | Bridge port |
+| `PAIR` | (unset) | `1` ignores the saved Switch and waits for pairing |
 
-포트: `8080/tcp`(페이지 · 입력 · 시그널링), `8189/udp`(WebRTC 미디어).
+Ports: `8080/tcp` (page, input, signaling), `8189/udp` (WebRTC media).
 
-### HTTPS (게임패드에 필요)
+### HTTPS (required for gamepads)
 
-브라우저는 **HTTPS(보안 컨텍스트)에서만 Gamepad API 와 화면 꺼짐 방지**를 허용한다. 일반 `http://IP:8080` 에서는 영상과 **화면 컨트롤러**만 동작한다. 게임패드를 쓰려면 둘 중 하나로 HTTPS 를 붙인다.
+Browsers allow the **Gamepad API and the screen wake lock only over HTTPS** (a secure context). On plain `http://IP:8080` only the video and the **on-screen controller** work. To use a gamepad, add HTTPS in one of these ways:
 
-- **리버스 프록시** (Caddy · nginx 등) → `http://127.0.0.1:8080` 으로 프록시. 인터넷에 공개할 경우 `8189/udp` 포트포워딩과 함께 **프록시에서 인증을 반드시 걸 것** (브리지 자체에는 인증이 없어 주소만 알면 누구나 조작 가능)
-- **Tailscale (선택)**: 서버에서 `sudo tailscale serve --bg http://127.0.0.1:8080` → `https://<서버>.<tailnet>.ts.net`. tailnet 기기만 접속 가능하고 인증서도 자동. 이 방식만 쓸 경우 `HOST=127.0.0.1` 로 LAN 노출을 막을 수 있다
-홈 화면에 추가하면 앱처럼 전체 화면으로 열린다 (iPad: 사파리 공유 → 홈 화면에 추가).
+- **Reverse proxy** (Caddy, nginx, …) to `http://127.0.0.1:8080`. If you expose it to the internet, also forward `8189/udp`, and **put authentication on the proxy**: the bridge has none, so anyone with the address can control your Switch.
+- **Tailscale (optional):** on the server run `sudo tailscale serve --bg http://127.0.0.1:8080`, then open `https://<server>.<tailnet>.ts.net`. Only your tailnet devices can reach it, and the certificate is automatic. If this is your only way in, set `HOST=127.0.0.1` to keep it off the LAN.
 
-> `encoder` 의 ALSA 장치 이름(`hw:CARD=S3`)과 `/dev/video0` 은 캡처보드에 맞게 바꾼다 (`arecord -l`, `v4l2-ctl --list-devices`).
+### No Intel GPU
 
-## 페어링
-
-처음 한 번, 또는 Switch 가 컨트롤러 등록을 지웠을 때:
-
-1. Switch: 설정 → 컨트롤러와 주변기기 → **컨트롤러 잡는 방법/순서 변경** 화면을 연다
-2. 서버: `PAIR=1 docker compose up -d` → Pro 컨트롤러로 등록됨
-3. A 로 화면을 닫고 `docker compose up -d` (일반 모드로 복귀)
-
-이후에는 재시작해도 자동 재접속한다. 블루투스 본딩이 남지 않으므로 BlueZ 캐시(`bt` 볼륨)의 "Nintendo Switch" 주소로 재접속하고, 45초 넘게 끊겨 있으면 브리지가 스스로 재시작해 다시 시도한다.
-
-## 조작
-
-- **게임패드**: Gamepad API 표준 매핑을 위치 기준으로 연결 (아래=B, 오른쪽=A, 왼쪽=Y, 위=X).
-  **−(Create) + +(Options) 동시** = HOME (안드로이드가 PS 버튼을 가로채므로)
-- **화면 컨트롤러**: 터치 기기에서 패드가 없으면 자동 표시, 패드 연결 시 자동 숨김. 오른쪽 위 버튼으로 수동 전환.
-  화면이 정사각형에 가까우면(폴드 안쪽 화면) 영상 아래 여백에 배치, 길쭉하면 영상 위에 반투명하게 겹침
-- 입력은 120Hz 로 Switch 에 다시 보내고, 0.3초 동안 입력이 끊기면 중립으로 돌린다 (버튼 눌린 채 고정 방지)
-
-## 진동
-
-| 클라이언트 | 듀얼센스 진동 | 화면 컨트롤러 |
-|---|---|---|
-| 안드로이드 크롬 (폴드 · DeX) | 지원 | 폰 진동 (세기 조절 없음) |
-| PC 크롬 · 엣지, Mac 사파리 | 지원 | — |
-| iPad 사파리 | **미지원** (WebKit 이 iOS 에서 `vibrationActuator` 미구현) | — |
-
-HD 진동 파형은 세기(왼쪽=강한 모터, 오른쪽=약한 모터)로만 근사한다.
-
-## 주의
-
-- Switch 의 **"컨트롤러 업데이트"** 를 실행하지 말 것. 에뮬레이션 컨트롤러는 펌웨어를 받을 수 없어 0% 에서 멈춘다 (브리지를 멈추면 중단됨)
-- **−/+ 길게(컨트롤러 찾기)** 를 누르면 Switch 가 이 컨트롤러 등록을 지울 수 있다 → 위 페어링 절차로 복구
-- 게임 중 HDCP 가 걸리는 화면, 실제 지연 시간은 검증하지 않았다
-- 서비스가 실행 중일 때 `check` 를 돌리지 말 것 (블루투스 · 캡처 장치를 독점)
-
-## 파일
+Replace the video encoder in `encoder` with CPU encoding (untested; expect more CPU load and latency):
 
 ```
-compose.yml               서비스 3개
-nxbt/Dockerfile           NXBT 설치 + 패치
-nxbt/entrypoint.sh        dbus · bluetoothd 기동 후 check | pair | serve
-nxbt/systemctl            bluetoothd 재시작 shim
-nxbt/check.sh             환경 점검
-nxbt/pair_test.py         단독 페어링 테스트
-nxbt/server.py            입력 브리지 · 진동 전달 · 정적 파일 · WHEP 프록시
-nxbt/web/                 PWA (index.html, app.js, touch.js, manifest, 아이콘)
+-vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload -c:v h264_vaapi ...
+→ -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -bf 0 -g 120 -b:v 8M -maxrate 8M
 ```
+
+## Pairing
+
+The first time, or after the Switch has dropped the controller:
+
+1. Switch: System Settings → Controllers and Accessories → **Change Grip/Order**
+2. Server: `PAIR=1 docker compose up -d`. It registers as a Pro Controller
+3. Close the screen with A, then `docker compose up -d` (back to normal mode)
+
+After that it reconnects on its own when restarted. No Bluetooth bond is kept, so it reconnects to the "Nintendo Switch" address in the BlueZ cache (the `bt` volume). If it stays disconnected for more than 45 seconds, the bridge restarts itself and tries again.
+
+## Controls
+
+- **Gamepad:** the browser's standard mapping, matched by position (bottom = B, right = A, left = Y, top = X).
+  **− (Create) and + (Options) together** = HOME, because Android takes the PS button for itself.
+- **On-screen controller:** shown on touch devices with no gamepad, hidden when a gamepad connects; the button at the top right switches it by hand.
+  On a near-square screen (the inner screen of a Galaxy Fold) it sits in the empty space under the video; on a long screen it overlays the video, half transparent.
+- Input is re-sent to the Switch at 120 Hz; after 0.3 seconds without input it returns to neutral, so a dropped connection can't leave a button held.
+
+## Rumble
+
+| Client | DualSense rumble | On-screen controller |
+|---|---|---|
+| Android Chrome (Fold, DeX) | Yes | Phone vibration (no strength control) |
+| Chrome · Edge on PC, Safari on Mac | Yes | — |
+| Safari on iPad | **No** (WebKit has not implemented `vibrationActuator` on iOS) | — |
+
+The Switch's HD Rumble waveform is approximated by strength only (left = strong motor, right = weak motor).
+
+## Caveats
+
+- **Do not run "Update Controllers"** on the Switch. The emulated controller can't take firmware and stalls at 0%; stopping the bridge cancels it.
+- **Holding − or + (Search for Controllers)** can make the Switch drop this controller. Recover with the pairing steps above.
+- Screens under HDCP during games and real-world latency are not verified.
+- Don't run `check` while the services are running: both need exclusive use of the Bluetooth adapter and the capture card.
+
+## Files
+
+```
+compose.yml               the three services
+nxbt/Dockerfile           NXBT install + patches
+nxbt/entrypoint.sh        starts dbus and bluetoothd, then check | pair | serve
+nxbt/systemctl            bluetoothd restart shim
+nxbt/check.sh             environment check
+nxbt/pair_test.py         standalone pairing test
+nxbt/server.py            input bridge · rumble relay · static files · WHEP proxy
+nxbt/web/                 PWA (index.html, app.js, touch.js, manifest, icons)
+```
+
+Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Nintendo.
