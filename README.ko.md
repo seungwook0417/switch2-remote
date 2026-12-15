@@ -4,6 +4,10 @@ WebRTC 영상 스트리밍과 블루투스 컨트롤러 에뮬레이션으로 Ni
 
 [English](README.md) · **한국어**
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white) ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white) ![WebRTC](https://img.shields.io/badge/WebRTC-WHEP-333333?logo=webrtc&logoColor=white) ![PWA](https://img.shields.io/badge/PWA-ready-5A0FC8?logo=pwa&logoColor=white)
+
+<p align="center"><img src="docs/images/tablet.png" alt="태블릿 브라우저에서 화면 컨트롤러로 Switch 2 게임을 하는 모습" width="820"></p>
+
 - NXBT로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 블루투스로 직접 에뮬레이션 (별도 수신기 불필요)
 - 캡처보드의 1080p60 HDMI 영상과 USB 오디오를 Intel VAAPI H.264 + Opus로 인코딩해 mediamtx WHEP(WebRTC)로 전송
 - 물리 게임패드, 크기·불투명도 조절 가능한 화면 컨트롤러, 키보드 입력 지원
@@ -13,6 +17,7 @@ WebRTC 영상 스트리밍과 블루투스 컨트롤러 에뮬레이션으로 Ni
 
 **목차**
 
+- [스크린샷](#스크린샷)
 - [소개](#소개)
 - [동작 구조](#동작-구조)
 - [준비물](#준비물)
@@ -25,6 +30,12 @@ WebRTC 영상 스트리밍과 블루투스 컨트롤러 에뮬레이션으로 Ni
 - [파일 구조](#파일-구조)
 - [상표 고지](#상표-고지)
 - [라이선스](#라이선스)
+
+## 스크린샷
+
+| 휴대폰 (가로) | 설정 패널과 통계 오버레이 |
+|---|---|
+| <img src="docs/images/phone.png" alt="가로로 놓은 휴대폰과 화면 컨트롤러" width="400"> | <img src="docs/images/settings.png" alt="왼쪽 위 통계 오버레이와 설정 패널" width="400"> |
 
 ## 소개
 
