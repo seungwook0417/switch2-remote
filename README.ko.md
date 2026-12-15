@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | 필수 | Nintendo Switch 2 + 독 | HDMI 출력을 위해 독 연결(TV) 모드 사용 |
 | 필수 | HDMI 캡처보드 | 리눅스 드라이버 불필요(UVC), MJPEG 1080p60 출력 지원. **USB 3 포트에 연결**해야 함(USB 2에서는 화면 미출력). 검증: Genki ShadowCast 3 Pro |
-| 필수 | 블루투스 어댑터 | 내장 또는 BlueZ 지원 USB 동글(Switch와 몇 m 이내). `nxbt` 컨테이너가 **어댑터를 독점**하므로 같은 어댑터의 다른 블루투스 기기는 끊김. 검증: Intel AX201 (다른 칩셋 미검증) |
+| 필수 | 블루투스 어댑터 | 내장 또는 BlueZ 지원 USB 동글(Switch와 몇 m 이내). `nxbt` 컨테이너가 **어댑터를 독점**하므로 같은 어댑터의 다른 블루투스 기기는 끊김. 검증: Intel AX201. 추가 동글 권장: ASUS USB-BT400 |
 | 필수 | Docker가 도는 리눅스 PC | Switch 옆에 상시 가동, Docker Compose 필요. 검증: Ubuntu, Intel i7-10700 |
 | 권장 | Intel 내장 GPU (VAAPI) | 기본 하드웨어 H.264 인코딩에 사용. 없을 때는 [Intel GPU가 없을 때](#intel-gpu가-없을-때) 참고 |
 | 권장 | 물리 게임패드 | 브라우저가 인식하는 패드 (듀얼센스 검증). 키보드나 화면 컨트롤러만 쓸 경우 생략 가능 |
@@ -183,7 +183,8 @@ flowchart LR
 - 한 사람이 자리를 번갈아 조작: 패드에서 `−` + `L3`를 누른 채 `L`/`R`, 키보드는 `[` / `]`.
 - 같은 자리에 여러 사람이 입력하면 합쳐지므로, 손을 놓은 사람이 다른 사람 입력을 덮지 않습니다.
 - 진동은 그 자리를 조작 중인 패드에만 갑니다.
-- 동글은 Broadcom BCM20702 칩을 권장합니다. 저가 CSR8510 클론은 블루투스 주소가 같은 경우가 많아 여러 개 꽂으면 충돌합니다.
+- 권장 동글: **ASUS USB-BT400** (Broadcom BCM20702). 저가 CSR8510 클론은 블루투스 주소가 같은 경우가 많아 여러 개 꽂으면 충돌합니다.
+- BCM20702는 **호스트**에 펌웨어 패치가 있어야 안정적입니다. `dmesg`에 `BCM: firmware Patch file not found`가 보이면 [winterheart/broadcom-bt-firmware](https://github.com/winterheart/broadcom-bt-firmware)의 `BCM20702A1-0b05-17cb.hcd`를 `/lib/firmware/brcm/`에 넣고 동글을 다시 꽂으세요.
 
 > [!NOTE]
 > 어댑터 1개로만 시험했습니다. 여러 어댑터 동작은 구현돼 있지만 실기기 검증 전입니다.

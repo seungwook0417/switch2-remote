@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | Required | Nintendo Switch 2 + dock | Must be in docked (TV) mode for HDMI output |
 | Required | HDMI capture card | UVC device (driverless on Linux) outputting MJPEG 1080p60. Connect to a **USB 3 port** (USB 2 gives no picture). Tested: Genki ShadowCast 3 Pro |
-| Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container **takes exclusive control** of the adapter, so other Bluetooth devices on it stop working. Tested: Intel AX201 (other chipsets untested) |
+| Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container **takes exclusive control** of the adapter, so other Bluetooth devices on it stop working. Tested: Intel AX201. Recommended extra dongle: ASUS USB-BT400 |
 | Required | Linux host with Docker | Always-on machine next to the Switch with Docker Compose. Tested: Ubuntu, Intel i7-10700 |
 | Recommended | Intel iGPU (VAAPI) | Used by default for hardware H.264 encoding. Without it, see [Without an Intel GPU](#without-an-intel-gpu) |
 | Recommended | Physical gamepad | Any controller recognized by the browser (DualSense tested). Optional if using keyboard or on-screen controls |
@@ -183,7 +183,8 @@ Each Bluetooth adapter emulates one controller, so the number of seats equals th
 - One person can cycle seats: hold `−` + `L3` and press `L`/`R` on a gamepad, or press `[` / `]` on the keyboard.
 - Inputs from different people on the same seat are merged, so one idle client no longer overrides another.
 - Rumble plays only on the gamepad driving that seat.
-- Prefer dongles with a Broadcom BCM20702 chip. Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.
+- Recommended dongle: **ASUS USB-BT400** (Broadcom BCM20702). Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.
+- The BCM20702 works best with its firmware patch on the **host**. If `dmesg` shows `BCM: firmware Patch file not found`, copy `BCM20702A1-0b05-17cb.hcd` from [winterheart/broadcom-bt-firmware](https://github.com/winterheart/broadcom-bt-firmware) to `/lib/firmware/brcm/` and replug the dongle.
 
 > [!NOTE]
 > Tested with one adapter only. Multi-adapter operation is implemented but not yet verified on hardware.

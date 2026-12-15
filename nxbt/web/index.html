@@ -105,7 +105,8 @@
   .range-head output { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; }
   .range-field input[type="range"] { width: 100%; min-block-size: 44px; margin: 0; accent-color: #4af; cursor: pointer; }
   .keymap { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .keymap caption { text-align: left; color: #bbb; font-size: 12px; margin-bottom: 6px; }
+  .keymap-wrap summary { min-block-size: 44px; display: flex; align-items: center; cursor: pointer; color: #bbb; font-size: 13px; }
+  .keymap-wrap[open] summary { margin-bottom: 4px; }
   .keymap th, .keymap td { padding: 5px 6px; border-bottom: 1px solid #2b2b2b; text-align: left; vertical-align: middle; }
   .keymap thead th { color: #bbb; font-weight: 600; border-bottom-color: #444; }
   .keymap tbody th { font-weight: 500; color: #ddd; width: 46%; }
@@ -246,8 +247,10 @@
       <span data-i18n="kbdToggle">키보드 입력</span>
       <input id="kbdOpt" type="checkbox" checked>
     </label>
-    <table class="keymap">
-      <caption data-i18n="kbdMapCaption">기본 키 매핑</caption>
+    <!-- 주로 폰·태블릿에서 쓰므로 PC 키 표는 접어 둠 -->
+    <details class="keymap-wrap">
+    <summary id="kbdMapSummary" data-i18n="kbdMapCaption">PC 키보드 키 매핑 보기</summary>
+    <table class="keymap" aria-labelledby="kbdMapSummary">
       <thead>
         <tr>
           <th scope="col" data-i18n="kbdColControl">Switch 입력</th>
@@ -256,6 +259,7 @@
       </thead>
       <tbody id="kbdMapBody"></tbody>
     </table>
+    </details>
   </fieldset>
   <fieldset>
     <legend data-i18n="secQuality">화질</legend>
