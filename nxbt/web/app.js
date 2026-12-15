@@ -1,9 +1,17 @@
 const video = document.getElementById('video');
 const statusEl = document.getElementById('status');
+const statsEl = document.getElementById('stats');
 const startBtn = document.getElementById('start');
 
+function readStorage(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStorage(key, val) {
+  try { localStorage.setItem(key, val); } catch {}
+}
+
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
-let videoState = '연결 중';
+let videoStateKey = 'video_connecting';
 let pc = null;
 async function startVideo() {
   const me = new RTCPeerConnection();
@@ -13,14 +21,16 @@ async function startVideo() {
   me.addTransceiver('video', { direction: 'recvonly' });
   me.addTransceiver('audio', { direction: 'recvonly' });
   me.ontrack = (e) => {
-    e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
+    if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
+    if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
     stream.addTrack(e.track);
   };
-  const retry = () => { if (pc !== me) return; me.close(); pc = null; videoState = '재연결 중'; setTimeout(startVideo, 2000); };
+  const retry = () => { if (pc !== me) return; me.close(); pc = null; videoStateKey = 'video_reconnecting'; setTimeout(startVideo, 2000); };
   me.retry = retry;
   me.onconnectionstatechange = () => {
-    videoState = { connected: '수신 중', failed: '실패', disconnected: '끊김' }[me.connectionState] ?? me.connectionState;
-    if (me.connectionState === 'failed' || me.connectionState === 'disconnected') retry();
+    const s = me.connectionState;
+    videoStateKey = s === 'new' ? 'video_connecting' : `video_${s}`;
+    if (s === 'failed' || s === 'disconnected') retry();
   };
   try {
     await me.setLocalDescription(await me.createOffer());
@@ -51,6 +61,193 @@ setInterval(() => {
   if (stalls >= 3) { stalls = 0; pc.retry(); }
 }, 1000);
 
+// --- 설정 패널 · 컨트롤러 변경 · 다시 페어링 ---
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsDlg = document.getElementById('settingsDlg');
+const settingsClose = document.getElementById('settingsClose');
+const modeSel = document.getElementById('mode');
+const pairBtn = document.getElementById('pairBtn');
+const statsOpt = document.getElementById('statsOpt');
+const langSel = document.getElementById('langSel');
+const modeDlg = document.getElementById('modeDlg');
+const modeTitle = document.getElementById('modeTitle');
+const modeMsg = document.getElementById('modeMsg');
+const modeOk = document.getElementById('modeOk');
+
+settingsBtn.addEventListener('click', () => {
+  langSel.value = i18n.getLang();
+  settingsDlg.showModal();
+});
+settingsClose.addEventListener('click', () => settingsDlg.close());
+langSel.value = i18n.getLang();
+langSel.addEventListener('change', () => i18n.setLang(langSel.value));
+
+// Safari 등 closedby="any" 미지원 브라우저용 바깥 클릭 닫기 폴백
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+    let downOutside = false;
+    dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e, dlg); });
+    dlg.addEventListener('pointerup', (e) => { if (downOutside && outside(e, dlg)) dlg.close(); });
+  }
+}
+
+let ws;
+let switchState = 'unknown';
+let mode = null;
+let pendingAction = null;
+const modeLabel = (m) => t(`mode_${m}`);
+const modeKeys = (m) => t(m === 'pro' ? 'keysPro' : 'keysJoycon');
+
+function openConfirm({ title, msg, okLabel, action }) {
+  pendingAction = action;
+  modeTitle.textContent = title;
+  modeMsg.textContent = msg;
+  modeOk.textContent = okLabel;
+  modeDlg.returnValue = '';
+  modeDlg.showModal();
+}
+
+modeSel.addEventListener('change', () => {
+  const next = modeSel.value;
+  // 종류를 바꾸면 Switch 에 새로 등록해야 함: confirm() 은 모바일에서 영상을 멈추게 하므로 <dialog> 사용
+  openConfirm({
+    title: t('confirmSwitchTitle'),
+    msg: t('confirmSwitchMsg', { mode: modeLabel(next), keys: modeKeys(next) }),
+    okLabel: t('confirmSwitchOk'),
+    action: { type: 'mode', value: next },
+  });
+});
+
+pairBtn.addEventListener('click', () => {
+  const cur = mode ?? modeSel.value ?? 'pro';
+  openConfirm({
+    title: t('confirmPairTitle'),
+    msg: t('confirmPairMsg', { mode: modeLabel(cur), keys: modeKeys(cur) }),
+    okLabel: t('confirmPairOk'),
+    action: { type: 'pair' },
+  });
+});
+
+modeDlg.addEventListener('close', () => {
+  const choice = modeDlg.returnValue;
+  modeDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
+  const action = pendingAction;
+  pendingAction = null;
+  if (!action) return;
+  const ok = choice === 'ok' && ws?.readyState === WebSocket.OPEN;
+  if (action.type === 'mode') {
+    if (ok) {
+      ws.send(JSON.stringify({ mode: action.value }));
+      if (settingsDlg.open) settingsDlg.close();
+    } else {
+      modeSel.value = mode ?? 'pro';
+    }
+  } else if (action.type === 'pair' && ok) {
+    ws.send(JSON.stringify({ pair: true }));
+    if (settingsDlg.open) settingsDlg.close();
+  }
+});
+
+// --- 통계 오버레이 (WebRTC inbound-rtp + WS 입력 RTT) ---
+let statsOn = readStorage('stats') === '1';
+let statsTimer = null;
+let prevStats = null;
+let lastStats = { res: '-', fps: '-', bitrate: '-', jitter: '-', buf: '-', loss: '-' };
+let inputRtt = null;
+
+function formatBitrate(bps) {
+  if (!Number.isFinite(bps) || bps < 0) return '-';
+  return bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`;
+}
+
+function renderStats() {
+  if (!statsOn) return;
+  const rtt = Number.isFinite(inputRtt) ? inputRtt.toFixed(1) : '-';
+  statsEl.textContent = [
+    t('statsLine1', lastStats),
+    t('statsLine2', lastStats),
+    t('statsLine3', { rtt }),
+  ].join('\n');
+}
+
+async function sampleStats() {
+  if (!statsOn || document.hidden) { prevStats = null; return; }
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ ping: performance.now() }));
+  }
+  const curPc = pc;
+  if (!curPc || curPc.connectionState !== 'connected') {
+    prevStats = null;
+    lastStats = { res: '-', fps: '-', bitrate: '-', jitter: '-', buf: '-', loss: '-' };
+    renderStats();
+    return;
+  }
+  try {
+    const report = await curPc.getStats();
+    let v = null;
+    report.forEach((r) => {
+      if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') v = r;
+    });
+    if (!v || curPc !== pc) return;
+    const same = prevStats && prevStats.pc === curPc && v.timestamp > prevStats.ts;
+    let bps = NaN;
+    if (same && Number.isFinite(v.bytesReceived) && v.bytesReceived >= prevStats.bytes) {
+      bps = ((v.bytesReceived - prevStats.bytes) * 8) / ((v.timestamp - prevStats.ts) / 1000);
+    }
+    // 최근 1초 구간의 평균 버퍼 지연(ms)을 우선 계산하고, 첫 샘플은 누적 평균 사용
+    let bufMs = NaN;
+    if (same && Number.isFinite(v.jitterBufferDelay) && Number.isFinite(v.jitterBufferEmittedCount)) {
+      const dDelay = v.jitterBufferDelay - prevStats.jbDelay;
+      const dCount = v.jitterBufferEmittedCount - prevStats.jbCount;
+      if (dDelay >= 0 && dCount > 0) bufMs = (dDelay / dCount) * 1000;
+    }
+    if (!Number.isFinite(bufMs) && Number.isFinite(v.jitterBufferDelay) && v.jitterBufferEmittedCount > 0) {
+      bufMs = (v.jitterBufferDelay / v.jitterBufferEmittedCount) * 1000;
+    }
+    prevStats = {
+      pc: curPc,
+      ts: v.timestamp,
+      bytes: v.bytesReceived ?? 0,
+      jbDelay: v.jitterBufferDelay ?? 0,
+      jbCount: v.jitterBufferEmittedCount ?? 0,
+    };
+    const w = v.frameWidth || video.videoWidth;
+    const h = v.frameHeight || video.videoHeight;
+    lastStats = {
+      res: w && h ? `${w}×${h}` : '-',
+      fps: Number.isFinite(v.framesPerSecond) ? Math.round(v.framesPerSecond) : '-',
+      bitrate: formatBitrate(bps),
+      jitter: Number.isFinite(v.jitter) ? (v.jitter * 1000).toFixed(1) : '-',
+      buf: Number.isFinite(bufMs) ? bufMs.toFixed(1) : '-',
+      loss: Number.isFinite(v.packetsLost) ? v.packetsLost : '-',
+    };
+    renderStats();
+  } catch {}
+}
+
+function setStatsEnabled(on, save = true) {
+  statsOn = Boolean(on);
+  statsOpt.checked = statsOn;
+  statsEl.hidden = !statsOn;
+  if (save) writeStorage('stats', statsOn ? '1' : '0');
+  clearInterval(statsTimer);
+  statsTimer = null;
+  prevStats = null;
+  if (statsOn) {
+    renderStats();
+    sampleStats();
+    statsTimer = setInterval(sampleStats, 1000);
+  } else {
+    inputRtt = null;
+  }
+}
+statsOpt.addEventListener('change', () => setStatsEnabled(statsOpt.checked));
+window.addEventListener('langchange', renderStats);
+
 // --- 입력: Gamepad API → WebSocket ---
 // 표준 매핑 인덱스 → Switch 버튼 (위치 기준: 아래=B, 오른쪽=A, 왼쪽=Y, 위=X)
 const MAP = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'MINUS', 'PLUS', 'LS', 'RS',
@@ -60,26 +257,6 @@ const axis = (v) => (Math.abs(v) < 0.08 ? 0 : Math.round(v * 100));
 // Android 는 PS 버튼을 시스템이 가로채므로 Create(−) + Options(+) 동시 입력을 HOME 으로 대체
 const withHomeCombo = (b) =>
   b.includes('MINUS') && b.includes('PLUS') ? [...b.filter((x) => x !== 'MINUS' && x !== 'PLUS'), 'HOME'] : b;
-
-let ws;
-let switchState = '?';
-const MODE_NAMES = { pro: 'Pro', joycon_l: '조이콘 L', joycon_r: '조이콘 R' };
-const modeSel = document.getElementById('mode');
-let mode = null;
-modeSel.addEventListener('change', () => {
-  const next = modeSel.value;
-  // 종류를 바꾸면 Switch 에 새로 등록해야 함: 등록 화면이 열려 있어야 붙는다
-  // confirm() 은 모바일에서 영상을 멈추게 하므로 페이지 안 대화상자를 씀
-  document.getElementById('modeMsg').textContent =
-    `${MODE_NAMES[next]}(으)로 바꿉니다. 잠시 끊기고 등록을 기다립니다. Switch 에서 "컨트롤러 잡는 방법/순서 변경" 이나 게임의 컨트롤러 연결 화면을 연 뒤 ${next === 'pro' ? 'L+R' : 'L+R(= SL+SR)'} 을 누르세요.`;
-  modeDlg.returnValue = '';
-  modeDlg.showModal();
-});
-const modeDlg = document.getElementById('modeDlg');
-modeDlg.addEventListener('close', () => {
-  if (modeDlg.returnValue === 'ok' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ mode: modeSel.value }));
-  else modeSel.value = mode;
-});
 
 // 진동: 서버는 세기가 바뀔 때만 보내므로, 켜져 있는 동안 400ms 마다 다시 재생해 이어지게 함.
 let rumble = [0, 0];
@@ -103,16 +280,21 @@ function stopRumble() {
 }
 function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => { if (statsOn) ws.send(JSON.stringify({ ping: performance.now() })); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (typeof m.pong === 'number' && Number.isFinite(m.pong)) {
+      const rtt = performance.now() - m.pong;
+      if (rtt >= 0) { inputRtt = rtt; renderStats(); }
+    }
     if (m.state) {
       switchState = m.state;
       if (m.state !== 'connected') stopRumble(); // 끊긴 뒤 poll() 이 마지막 진동을 계속 재생하지 않게
     }
-    if (m.mode && m.mode !== mode) { mode = m.mode; modeSel.value = mode; }
+    if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) modeSel.value = mode; }
     if (m.rumble) { rumble = m.rumble; playRumble(); }
   };
-  ws.onclose = () => { switchState = '브리지 끊김'; stopRumble(); setTimeout(connectWs, 1000); };
+  ws.onclose = () => { switchState = 'bridge_closed'; inputRtt = null; renderStats(); stopRumble(); setTimeout(connectWs, 1000); };
 }
 
 let padEvents = 0;
@@ -120,11 +302,11 @@ window.addEventListener('gamepadconnected', () => { padEvents++; });
 
 let lastMsg = NEUTRAL;
 let lastSent = 0;
-function poll(t) {
+function poll(tNow) {
   const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
   const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
-  if ((rumble[0] > 0 || rumble[1] > 0) && t - rumbleAt > 400) playRumble();
-  const ti = window.touchInput ??{ buttons: new Set(), l: [0, 0], r: [0, 0] };
+  if ((rumble[0] > 0 || rumble[1] > 0) && tNow - rumbleAt > 400) playRumble();
+  const ti = window.touchInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
   window.updateTouchVisibility?.(Boolean(gp));
   const touchStick = (s) => s[0] !== 0 || s[1] !== 0;
   const touching = ti.buttons.size > 0 || touchStick(ti.l) || touchStick(ti.r);
@@ -135,10 +317,10 @@ function poll(t) {
     const pick = (touch, ax, ay) => (touchStick(touch) ? touch : gp ? [axis(gp.axes[ax]), -axis(gp.axes[ay])] : [0, 0]);
     const msg = JSON.stringify({ b: withHomeCombo([...b]), l: pick(ti.l, 0, 1), r: pick(ti.r, 2, 3) });
     // 바뀔 때 즉시, 그 외엔 100ms 마다 유지 신호 (서버는 300ms 무입력이면 중립 처리)
-    if (msg !== lastMsg || t - lastSent > 100) {
+    if (msg !== lastMsg || tNow - lastSent > 100) {
       ws.send(msg);
       lastMsg = msg;
-      lastSent = t;
+      lastSent = tNow;
     }
   } else if (lastMsg !== NEUTRAL && ws?.readyState === WebSocket.OPEN) {
     // 손을 뗀 순간 한 번만 중립을 보냄: 입력 없는 기기가 계속 보내면 다른 기기의 입력을 덮어씀
@@ -146,10 +328,17 @@ function poll(t) {
     lastMsg = NEUTRAL;
   }
   // 패드가 안 잡힐 때 원인 구분용: 보안 컨텍스트 / API 존재 / 연결 이벤트 수
-  const diag = `보안 ${window.isSecureContext ? 'O' : 'X'} · API ${'getGamepads' in navigator ? 'O' : 'X'} · 이벤트 ${padEvents}`;
+  const diag = t('diag', {
+    sec: window.isSecureContext ? t('yes') : t('no'),
+    api: 'getGamepads' in navigator ? t('yes') : t('no'),
+    n: padEvents,
+  });
   const padText = gp ? gp.id.split('(')[0].trim()
-    : document.body.classList.contains('tp-on') ? '화면 컨트롤러' : `없음 (✕ 버튼을 눌러 깨우세요) [${diag}]`;
-  const text = `Switch: ${switchState}${mode && mode !== 'pro' ? ` (${MODE_NAMES[mode]})` : ''} · 영상: ${videoState} · 패드: ${padText}`;
+    : document.body.classList.contains('tp-on') ? t('touchpad') : t('padNone', { diag });
+  const swText = i18n.has(`sw_${switchState}`) ? t(`sw_${switchState}`) : switchState;
+  const videoText = i18n.has(videoStateKey) ? t(videoStateKey) : videoStateKey.replace(/^video_/, '');
+  const sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
+  const text = t('statusLine', { sw, video: videoText, pad: padText });
   if (statusEl.textContent !== text) statusEl.textContent = text;
   requestAnimationFrame(poll);
 }
@@ -157,7 +346,7 @@ function poll(t) {
 const sendNeutral = () => {
   if (lastMsg !== NEUTRAL && ws?.readyState === WebSocket.OPEN) { ws.send(NEUTRAL); lastMsg = NEUTRAL; }
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) sendNeutral(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sendNeutral(); prevStats = null; } });
 window.addEventListener('blur', sendNeutral);
 
 startBtn.addEventListener('click', async () => {
@@ -168,6 +357,7 @@ startBtn.addEventListener('click', async () => {
   await navigator.wakeLock?.request('screen').catch(() => {});
 });
 
+setStatsEnabled(statsOn, false);
 startVideo();
 connectWs();
 requestAnimationFrame(poll);

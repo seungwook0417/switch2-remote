@@ -2,6 +2,7 @@
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
 import json
+import math
 import os
 import subprocess
 import time
@@ -12,7 +13,8 @@ from aiohttp import web
 import nxbt
 
 WEB = Path(__file__).parent / "web"
-FILES = {"": "index.html", "index.html": "index.html", "app.js": "app.js", "touch.js": "touch.js",
+FILES = {"": "index.html", "index.html": "index.html", "i18n.js": "i18n.js",
+         "app.js": "app.js", "touch.js": "touch.js",
          "manifest.webmanifest": "manifest.webmanifest", "icon.svg": "icon.svg",
          "icon-180.png": "icon-180.png", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png",
          "apple-touch-icon.png": "icon-180.png"}  # iOS 가 메타 태그 없이도 루트에서 찾는 경로
@@ -245,6 +247,16 @@ async def ws_handler(req):
                 data = json.loads(m.data, parse_constant=_reject_const)
                 if not isinstance(data, dict):
                     continue
+                if "ping" in data:
+                    v = data["ping"]
+                    # 입력 RTT 측정: 유한 숫자만 회신 (bool 은 int 하위 타입이라 제외)
+                    if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and not sock.closed:
+                        await sock.send_str(json.dumps({"pong": v}))
+                    continue
+                if "pair" in data:
+                    if data["pair"] is True:
+                        request_pair()
+                    continue
                 if "mode" in data:
                     switch_mode(data["mode"])
                     continue
@@ -266,6 +278,13 @@ def switch_mode(new):
         return
     CFG.write_text(json.dumps({"mode": new, "pair": True}))
     print(f"컨트롤러 종류 변경: {mode} → {new}, 페어링 대기로 재시작", flush=True)
+    os._exit(0)  # restart: unless-stopped 가 다시 띄움
+
+
+def request_pair():
+    # 현재 컨트롤러 종류를 유지한 채 페어링 대기로 재시작
+    CFG.write_text(json.dumps({"mode": mode, "pair": True}))
+    print(f"다시 페어링({mode}): 페어링 대기로 재시작", flush=True)
     os._exit(0)  # restart: unless-stopped 가 다시 띄움
 
 

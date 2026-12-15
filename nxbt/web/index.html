@@ -15,34 +15,66 @@
 <title>Switch 2 리모트</title>
 <style>
   html { color-scheme: dark; }
-  @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-  #status { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); max-width: calc(100vw - 240px);
-            padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: 12px; font-variant-numeric: tabular-nums;
-            overflow-wrap: anywhere; transition: opacity .4s; z-index: 2; }
+  :where(button, select, input):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  /* --- 왼쪽 위 상태 줄과 통계 오버레이 --- */
+  #hud { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top));
+         max-width: calc(100vw - 120px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+         display: flex; flex-direction: column; align-items: flex-start; gap: 4px; z-index: 2; pointer-events: none; }
+  #status { padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: 12px; font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: no-preference) { #status { transition: opacity .4s; } }
   body.playing #status { opacity: .25; }
-  #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 14px 22px; z-index: 3;
-           border: 1px solid #555; border-radius: 8px; background: #111; color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
-  #start:focus-visible, #tpToggle:focus-visible, #mode:focus-visible { outline: 2px solid #4af; outline-offset: 3px; }
-  #mode { position: fixed; right: calc(max(10px, env(safe-area-inset-right)) + 48px); top: max(8px, env(safe-area-inset-top)); z-index: 2;
-          height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; font: 12px system-ui, sans-serif; }
+  #stats { padding: 5px 8px; border-radius: 4px; background: rgb(0 0 0 / .65); color: #e5e5e5;
+           font-size: 11px; line-height: 1.45; font-variant-numeric: tabular-nums; white-space: pre-line; }
+  #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; min-block-size: 44px; min-inline-size: 44px;
+           padding: 14px 22px; z-index: 3; border: 1px solid #555; border-radius: 8px; background: #111; color: #fff;
+           font: inherit; font-size: 16px; cursor: pointer; }
+  #start:focus-visible { outline-offset: 3px; }
   body.playing #start { display: none; }
-
-  #modeDlg { max-width: min(420px, 90vw); border: 1px solid #555; border-radius: 8px; background: #111; color: #ddd; font: 14px/1.5 system-ui, sans-serif; }
-  #modeDlg::backdrop { background: rgb(0 0 0 / .5); }
-  #modeDlg .row { display: flex; justify-content: flex-end; gap: 8px; }
-  #modeDlg button { padding: 8px 16px; border: 1px solid #555; border-radius: 6px; background: #222; color: #fff; font: inherit; }
-  #modeDlg button:focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
-  /* --- 화면 컨트롤러 --- */
-  #tpToggle { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); z-index: 2;
-              width: 40px; height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
+  /* --- 오른쪽 위 도구 버튼 (44px 이상 터치 타깃) --- */
+  #topActions { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top));
+                z-index: 2; display: flex; gap: 8px; }
+  #topActions button { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
+                       border: 1px solid #555; border-radius: 8px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
   #tpToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
+  /* --- 대화상자 (설정 패널 · 확인 창) --- */
+  dialog { max-width: min(420px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto;
+           box-sizing: border-box; padding: 16px; border: 1px solid #444; border-radius: 12px; background: #141414; color: #e5e5e5;
+           font: 14px/1.5 system-ui, sans-serif; }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); overflow: hidden; overscroll-behavior: contain; }
+  dialog h1 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  #settingsClose { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
+                   border: 1px solid #444; border-radius: 8px; background: #222; color: #ddd; cursor: pointer; }
+  #settingsDlg fieldset { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px;
+                          display: flex; flex-direction: column; gap: 10px; }
+  #settingsDlg fieldset:last-of-type { margin-bottom: 0; }
+  #settingsDlg legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: #aaa; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .field select { min-block-size: 44px; min-inline-size: 160px; max-inline-size: 100%; padding: 8px 10px;
+                  border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
+                background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
+  .toggle-field input[type="checkbox"] { inline-size: 20px; block-size: 20px; margin: 0; accent-color: #4af; cursor: pointer; }
+  #modeMsg { margin: 10px 0 16px; color: #ccc; text-wrap: pretty; }
+  #modeDlg .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  #modeDlg button { min-inline-size: 72px; min-block-size: 44px; padding: 8px 16px; border: 1px solid #555; border-radius: 8px;
+                    background: #222; color: #fff; font: inherit; cursor: pointer; }
+  #modeOk { border-color: #4af; background: #16324a; }
+  @media (hover: hover) {
+    #topActions button:hover, #settingsClose:hover, .action-btn:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
+    #modeOk:hover { border-color: #6cf; background: #1d4261; }
+  }
+  /* --- 화면 컨트롤러 --- */
   /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135 를 넘지 않게 */
   #tp { --u: min(1vmin, 100vw / 135); display: none; position: fixed; inset: 0; z-index: 1;
         flex-direction: column; justify-content: space-between;
-        /* 위쪽은 상태줄·토글 버튼 아래로 */
-        padding: max(calc(var(--u) * 3), 44px) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
+        /* 위쪽은 상태줄·도구 버튼 아래로 */
+        padding: max(calc(var(--u) * 3), calc(56px + env(safe-area-inset-top, 0px))) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
         opacity: .6; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body.tp-on #tp { display: flex; }
   #tp .row { display: flex; justify-content: space-between; align-items: center; }
@@ -74,22 +106,67 @@
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
-<button id="start" type="button">시작 (소리 켜기 · 전체 화면)</button>
-<div id="status" role="status">연결 중…</div>
-<select id="mode" aria-label="컨트롤러 종류">
-  <option value="pro">Pro 컨트롤러</option>
-  <option value="joycon_l">조이콘 L (옆으로)</option>
-  <option value="joycon_r">조이콘 R (옆으로)</option>
-</select>
-<dialog id="modeDlg" aria-labelledby="modeMsg">
+<button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
+<div id="hud">
+  <div id="status" role="status" data-i18n="connecting">연결 중…</div>
+  <div id="stats" hidden></div>
+</div>
+<div id="topActions">
+  <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
+  </button>
+  <button id="settingsBtn" type="button" data-i18n-aria="settings" aria-label="설정">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
+</div>
+<dialog id="settingsDlg" closedby="any" aria-labelledby="settingsTitle">
+  <div class="dlg-head">
+    <h1 id="settingsTitle" data-i18n="settings">설정</h1>
+    <button id="settingsClose" type="button" autofocus data-i18n-aria="close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <!-- 이후 화질·키보드·터치 설정을 섹션 단위로 추가하기 위한 fieldset 구조 -->
+  <fieldset>
+    <legend data-i18n="secController">컨트롤러</legend>
+    <div class="field">
+      <label for="mode" data-i18n="controllerMode">컨트롤러 종류</label>
+      <select id="mode">
+        <option value="pro" data-i18n="modeOpt_pro">Pro 컨트롤러</option>
+        <option value="joycon_l" data-i18n="modeOpt_joycon_l">조이콘 L (옆으로)</option>
+        <option value="joycon_r" data-i18n="modeOpt_joycon_r">조이콘 R (옆으로)</option>
+      </select>
+    </div>
+    <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secDisplay">화면</legend>
+    <label class="toggle-field" for="statsOpt">
+      <span data-i18n="statsToggle">통계 오버레이</span>
+      <input id="statsOpt" type="checkbox">
+    </label>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secGeneral">일반</legend>
+    <div class="field">
+      <label for="langSel" data-i18n="language">언어</label>
+      <select id="langSel">
+        <option value="ko" lang="ko">한국어</option>
+        <option value="en" lang="en">English</option>
+      </select>
+    </div>
+  </fieldset>
+</dialog>
+<dialog id="modeDlg" aria-labelledby="modeTitle" aria-describedby="modeMsg">
   <form method="dialog">
+    <h1 id="modeTitle"></h1>
     <p id="modeMsg"></p>
-    <div class="row"><button value="cancel">취소</button><button value="ok" autofocus>바꾸기</button></div>
+    <div class="row">
+      <button type="submit" value="cancel" autofocus data-i18n="cancel">취소</button>
+      <button id="modeOk" type="submit" value="ok"></button>
+    </div>
   </form>
 </dialog>
-<button id="tpToggle" type="button" aria-label="화면 컨트롤러" aria-pressed="false">
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
-</button>
 <div id="tp" aria-hidden="true">
   <div class="row">
   <div class="sl"><button type="button" tabindex="-1" data-btn="ZL">ZL</button><button type="button" tabindex="-1" data-btn="L">L</button></div>
@@ -115,6 +192,7 @@
   </div>
   </div>
 </div>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="touch.js"></script>
 </body>

@@ -99,8 +99,12 @@ window.addEventListener('blur', resetTouch);
 
 // 표시 여부: 저장된 수동 선택 > 자동(터치 기기이고 패드가 없을 때)
 const coarse = matchMedia('(pointer: coarse)');
-let pref = localStorage.getItem('touchpad'); // 'on' | 'off' | null(자동)
+let pref = null;
+try { pref = localStorage.getItem('touchpad'); } catch {} // 'on' | 'off' | null(자동)
 let shown = null;
+const syncToggleLabel = () => tpToggle.setAttribute('aria-label', t('touchpad'));
+syncToggleLabel();
+window.addEventListener('langchange', syncToggleLabel);
 window.updateTouchVisibility = (hasPad) => {
   const show = pref ? pref === 'on' : coarse.matches && !hasPad;
   if (show === shown) return;
@@ -111,10 +115,10 @@ window.updateTouchVisibility = (hasPad) => {
 };
 tpToggle.addEventListener('click', () => {
   pref = shown ? 'off' : 'on';
-  localStorage.setItem('touchpad', pref);
+  try { localStorage.setItem('touchpad', pref); } catch {}
   shown = null;
   updateTouchVisibility(false);
 });
 // 새 패드를 연결하면 수동 선택을 풀고 자동으로 돌아감
-window.addEventListener('gamepadconnected', () => { pref = null; localStorage.removeItem('touchpad'); });
+window.addEventListener('gamepadconnected', () => { pref = null; try { localStorage.removeItem('touchpad'); } catch {} });
 updateTouchVisibility(false);
