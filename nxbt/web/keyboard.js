@@ -1,4 +1,4 @@
-// 키보드 입력: 상태만 window.keyboardInput 에 기록하고, 전송은 app.js 의 poll() 이 패드·터치 입력과 합쳐서 함.
+// 키보드 입력: 상태를 window.keyboardInput 에 갱신하고 이벤트 시점에 즉시 전송을 트리거함.
 (() => {
   const ki = (window.keyboardInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
 
@@ -112,6 +112,7 @@
     }
     ki.l = calcStick('KeyW', 'KeyS', 'KeyA', 'KeyD');
     ki.r = calcStick('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
+    window.notifyInputChange?.();
   }
 
   function reset() {
@@ -122,6 +123,7 @@
     ki.buttons.clear();
     ki.l = [0, 0];
     ki.r = [0, 0];
+    window.notifyInputChange?.();
   }
   window.resetKeyboardInput = reset;
 

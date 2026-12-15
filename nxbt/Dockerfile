@@ -3,12 +3,13 @@ FROM python:3.11-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       bluez dbus rfkill iproute2 procps v4l-utils vainfo intel-media-va-driver \
-      build-essential pkg-config libdbus-1-dev libglib2.0-dev \
+      build-essential pkg-config libdbus-1-dev libglib2.0-dev libffi-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/* \
  && test -f /lib/systemd/system/bluetooth.service
 
 # nxbt의 고정 버전 의존성(cryptography 3.3, eventlet 0.31 등)은 3.11에서 깨지므로 컨트롤러 동작에 필요한 것만 설치
-RUN pip install --no-cache-dir dbus-python psutil blessed aiohttp \
+# aiortc: 입력 전용 WebRTC DataChannel(UDP) 지원 (av/pylibsrtp/cryptography 는 manylinux 휠 사용)
+RUN pip install --no-cache-dir dbus-python psutil blessed aiohttp aiortc \
  && pip install --no-cache-dir --no-deps nxbt \
  # nxbt가 검색 가능 시간을 180초로 고정함: 그 뒤엔 Switch 가 서버를 못 찾으므로 무제한(0)으로
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/controller.py \
