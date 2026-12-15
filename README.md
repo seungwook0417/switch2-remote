@@ -108,6 +108,15 @@ After that it reconnects on its own when restarted. No Bluetooth bond is kept, s
   On a near-square screen (the inner screen of a Galaxy Fold) it sits in the empty space under the video; on a long screen it overlays the video, half transparent.
 - Input is re-sent to the Switch at 120 Hz; after 0.3 seconds without input it returns to neutral, so a dropped connection can't leave a button held.
 
+## Controller type
+
+The selector at the top right switches between **Pro Controller**, **Joy-Con L (sideways)** and **Joy-Con R (sideways)**, for games that want one sideways Joy-Con per player (such as two players on one system in *Clubhouse Games: 51 Worldwide Classics*).
+
+- Switching restarts the bridge and waits to be registered again: have **Change Grip/Order** or the game's controller screen open, then press **SL+SR** (the L+R buttons in the app).
+- Input stays screen-relative: the right face button is A and pushing up is up; the bridge rotates it for the sideways Joy-Con. The D-pad drives the stick, L/ZL = SL, R/ZR = SR.
+- One Bluetooth adapter emulates one controller. Two remote players need a second adapter (not supported yet).
+- Switch back to Pro the same way, from a registration screen.
+
 ## Rumble
 
 | Client | DualSense rumble | On-screen controller |

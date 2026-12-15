@@ -18,13 +18,15 @@
   @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-  #status { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); max-width: 80vw;
+  #status { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); max-width: calc(100vw - 240px);
             padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: 12px; font-variant-numeric: tabular-nums;
             overflow-wrap: anywhere; transition: opacity .4s; z-index: 2; }
   body.playing #status { opacity: .25; }
   #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 14px 22px; z-index: 3;
            border: 1px solid #555; border-radius: 8px; background: #111; color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
-  #start:focus-visible, #tpToggle:focus-visible { outline: 2px solid #4af; outline-offset: 3px; }
+  #start:focus-visible, #tpToggle:focus-visible, #mode:focus-visible { outline: 2px solid #4af; outline-offset: 3px; }
+  #mode { position: fixed; right: calc(max(10px, env(safe-area-inset-right)) + 48px); top: max(8px, env(safe-area-inset-top)); z-index: 2;
+          height: 32px; border: 1px solid #555; border-radius: 6px; background: rgb(0 0 0 / .6); color: #ccc; font: 12px system-ui, sans-serif; }
   body.playing #start { display: none; }
 
   /* --- 화면 컨트롤러 --- */
@@ -69,6 +71,11 @@
 <video id="video" autoplay playsinline muted></video>
 <button id="start" type="button">시작 (소리 켜기 · 전체 화면)</button>
 <div id="status" role="status">연결 중…</div>
+<select id="mode" aria-label="컨트롤러 종류">
+  <option value="pro">Pro 컨트롤러</option>
+  <option value="joycon_l">조이콘 L (옆으로)</option>
+  <option value="joycon_r">조이콘 R (옆으로)</option>
+</select>
 <button id="tpToggle" type="button" aria-label="화면 컨트롤러" aria-pressed="false">
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
 </button>

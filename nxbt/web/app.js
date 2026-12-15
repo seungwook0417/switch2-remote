@@ -48,6 +48,16 @@ const withHomeCombo = (b) =>
 
 let ws;
 let switchState = '?';
+const MODE_NAMES = { pro: 'Pro', joycon_l: '조이콘 L', joycon_r: '조이콘 R' };
+const modeSel = document.getElementById('mode');
+let mode = null;
+modeSel.addEventListener('change', () => {
+  const next = modeSel.value;
+  // 종류를 바꾸면 Switch 에 새로 등록해야 함: 등록 화면이 열려 있어야 붙는다
+  const ok = confirm(`컨트롤러를 ${MODE_NAMES[next]}(으)로 바꿉니다.\n\n잠시 끊기고 등록을 기다립니다. Switch 에서 "컨트롤러 잡는 방법/순서 변경" 이나 게임의 컨트롤러 연결 화면이 열려 있어야 합니다. 등록되면 그 화면에서 ${next === 'pro' ? 'L+R' : 'SL+SR(L+R 버튼)'} 을 누르세요.`);
+  if (ok && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ mode: next }));
+  else modeSel.value = mode;
+});
 
 // 진동: 서버는 세기가 바뀔 때만 보내므로, 켜져 있는 동안 400ms 마다 다시 재생해 이어지게 함.
 // 연결이 끊기면 마지막 효과(600ms)가 끝나며 저절로 멈춤.
@@ -72,6 +82,7 @@ function connectWs() {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.state) switchState = m.state;
+    if (m.mode && m.mode !== mode) { mode = m.mode; modeSel.value = mode; }
     if (m.rumble) { rumble = m.rumble; playRumble(); }
   };
   ws.onclose = () => { switchState = '브리지 끊김'; setTimeout(connectWs, 1000); };
@@ -111,7 +122,7 @@ function poll(t) {
   const diag = `보안 ${window.isSecureContext ? 'O' : 'X'} · API ${'getGamepads' in navigator ? 'O' : 'X'} · 이벤트 ${padEvents}`;
   const padText = gp ? gp.id.split('(')[0].trim()
     : document.body.classList.contains('tp-on') ? '화면 컨트롤러' : `없음 (✕ 버튼을 눌러 깨우세요) [${diag}]`;
-  const text = `Switch: ${switchState} · 영상: ${videoState} · 패드: ${padText}`;
+  const text = `Switch: ${switchState}${mode && mode !== 'pro' ? ` (${MODE_NAMES[mode]})` : ''} · 영상: ${videoState} · 패드: ${padText}`;
   if (statusEl.textContent !== text) statusEl.textContent = text;
   requestAnimationFrame(poll);
 }
