@@ -1,4 +1,5 @@
 const video = document.getElementById('video');
+const audio = document.getElementById('audio');
 const rumbleFx = document.getElementById('rumbleFx');
 const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
@@ -27,19 +28,149 @@ function readInt(key, min, max, fallback) {
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
 let videoStateKey = 'video_connecting';
 let pc = null;
+let videoRetryTimer = null;
+let avUnsync = readStorage('avUnsync') !== '0';
+
+// 원격 answer SDP 의 audio m-line msid(stream id)를 video 와 다른 값으로 분리해 브라우저 A/V 립싱크 대기를 해제
+function unsyncAudioMsid(sdp) {
+  if (typeof sdp !== 'string' || !sdp.includes('m=audio')) return sdp;
+  const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const trailing = sdp.endsWith('\r\n') || sdp.endsWith('\n');
+  const lines = sdp.split(/\r?\n/);
+  if (trailing) lines.pop();
+
+  const videoSids = new Set();
+  let curKind = '';
+  for (const line of lines) {
+    if (line.startsWith('m=')) {
+      curKind = line.slice(2).split(/\s/, 1)[0];
+      continue;
+    }
+    if (curKind !== 'video') continue;
+    const m = line.match(/^a=msid:(\S+)/)
+      || line.match(/^a=ssrc:\S+\s+msid:(\S+)/)
+      || line.match(/^a=ssrc:\S+\s+mslabel:(\S+)/);
+    if (m) videoSids.add(m[1]);
+  }
+
+  let audioSid = 'av-unsync-audio';
+  for (let n = 1; videoSids.has(audioSid); n++) audioSid = `av-unsync-audio-${n}`;
+
+  const sections = [];
+  let sec = { kind: '', rejected: false, lines: [] };
+  for (const line of lines) {
+    if (line.startsWith('m=')) {
+      sections.push(sec);
+      const parts = line.slice(2).split(/\s+/);
+      sec = { kind: parts[0], rejected: parts[1] === '0', lines: [line] };
+    } else {
+      sec.lines.push(line);
+    }
+  }
+  sections.push(sec);
+
+  let changed = false;
+  for (const s of sections) {
+    if (s.kind !== 'audio' || s.rejected) continue;
+    let hasMsid = false;
+    let trackId = '';
+    for (let i = 1; i < s.lines.length; i++) {
+      const line = s.lines[i];
+      let m = line.match(/^a=msid:(\S+)(\s+.*)?$/);
+      if (m) {
+        hasMsid = true;
+        s.lines[i] = `a=msid:${audioSid}${m[2] ?? ''}`;
+        changed = true;
+        continue;
+      }
+      m = line.match(/^(a=ssrc:\S+\s+msid:)(\S+)(\s+.*)?$/);
+      if (m) {
+        if (!trackId && m[3]) trackId = m[3].trim().split(/\s/, 1)[0];
+        s.lines[i] = `${m[1]}${audioSid}${m[3] ?? ''}`;
+        changed = true;
+        continue;
+      }
+      m = line.match(/^(a=ssrc:\S+\s+mslabel:)(\S+)(\s*)$/);
+      if (m) {
+        s.lines[i] = `${m[1]}${audioSid}${m[3]}`;
+        changed = true;
+        continue;
+      }
+      if (!trackId) {
+        m = line.match(/^a=ssrc:\S+\s+label:(\S+)/);
+        if (m) trackId = m[1];
+      }
+    }
+    if (!hasMsid) {
+      s.lines.push(`a=msid:${audioSid} ${trackId || 'av-unsync-audio-track'}`);
+      changed = true;
+    }
+  }
+
+  // 세션 레벨 a=msid-semantic: WMS 가 특정 stream id 목록이면 새 audioSid 도 함께 허용
+  if (changed && sections.length > 0) {
+    const sess = sections[0].lines;
+    for (let i = 0; i < sess.length; i++) {
+      const m = sess[i].match(/^(a=msid-semantic:\s*WMS)\s+(.+)$/);
+      if (!m) continue;
+      const tokens = m[2].trim().split(/\s+/);
+      if (!tokens.includes('*') && !tokens.includes(audioSid)) {
+        sess[i] = `${m[1]} ${tokens.join(' ')} ${audioSid}`;
+      }
+    }
+  }
+
+  const out = sections.flatMap((s) => s.lines).join(eol);
+  return trailing ? out + eol : out;
+}
+
+function restartVideo(delayMs = 0) {
+  clearTimeout(videoRetryTimer);
+  videoRetryTimer = null;
+  if (pc) {
+    const old = pc;
+    pc = null;
+    old.close();
+  }
+  videoStateKey = 'video_reconnecting';
+  if (delayMs > 0) {
+    videoRetryTimer = setTimeout(() => {
+      videoRetryTimer = null;
+      startVideo();
+    }, delayMs);
+  } else {
+    startVideo();
+  }
+}
+
 async function startVideo() {
+  clearTimeout(videoRetryTimer);
+  videoRetryTimer = null;
   const me = new RTCPeerConnection();
   pc = me;
+  const unsync = avUnsync;
   const stream = new MediaStream();
+  const audioStream = unsync && audio ? new MediaStream() : null;
   video.srcObject = stream;
+  if (audio) {
+    audio.srcObject = audioStream;
+    audio.muted = video.muted;
+    audio.volume = video.volume;
+    if (audioStream && document.body.classList.contains('playing')) audio.play().catch(() => {});
+  }
   me.addTransceiver('video', { direction: 'recvonly' });
   me.addTransceiver('audio', { direction: 'recvonly' });
   me.ontrack = (e) => {
     if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
     if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
-    stream.addTrack(e.track);
+    if (audioStream && e.track.kind === 'audio') {
+      audioStream.addTrack(e.track);
+      if (document.body.classList.contains('playing')) audio.play().catch(() => {});
+    } else {
+      stream.addTrack(e.track);
+    }
   };
-  const retry = () => { if (pc !== me) return; me.close(); pc = null; videoStateKey = 'video_reconnecting'; setTimeout(startVideo, 2000); };
+  const retry = () => { if (pc !== me) return; restartVideo(2000); };
   me.retry = retry;
   me.onconnectionstatechange = () => {
     const s = me.connectionState;
@@ -54,24 +185,39 @@ async function startVideo() {
       me.onicegatheringstatechange = () => me.iceGatheringState === 'complete' && done();
       setTimeout(done, 2000);
     });
+    if (pc !== me) return;
     const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp });
     if (!res.ok) throw new Error(`whep ${res.status}`);
-    await me.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+    const rawSdp = await res.text();
+    if (pc !== me) return;
+    await me.setRemoteDescription({ type: 'answer', sdp: unsync ? unsyncAudioMsid(rawSdp) : rawSdp });
   } catch (err) {
+    if (pc !== me) return;
     console.warn(err);
     retry();
   }
 }
 
-// 시스템 대화상자·탭 전환 등으로 <video> 가 일시정지되면 다시 재생
+// 시스템 대화상자·탭 전환 등으로 <video>/<audio> 가 일시정지되면 다시 재생
 video.addEventListener('pause', () => { if (document.body.classList.contains('playing')) video.play().catch(() => {}); });
+video.addEventListener('volumechange', () => {
+  if (!audio) return;
+  audio.muted = video.muted;
+  audio.volume = video.volume;
+});
+audio?.addEventListener('pause', () => {
+  if (document.body.classList.contains('playing') && audio.srcObject) audio.play().catch(() => {});
+});
 // 연결은 살아 있는데 화면이 3초 넘게 멈추면 영상만 다시 연결
 let lastTime = -1, stalls = 0;
 setInterval(() => {
   if (!pc || pc.connectionState !== 'connected' || document.hidden) { stalls = 0; return; }
   stalls = video.currentTime === lastTime ? stalls + 1 : 0;
   lastTime = video.currentTime;
-  if (stalls === 1) video.play().catch(() => {});
+  if (stalls === 1) {
+    video.play().catch(() => {});
+    if (audio?.srcObject) audio.play().catch(() => {});
+  }
   if (stalls >= 3) { stalls = 0; pc.retry(); }
 }, 1000);
 
@@ -102,12 +248,16 @@ const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
+const avUnsyncOpt = document.getElementById('avUnsyncOpt');
 const statsOpt = document.getElementById('statsOpt');
 
 // 네이티브 <input type="checkbox" switch> 미지원 브라우저(Chromium/Firefox)용 role="switch" + CSS 폴백
-if (lowlatOpt && !('switch' in HTMLInputElement.prototype)) {
-  document.documentElement.classList.add('no-switch');
-  lowlatOpt.setAttribute('role', 'switch');
+if (!('switch' in HTMLInputElement.prototype)) {
+  const switches = document.querySelectorAll('input[type="checkbox"][switch]');
+  if (switches.length > 0) {
+    document.documentElement.classList.add('no-switch');
+    for (const el of switches) el.setAttribute('role', 'switch');
+  }
 }
 const rumbleVisOpt = document.getElementById('rumbleVisOpt');
 const langSel = document.getElementById('langSel');
@@ -122,6 +272,7 @@ settingsBtn.addEventListener('click', () => {
   langSel.value = i18n.getLang();
   if (quality) qualitySel.value = quality;
   if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
+  if (avUnsyncOpt) avUnsyncOpt.checked = avUnsync;
   syncRumbleVisOpt();
   renderSlotsPanel(true);
   settingsDlg.showModal();
@@ -1107,6 +1258,16 @@ lowlatOpt?.addEventListener('change', () => {
   pc?.retry();
 });
 
+if (avUnsyncOpt) {
+  avUnsyncOpt.checked = avUnsync;
+  avUnsyncOpt.addEventListener('change', () => {
+    avUnsync = avUnsyncOpt.checked;
+    writeStorage('avUnsync', avUnsync ? '1' : '0');
+    renderStats();
+    restartVideo(0);
+  });
+}
+
 modeDlg.addEventListener('close', () => {
   const choice = modeDlg.returnValue;
   modeDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
@@ -1293,11 +1454,12 @@ function renderStats() {
   if (!statsOn) return;
   const rtt = Number.isFinite(inputRtt) ? inputRtt.toFixed(1) : '-';
   const path = currentInputPath();
+  const avSync = t(avUnsync ? 'avSync_off' : 'avSync_on');
   statsEl.textContent = [
     t('statsLine1', lastStats),
     t('statsLine2', lastStats),
     t('statsLine3', lastStats),
-    t('statsLine4', { path, rtt }),
+    t('statsLine4', { path, rtt, avSync }),
   ].join('\n');
 }
 
@@ -1892,7 +2054,9 @@ window.addEventListener('blur', sendNeutral);
 
 startBtn.addEventListener('click', async () => {
   video.muted = false;
+  if (audio) audio.muted = false;
   video.play().catch(() => {});
+  if (audio?.srcObject) audio.play().catch(() => {});
   document.body.classList.add('playing');
   wakeSeatBar();
   await document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1921,6 +2085,54 @@ console.assert(detectPadKind('Pro Controller (STANDARD GAMEPAD Vendor: 057e Prod
 console.assert(detectPadKind('057E-200E-Joy-Con') === 'nintendo', 'detectPadKind: 057e');
 console.assert(detectPadKind('Generic USB Gamepad') === 'generic', 'detectPadKind: generic');
 console.assert(detectPadKind('') === 'generic', 'detectPadKind: empty');
+// answer SDP audio msid 분리 자기검사
+(() => {
+  const sampleSdp = [
+    'v=0',
+    'o=- 1 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0 1',
+    'a=msid-semantic: WMS *',
+    'm=video 9 UDP/TLS/RTP/SAVPF 96',
+    'a=mid:0',
+    'a=msid:mediamtx video-track',
+    'a=ssrc:1111 cname:pion',
+    'a=ssrc:1111 msid:mediamtx video-track',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+    'a=mid:1',
+    'a=msid:mediamtx audio-track',
+    'a=ssrc:2222 cname:pion',
+    'a=ssrc:2222 msid:mediamtx audio-track',
+    '',
+  ].join('\r\n');
+  const out = unsyncAudioMsid(sampleSdp);
+  const [vSec, aSec] = [out.slice(out.indexOf('m=video'), out.indexOf('m=audio')), out.slice(out.indexOf('m=audio'))];
+  console.assert(vSec.includes('a=msid:mediamtx video-track\r\n'), 'unsyncAudioMsid: video a=msid preserved');
+  console.assert(vSec.includes('a=ssrc:1111 msid:mediamtx video-track\r\n'), 'unsyncAudioMsid: video ssrc msid preserved');
+  console.assert(aSec.includes('a=msid:av-unsync-audio audio-track\r\n'), 'unsyncAudioMsid: audio a=msid changed');
+  console.assert(aSec.includes('a=ssrc:2222 msid:av-unsync-audio audio-track\r\n'), 'unsyncAudioMsid: audio ssrc msid changed');
+  console.assert(aSec.includes('a=ssrc:2222 cname:pion\r\n'), 'unsyncAudioMsid: audio cname preserved');
+
+  const noAudioMsid = [
+    'v=0',
+    'a=msid-semantic: WMS stream0',
+    'm=video 9 UDP/TLS/RTP/SAVPF 96',
+    'a=msid:stream0 v0',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+    'a=rtpmap:111 opus/48000/2',
+    '',
+  ].join('\r\n');
+  const out2 = unsyncAudioMsid(noAudioMsid);
+  console.assert(out2.includes('a=msid-semantic: WMS stream0 av-unsync-audio\r\n'), 'unsyncAudioMsid: msid-semantic updated');
+  console.assert(out2.includes('a=msid:stream0 v0\r\n'), 'unsyncAudioMsid: video msid untouched when audio lacked msid');
+  console.assert(out2.slice(out2.indexOf('m=audio')).includes('a=msid:av-unsync-audio av-unsync-audio-track\r\n'), 'unsyncAudioMsid: audio a=msid added');
+
+  const collideSdp = 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=msid:av-unsync-audio v0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=msid:av-unsync-audio a0\r\n';
+  const out3 = unsyncAudioMsid(collideSdp);
+  console.assert(out3.includes('a=msid:av-unsync-audio v0\r\n'), 'unsyncAudioMsid: colliding video msid untouched');
+  console.assert(out3.slice(out3.indexOf('m=audio')).includes('a=msid:av-unsync-audio-1 a0\r\n'), 'unsyncAudioMsid: colliding audio msid disambiguated');
+})();
 
 startVideo();
 connectWs();
