@@ -2,6 +2,7 @@
 const tp = document.getElementById('tp');
 const tpToggle = document.getElementById('tpToggle');
 const ti = (window.touchInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
+const resets = [];
 const buzz = () => navigator.vibrate?.(8); // 안드로이드만 지원, iOS 는 무시됨
 
 tp.addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 누를 때 메뉴 방지
@@ -18,6 +19,8 @@ tp.querySelectorAll('[data-btn]').forEach((el) => {
   const up = () => { ti.buttons.delete(name); el.classList.remove('on'); };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  resets.push(up);
 });
 
 // 방향키: 누른 위치의 각도로 8방향 (손가락을 미끄러뜨려 방향 전환 가능)
@@ -53,6 +56,8 @@ dpad.addEventListener('pointermove', (e) => dpadRect && dpadMove(e));
 const dpadEnd = () => { dpadRect = null; setDpad([]); };
 dpad.addEventListener('pointerup', dpadEnd);
 dpad.addEventListener('pointercancel', dpadEnd);
+dpad.addEventListener('lostpointercapture', dpadEnd);
+resets.push(dpadEnd);
 
 // 스틱: 중심에서 끌어간 거리 = 기울기 (-100..100, 위가 +)
 tp.querySelectorAll('[data-stick]').forEach((base) => {
@@ -78,26 +83,91 @@ tp.querySelectorAll('[data-stick]').forEach((base) => {
   const end = () => { rect = null; knob.style.transform = ''; ti[key] = [0, 0]; };
   base.addEventListener('pointerup', end);
   base.addEventListener('pointercancel', end);
+  base.addEventListener('lostpointercapture', end);
+  resets.push(end);
 });
+
+// 포커스·화면 이탈 시 누른 채 고정되는 것 방지
+const resetTouch = () => {
+  resets.forEach((fn) => fn());
+  ti.buttons.clear();
+  ti.l = [0, 0];
+  ti.r = [0, 0];
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
+window.addEventListener('blur', resetTouch);
 
 // 표시 여부: 저장된 수동 선택 > 자동(터치 기기이고 패드가 없을 때)
 const coarse = matchMedia('(pointer: coarse)');
-let pref = localStorage.getItem('touchpad'); // 'on' | 'off' | null(자동)
+let pref = null;
+try { pref = localStorage.getItem('touchpad'); } catch {} // 'on' | 'off' | null(자동)
 let shown = null;
+const syncToggleLabel = () => tpToggle.setAttribute('aria-label', t('touchpad'));
+syncToggleLabel();
+window.addEventListener('langchange', syncToggleLabel);
 window.updateTouchVisibility = (hasPad) => {
   const show = pref ? pref === 'on' : coarse.matches && !hasPad;
   if (show === shown) return;
   shown = show;
   document.body.classList.toggle('tp-on', show);
   tpToggle.setAttribute('aria-pressed', String(show));
-  if (!show) { ti.buttons.clear(); ti.l = [0, 0]; ti.r = [0, 0]; }
+  if (!show) resetTouch();
 };
 tpToggle.addEventListener('click', () => {
   pref = shown ? 'off' : 'on';
-  localStorage.setItem('touchpad', pref);
+  try { localStorage.setItem('touchpad', pref); } catch {}
   shown = null;
   updateTouchVisibility(false);
 });
 // 새 패드를 연결하면 수동 선택을 풀고 자동으로 돌아감
-window.addEventListener('gamepadconnected', () => { pref = null; localStorage.removeItem('touchpad'); });
+window.addEventListener('gamepadconnected', () => { pref = null; try { localStorage.removeItem('touchpad'); } catch {} });
 updateTouchVisibility(false);
+
+// 레이아웃 설정: 버튼 크기(70~140%, 기본 100) · 불투명도(20~100%, 기본 60) → CSS 변수로 즉시 반영
+function readTouchInt(key, min, max, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveTouchVal(key, val) {
+  try { localStorage.setItem(key, String(val)); } catch {}
+}
+
+const tpScaleOpt = document.getElementById('tpScaleOpt');
+const tpScaleVal = document.getElementById('tpScaleVal');
+const tpOpacityOpt = document.getElementById('tpOpacityOpt');
+const tpOpacityVal = document.getElementById('tpOpacityVal');
+
+function applyTouchScale(pct, save = true) {
+  const v = Math.max(70, Math.min(140, Math.round(Number(pct) || 100)));
+  const label = `${v}%`;
+  tp.style.setProperty('--tp-scale', String(v / 100));
+  if (tpScaleOpt) {
+    tpScaleOpt.value = String(v);
+    tpScaleOpt.setAttribute('aria-valuetext', label);
+  }
+  if (tpScaleVal) tpScaleVal.textContent = label;
+  if (save) saveTouchVal('tpScale', v);
+}
+
+function applyTouchOpacity(pct, save = true) {
+  const v = Math.max(20, Math.min(100, Math.round(Number(pct) || 60)));
+  const label = `${v}%`;
+  tp.style.setProperty('--tp-opacity', String(v / 100));
+  if (tpOpacityOpt) {
+    tpOpacityOpt.value = String(v);
+    tpOpacityOpt.setAttribute('aria-valuetext', label);
+  }
+  if (tpOpacityVal) tpOpacityVal.textContent = label;
+  if (save) saveTouchVal('tpOpacity', v);
+}
+
+if (tpScaleOpt) tpScaleOpt.addEventListener('input', () => applyTouchScale(tpScaleOpt.value));
+if (tpOpacityOpt) tpOpacityOpt.addEventListener('input', () => applyTouchOpacity(tpOpacityOpt.value));
+applyTouchScale(readTouchInt('tpScale', 70, 140, 100), false);
+applyTouchOpacity(readTouchInt('tpOpacity', 20, 100, 60), false);
