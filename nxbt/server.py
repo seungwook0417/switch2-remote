@@ -24,10 +24,14 @@ STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 재시작해서 다시 시도
 
 
-def known_addresses():
-    out = subprocess.run(["bluetoothctl", "devices", "Paired"],
+def bt_devices(kind):
+    out = subprocess.run(["bluetoothctl", "devices", kind],
                          capture_output=True, text=True).stdout
-    addrs = [line.split()[1] for line in out.splitlines() if line.startswith("Device ")]
+    return [line.split()[1] for line in out.splitlines() if line.startswith("Device ")]
+
+
+def known_addresses():
+    addrs = bt_devices("Paired")
     # Switch 직결은 본딩이 남지 않아 Paired 에 없음: BlueZ 캐시의 이름으로 찾음 (볼륨에 보존됨)
     for f in Path("/var/lib/bluetooth").glob("*/cache/*"):
         if "Name=Nintendo Switch" in f.read_text(errors="ignore") and f.name not in addrs:
@@ -83,11 +87,14 @@ clients = set()
 
 async def rumble_watch():
     # Switch 는 진동을 수십 Hz 로 보냄: 50Hz 로 읽어 바뀔 때만 모든 클라이언트에 전달
-    last = None
+    last = [0, 0]
     while True:
-        raw = nx.state[idx].get("rumble")
-        amp = rumble_amp(raw) if raw else None
-        if amp and amp != last:
+        if state() != "connected":
+            amp = [0, 0]  # 끊긴 뒤 마지막 진동이 남지 않게 한 번 멈춤 전송
+        else:
+            raw = nx.state[idx].get("rumble")
+            amp = rumble_amp(raw) if raw else None
+        if amp is not None and amp != last:
             last = amp
             msg = json.dumps({"rumble": amp})
             for s in list(clients):
@@ -120,6 +127,8 @@ DPAD_VEC = {"DPAD_UP": (0, 100), "DPAD_DOWN": (0, -100), "DPAD_LEFT": (-100, 0),
 def to_packet(msg, mode="pro"):
     """신뢰 경계: 알 수 없는 키·타입은 ValueError/TypeError 로 버림."""
     p = nx.create_input_packet()
+    if not isinstance(msg["b"], (list, tuple)) or len(msg["b"]) > 32:
+        raise ValueError("b")
     for b in msg["b"]:
         if b not in BUTTONS | {"LS", "RS"}:
             raise ValueError(b)
@@ -135,16 +144,20 @@ def to_packet(msg, mode="pro"):
         p["R_STICK"]["X_VALUE"], p["R_STICK"]["Y_VALUE"] = rx, ry
         return p
     m = SIDEWAYS[mode]
+    dx = dy = 0
     for b in msg["b"]:
-        if b in DPAD_VEC:  # 조이콘 하나에는 방향키가 없음: 스틱으로
-            if (lx, ly) == (0, 0):
-                lx, ly = DPAD_VEC[b]
+        if b in DPAD_VEC:  # 조이콘 하나에는 방향키가 없음: 스틱으로 (대각선 합산)
+            vx, vy = DPAD_VEC[b]
+            dx += vx
+            dy += vy
         elif b in ("LS", "RS"):
             p[m["stick"]]["PRESSED"] = True
         elif b in SHOULDER:
             p[m[SHOULDER[b]]] = True
         elif b in m:  # 없는 버튼(조이콘 L 의 HOME 등)은 버림
             p[m[b]] = True
+    if (lx, ly) == (0, 0) and (dx or dy):
+        lx, ly = clamp(dx), clamp(dy)
     x, y = m["rot"](lx, ly)
     p[m["stick"]]["X_VALUE"], p[m["stick"]]["Y_VALUE"] = x, y
     return p
@@ -156,6 +169,8 @@ def _check():
     assert t(["L"])["JCR_SL"] and t(["ZR"])["JCR_SR"]
     r = t(["DPAD_RIGHT"])["R_STICK"]  # 화면 오른쪽 = 시계 방향으로 돌린 조이콘(R)의 물리 위쪽
     assert (r["X_VALUE"], r["Y_VALUE"]) == (0, 100)
+    d = t(["DPAD_UP", "DPAD_RIGHT"])["R_STICK"]  # 방향키 대각선: 벡터 합산 후 회전
+    assert (d["X_VALUE"], d["Y_VALUE"]) == (-100, 100)
     l = t([], (0, 100), "joycon_l")["L_STICK"]  # 화면 위 = 반시계로 돌린 조이콘(L)의 물리 오른쪽
     assert (l["X_VALUE"], l["Y_VALUE"]) == (100, 0)
     assert t(["A"], mode="joycon_l")["DPAD_DOWN"] and not t(["HOME"], mode="joycon_l")["HOME"]
@@ -166,17 +181,23 @@ _check()
 
 
 async def pump():
+    global addrs
     neutral = nx.create_input_packet()
     seen = time.monotonic()
+    probed = float("-inf")
     while True:
         s = state()
         if s == "crashed":
             print("controller crashed:", nx.state[idx].get("errors"), flush=True)
             os._exit(1)  # Docker restart 로 깨끗하게 다시 시작
         # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 재시작해서 다시 시도 (페어링 대기 중엔 제외)
-        if s == "connected" and cfg.get("pair"):
-            cfg["pair"] = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
-            CFG.write_text(json.dumps(cfg))
+        if s == "connected":
+            if cfg.get("pair"):
+                cfg["pair"] = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
+                CFG.write_text(json.dumps(cfg))
+            if not addrs and time.monotonic() - probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시작이 돌게 주소 확보
+                probed = time.monotonic()
+                addrs = await asyncio.to_thread(lambda: known_addresses() or bt_devices("Connected"))
         if s == "connected" or not addrs:
             seen = time.monotonic()
         elif time.monotonic() - seen > RETRY_SEC:
@@ -200,9 +221,13 @@ async def class_guard():
         await asyncio.sleep(2)
 
 
+def _reject_const(s):
+    raise ValueError(s)
+
+
 async def ws_handler(req):
     global current, last_input
-    sock = web.WebSocketResponse(heartbeat=5)
+    sock = web.WebSocketResponse(heartbeat=5, max_msg_size=4096)
     await sock.prepare(req)
 
     async def report():
@@ -217,12 +242,14 @@ async def ws_handler(req):
             if m.type != aiohttp.WSMsgType.TEXT:
                 continue
             try:
-                data = json.loads(m.data)
+                data = json.loads(m.data, parse_constant=_reject_const)
+                if not isinstance(data, dict):
+                    continue
                 if "mode" in data:
                     switch_mode(data["mode"])
                     continue
                 current = to_packet(data, mode)
-            except (ValueError, TypeError, KeyError):
+            except (ValueError, TypeError, KeyError, OverflowError):
                 continue
             last_input = time.monotonic()
     finally:
@@ -260,7 +287,8 @@ async def static(req):
 async def start_pump(app):
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
-    app["class"] = asyncio.create_task(class_guard())
+    if not addrs:
+        app["class"] = asyncio.create_task(class_guard())
 
 
 app = web.Application()

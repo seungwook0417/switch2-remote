@@ -82,14 +82,13 @@ modeDlg.addEventListener('close', () => {
 });
 
 // 진동: 서버는 세기가 바뀔 때만 보내므로, 켜져 있는 동안 400ms 마다 다시 재생해 이어지게 함.
-// 연결이 끊기면 마지막 효과(600ms)가 끝나며 저절로 멈춤.
 let rumble = [0, 0];
 let rumbleAt = 0;
 function playRumble() {
   rumbleAt = performance.now();
   const [l, r] = rumble;
   const on = l > 0 || r > 0;
-  const pads = [...navigator.getGamepads()].filter(Boolean);
+  const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
   const act = pads.map((g) => g.vibrationActuator).find(Boolean);
   if (act) {
     // 왼쪽 = 강한(저주파) 모터, 오른쪽 = 약한(고주파) 모터
@@ -99,15 +98,21 @@ function playRumble() {
     navigator.vibrate?.(Math.max(l, r) > 0.2 ? 600 : 0); // 폰 진동은 세기 조절이 안 됨: 약한 진동은 버림
   }
 }
+function stopRumble() {
+  if (rumble[0] > 0 || rumble[1] > 0) { rumble = [0, 0]; playRumble(); }
+}
 function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.state) switchState = m.state;
+    if (m.state) {
+      switchState = m.state;
+      if (m.state !== 'connected') stopRumble(); // 끊긴 뒤 poll() 이 마지막 진동을 계속 재생하지 않게
+    }
     if (m.mode && m.mode !== mode) { mode = m.mode; modeSel.value = mode; }
     if (m.rumble) { rumble = m.rumble; playRumble(); }
   };
-  ws.onclose = () => { switchState = '브리지 끊김'; setTimeout(connectWs, 1000); };
+  ws.onclose = () => { switchState = '브리지 끊김'; stopRumble(); setTimeout(connectWs, 1000); };
 }
 
 let padEvents = 0;
@@ -116,7 +121,7 @@ window.addEventListener('gamepadconnected', () => { padEvents++; });
 let lastMsg = NEUTRAL;
 let lastSent = 0;
 function poll(t) {
-  const pads = [...navigator.getGamepads()].filter(Boolean);
+  const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
   const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
   if ((rumble[0] > 0 || rumble[1] > 0) && t - rumbleAt > 400) playRumble();
   const ti = window.touchInput ??{ buttons: new Set(), l: [0, 0], r: [0, 0] };
@@ -149,9 +154,11 @@ function poll(t) {
   requestAnimationFrame(poll);
 }
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && ws?.readyState === WebSocket.OPEN) ws.send(NEUTRAL);
-});
+const sendNeutral = () => {
+  if (lastMsg !== NEUTRAL && ws?.readyState === WebSocket.OPEN) { ws.send(NEUTRAL); lastMsg = NEUTRAL; }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) sendNeutral(); });
+window.addEventListener('blur', sendNeutral);
 
 startBtn.addEventListener('click', async () => {
   video.muted = false;
