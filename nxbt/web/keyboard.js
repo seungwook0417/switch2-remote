@@ -29,6 +29,8 @@
     End: 'CAPTURE',
   };
   const USED_CODES = new Set([...STICK_CODES, ...Object.keys(BUTTON_MAP)]);
+  // 자리 빠른 전환 단축키 (기존 컨트롤러 키와 겹치지 않음, Switch 로 전송하지 않음)
+  const SLOT_CYCLE_MAP = { BracketLeft: -1, BracketRight: 1 };
 
   // e.code 가 비어 있는 환경/합성 이벤트용 e.key 폴백
   const KEY_TO_CODE = {
@@ -43,6 +45,7 @@
     c: 'KeyC', v: 'KeyV',
     '=': 'Equal', '-': 'Minus',
     Home: 'Home', End: 'End',
+    '[': 'BracketLeft', ']': 'BracketRight',
   };
 
   const KEY_TABLE = [
@@ -63,6 +66,7 @@
     { label: 'kbdMinus', keys: [['-', '']] },
     { label: 'kbdHome', keys: [['Home', '']] },
     { label: 'kbdCapture', keys: [['End', '']] },
+    { label: 'kbdSlotCycle', keys: [['[', '←'], [']', '→']] },
   ];
 
   function readEnabled() {
@@ -129,7 +133,13 @@
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const code = resolveCode(e);
-    if (!code || !USED_CODES.has(code)) return;
+    if (!code) return;
+    const cycleDir = SLOT_CYCLE_MAP[code];
+    if (cycleDir) {
+      if (!e.repeat && window.cyclePrimarySlot?.(cycleDir)) e.preventDefault();
+      return;
+    }
+    if (!USED_CODES.has(code)) return;
     e.preventDefault();
     if (e.repeat) return;
     pressed.add(code);

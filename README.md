@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | Required | Nintendo Switch 2 + dock | Must be in docked (TV) mode for HDMI output |
 | Required | HDMI capture card | UVC device (driverless on Linux) outputting MJPEG 1080p60. Connect to a **USB 3 port** (USB 2 gives no picture). Tested: Genki ShadowCast 3 Pro |
-| Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container **takes exclusive control** of the adapter, so other Bluetooth devices on it stop working. Tested: Intel AX201 (other chipsets untested) |
+| Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container **takes exclusive control** of the adapter, so other Bluetooth devices on it stop working. Tested: Intel AX201. Recommended extra dongle: ASUS USB-BT400 |
 | Required | Linux host with Docker | Always-on machine next to the Switch with Docker Compose. Tested: Ubuntu, Intel i7-10700 |
 | Recommended | Intel iGPU (VAAPI) | Used by default for hardware H.264 encoding. Without it, see [Without an Intel GPU](#without-an-intel-gpu) |
 | Recommended | Physical gamepad | Any controller recognized by the browser (DualSense tested). Optional if using keyboard or on-screen controls |
@@ -170,9 +170,24 @@ Open the settings dialog from the gear button at the top right.
 
 Select **Pro Controller**, **Joy-Con L (Sideways)**, or **Joy-Con R (Sideways)** in **Settings → Controller**. Sideways Joy-Con modes are designed for games that require one sideways Joy-Con per player (for example, two players on one system in *Clubhouse Games: 51 Worldwide Classics*).
 
-- Changing the controller type restarts the bridge and waits for registration. Open **Change Grip/Order** or the game's controller screen on the Switch, then press **L+R** (mapped to **SL+SR** in Joy-Con modes).
+- Changing the controller type re-creates only that seat's controller and waits for registration. Open **Change Grip/Order** or the game's controller screen on the Switch, then press **L+R** (mapped to **SL+SR** in Joy-Con modes).
 - Inputs stay screen-relative (`right = A`, pushing up = up). The bridge rotates stick and face-button coordinates for the sideways Joy-Con, maps the D-pad (including diagonals) to the stick, maps `L`/`ZL` to `SL` and `R`/`ZR` to `SR`, and ignores buttons not present on that Joy-Con (such as `HOME` on Joy-Con L or `Capture` on Joy-Con R).
 - Switch back to Pro Controller the same way from a controller registration screen.
+
+### Multiple Players (Experimental)
+
+Each Bluetooth adapter emulates one controller, so the number of seats equals the number of adapters (up to 4). Add USB Bluetooth dongles and restart the `nxbt` container; each new seat starts in pairing mode, so open **Change Grip/Order** on the Switch.
+
+- Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
+- Each input source (on-screen controller + keyboard, and each gamepad) can be sent to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
+- One person can cycle seats: hold `−` + `L3` and press `L`/`R` on a gamepad, or press `[` / `]` on the keyboard.
+- Inputs from different people on the same seat are merged, so one idle client no longer overrides another.
+- Rumble plays only on the gamepad driving that seat.
+- Recommended dongle: **ASUS USB-BT400** (Broadcom BCM20702). Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.
+- The BCM20702 works best with its firmware patch on the **host**. If `dmesg` shows `BCM: firmware Patch file not found`, copy `BCM20702A1-0b05-17cb.hcd` from [winterheart/broadcom-bt-firmware](https://github.com/winterheart/broadcom-bt-firmware) to `/lib/firmware/brcm/` and replug the dongle.
+
+> [!NOTE]
+> Tested with one adapter only. Multi-adapter operation is implemented but not yet verified on hardware.
 
 ### Rumble
 
@@ -196,6 +211,7 @@ Switch HD Rumble waveforms are approximated by intensity only (left = strong mot
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
+| `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
 
 ### Volumes and Ports
 

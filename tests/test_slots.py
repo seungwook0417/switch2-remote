@@ -1,0 +1,312 @@
+"""하드웨어 없이 가짜 nx 객체로 server.py 의 멀티 슬롯 동작을 검증하는 자기완결 테스트."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import types
+
+
+def _install_stubs():
+    """로컬 개발 환경에 nxbt/aiohttp 가 없어도 server.py 를 안전하게 import 하도록 최소 스텁 주입."""
+    fake_nxbt = types.ModuleType("nxbt")
+    fake_nxbt.PRO_CONTROLLER = "PRO_CONTROLLER"
+    fake_nxbt.JOYCON_L = "JOYCON_L"
+    fake_nxbt.JOYCON_R = "JOYCON_R"
+    fake_nxbt.Nxbt = FakeNxbt
+    # 실제 하드웨어 nxbt 가 설치돼 있더라도 테스트는 항상 가짜 모듈 사용
+    sys.modules["nxbt"] = fake_nxbt
+
+    if "aiohttp" not in sys.modules:
+        try:
+            import aiohttp  # noqa: F401
+        except ImportError:
+            fake_aio = types.ModuleType("aiohttp")
+            fake_web = types.ModuleType("aiohttp.web")
+
+            class _WSMsgType:
+                TEXT = 1
+
+            class _Dummy:
+                def __init__(self, *a, **kw):
+                    self.router = types.SimpleNamespace(add_get=lambda *x, **y: None, add_post=lambda *x, **y: None)
+                    self.on_startup = []
+
+            fake_aio.WSMsgType = _WSMsgType
+            fake_aio.ClientSession = _Dummy
+            fake_web.Application = _Dummy
+            fake_web.WebSocketResponse = _Dummy
+            fake_web.Response = _Dummy
+            fake_web.FileResponse = _Dummy
+            fake_web.HTTPNotFound = Exception
+            fake_web.run_app = lambda *a, **kw: None
+            fake_aio.web = fake_web
+            sys.modules["aiohttp"] = fake_aio
+            sys.modules["aiohttp.web"] = fake_web
+
+
+class FakeNxbt:
+    """실제 블루투스 없이 멀티 어댑터 create/remove/set_controller_input 을 흉내 내는 가짜 Nxbt."""
+
+    def __init__(self, adapters=None, debug=False):
+        self._adapters = list(adapters or ["/org/bluez/hci1", "/org/bluez/hci0"])
+        self._next_idx = 0
+        self.state = {}
+        self.created = []
+        self.removed = []
+        self.sent = []
+        self.fail_create = False
+
+    def get_available_adapters(self):
+        return list(self._adapters)
+
+    def create_controller(self, controller_type, adapter_path=None, reconnect_address=None):
+        if self.fail_create:
+            raise RuntimeError("simulated create failure")
+        idx = self._next_idx
+        self._next_idx += 1
+        self.state[idx] = {"state": "connected", "errors": None}
+        self.created.append((idx, controller_type, adapter_path, reconnect_address))
+        return idx
+
+    def remove_controller(self, idx):
+        self.removed.append(idx)
+        self.state.pop(idx, None)
+
+    def create_input_packet(self):
+        btns = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "HOME", "CAPTURE",
+                "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "JCL_SL", "JCL_SR", "JCR_SL", "JCR_SR"}
+        p = {b: False for b in btns}
+        p["L_STICK"] = {"PRESSED": False, "X_VALUE": 0, "Y_VALUE": 0}
+        p["R_STICK"] = {"PRESSED": False, "X_VALUE": 0, "Y_VALUE": 0}
+        return p
+
+    def set_controller_input(self, idx, pkt):
+        self.sent.append((idx, pkt))
+
+
+_install_stubs()
+_SERVER_PATH = Path(__file__).resolve().parent.parent / "nxbt" / "server.py"
+_SPEC = importlib.util.spec_from_file_location("nxbt_server", _SERVER_PATH)
+server = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(server)
+
+
+class _MemNode:
+    """Windows 는 파일명에 ':' 를 못 쓰므로 BlueZ MAC 경로 테스트용 메모리 트리 노드."""
+
+    def __init__(self, name, parent=None, text=None):
+        self.name = name
+        self.parent = parent
+        self._text = text
+        self._children = {}
+
+    def add_file(self, *parts, text=""):
+        cur = self
+        for part in parts[:-1]:
+            cur = cur._children.setdefault(part, _MemNode(part, parent=cur))
+        cur._children[parts[-1]] = _MemNode(parts[-1], parent=cur, text=text)
+
+    def __truediv__(self, other):
+        return self._children.get(other, _MissingNode())
+
+    def is_dir(self):
+        return self._text is None
+
+    def is_file(self):
+        return self._text is not None
+
+    def iterdir(self):
+        return list(self._children.values())
+
+    def glob(self, pattern):
+        # "*/info" 형태만 지원
+        parts = pattern.split("/")
+        if len(parts) == 2 and parts[0] == "*":
+            return [c._children[parts[1]] for c in self._children.values()
+                    if c.is_dir() and parts[1] in c._children]
+        return []
+
+    def read_text(self, errors="strict"):
+        return self._text or ""
+
+    def __lt__(self, other):
+        return self.name < other.name
+
+
+class _MissingNode:
+    def is_dir(self):
+        return False
+
+    def is_file(self):
+        return False
+
+
+def _setup_env(tmp):
+    bt_dir = tmp / "bluetooth"
+    sys_bt = tmp / "sys_bt"
+    bt_dir.mkdir()
+    sys_bt.mkdir()
+    server.BT_DIR = bt_dir
+    server.SYS_BT = sys_bt
+    server.CFG = bt_dir / "switch2-remote.json"
+    server.QUALITY_FILE = tmp / "quality"
+    os.environ.pop("PAIR", None)
+    os.environ.pop("SLOTS", None)
+    return bt_dir, sys_bt
+
+
+def test_two_slots_and_adapter_addresses():
+    with tempfile.TemporaryDirectory() as d:
+        _, sys_bt = _setup_env(Path(d))
+        mac0, mac1 = "AA:BB:CC:DD:EE:00", "AA:BB:CC:DD:EE:01"
+        (sys_bt / "hci0").mkdir()
+        (sys_bt / "hci0" / "address").write_text(mac0.lower() + "\n")
+        (sys_bt / "hci1").mkdir()
+        (sys_bt / "hci1" / "address").write_text(mac1.lower() + "\n")
+
+        # 메모리 BlueZ 트리로 콜론 포함 MAC 디렉터리 구성 (Windows/Linux 공통 동작)
+        mem_bt = _MemNode("bluetooth")
+        # 어댑터 0: Switch 캐시 1개 + 미페어링 info 1개(무시돼야 함)
+        mem_bt.add_file(mac0, "cache", "11:22:33:44:55:66", text="[General]\nName=Nintendo Switch\n")
+        mem_bt.add_file(mac0, "99:99:99:99:99:99", "info", text="[General]\nName=Other\n")
+        # 어댑터 1: Paired([LinkKey]) 기기 1개 + 다른 기기 캐시(무시돼야 함)
+        mem_bt.add_file(mac1, "77:77:77:77:77:77", "info", text="[General]\nName=Switch\n[LinkKey]\nKey=00\n")
+        mem_bt.add_file(mac1, "cache", "66:66:66:66:66:66", text="[General]\nName=Headset\n")
+        server.BT_DIR = mem_bt
+
+        fake = FakeNxbt(["/org/bluez/hci1", "/org/bluez/hci0"])
+        slots = server.init(nx_inst=fake)
+        assert len(slots) == 2
+        # 정렬 확인: hci0 → 자리 0, hci1 → 자리 1
+        assert [s.hci for s in slots] == ["hci0", "hci1"]
+        assert slots[0].addrs == ["11:22:33:44:55:66"]
+        assert slots[1].addrs == ["77:77:77:77:77:77"]
+        assert fake.created[0][2:] == ("/org/bluez/hci0", ["11:22:33:44:55:66"])
+        assert fake.created[1][2:] == ("/org/bluez/hci1", ["77:77:77:77:77:77"])
+
+        # SLOTS 환경변수 상한 확인
+        os.environ["SLOTS"] = "1"
+        fake_limit = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1", "/org/bluez/hci2"])
+        assert len(server.init(nx_inst=fake_limit)) == 1
+        os.environ.pop("SLOTS", None)
+
+        # PAIR=1 은 모든 자리를 페어링 대기(reconnect_address=None)로 시작
+        os.environ["PAIR"] = "1"
+        fake_pair = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        pslots = server.init(nx_inst=fake_pair)
+        assert pslots[0].addrs == [] and pslots[1].addrs == []
+        assert fake_pair.created[0][3] is None and fake_pair.created[1][3] is None
+        os.environ.pop("PAIR", None)
+
+
+def test_mode_switch_preserves_other_slot():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        idx0_before = slots[0].idx
+        idx1_before = slots[1].idx
+
+        # 자리 1 만 조이콘 R 로 변경: 자리 0 의 idx 와 상태는 유지돼야 함
+        new_idx1 = server.switch_mode("joycon_r", slot_id=1)
+        assert new_idx1 != idx1_before
+        assert slots[0].idx == idx0_before
+        assert slots[0].mode == "pro"
+        assert idx0_before in fake.state
+        assert idx1_before in fake.removed and idx0_before not in fake.removed
+        assert slots[1].idx == new_idx1 and slots[1].mode == "joycon_r" and slots[1].pair is True
+        saved = json.loads(server.CFG.read_text())
+        assert saved == {"slots": [{"mode": "pro", "pair": False}, {"mode": "joycon_r", "pair": True}]}
+
+        # 자리 0 다시 페어링: 자리 1 은 유지
+        idx1_keep = slots[1].idx
+        new_idx0 = server.request_pair(0)
+        assert new_idx0 != idx0_before
+        assert slots[1].idx == idx1_keep
+        assert slots[0].mode == "pro" and slots[0].pair is True
+
+        # 재생성 실패 시 최후 수단으로 os._exit(1) 호출
+        exits = []
+        orig_exit = server.os._exit
+        server.os._exit = lambda code: exits.append(code)
+        try:
+            fake.fail_create = True
+            server.recreate_slot(slots[1], reason="test_fail")
+        finally:
+            server.os._exit = orig_exit
+            fake.fail_create = False
+        assert exits == [1]
+
+
+def test_config_migration():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        # 구 단일 형식 {"mode","pair"} → slots[0] 으로 자동 이전
+        server.CFG.write_text(json.dumps({"mode": "joycon_l", "pair": True}))
+        migrated = server.load_cfg()
+        assert migrated == {"slots": [{"mode": "joycon_l", "pair": True}]}
+
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        assert slots[0].mode == "joycon_l" and slots[0].pair is True and slots[0].addrs == []
+        assert slots[1].mode == "pro" and slots[1].pair is False
+
+
+def test_input_merge_and_status():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        server.init(nx_inst=fake)
+
+        now = 100.0
+        # 클라이언트 1 이 버튼 A + 왼쪽 스틱 (80, -20), 클라이언트 2 가 중립을 보내도 덮이지 않음
+        entries = [
+            ({"b": ["A"], "l": [80, -20], "r": [0, 0]}, now - 0.05),
+            ({"b": [], "l": [0, 0], "r": [0, 0]}, now - 0.01),
+            ({"b": ["B"], "l": [-30, 95], "r": [-60, 10]}, now - 0.1),
+            ({"b": ["Y"], "l": [-100, -100], "r": [100, 100]}, now - 0.5),  # STALE_SEC 초과
+        ]
+        merged = server.merge_inputs(entries, now)
+        assert set(merged["b"]) == {"A", "B"}
+        assert merged["l"] == [80, 95]
+        assert merged["r"] == [-60, 10]
+
+        # 자리별 사용자 수 집계 (3초 윈도우) + 하위호환 필드 + you
+        server.inputs.clear()
+        server.inputs[(1, 0)] = ({"b": ["A"], "l": [0, 0], "r": [0, 0]}, now - 1.0)
+        server.inputs[(2, 0)] = ({"b": [], "l": [0, 0], "r": [0, 0]}, now - 2.5)
+        server.inputs[(3, 0)] = ({"b": [], "l": [0, 0], "r": [0, 0]}, now - 4.0)  # 3초 경과
+        server.inputs[(2, 1)] = ({"b": ["X"], "l": [0, 0], "r": [0, 0]}, now - 0.2)
+        st = json.loads(server.status_msg(client_id=2, now=now))
+        assert st["you"] == 2
+        assert st["state"] == "connected" and st["mode"] == "pro"
+        assert len(st["slots"]) == 2
+        assert st["slots"][0]["users"] == 2
+        assert st["slots"][1]["users"] == 1
+
+        # s 범위·타입 검증
+        assert server.parse_slot({}) == 0
+        assert server.parse_slot({"s": 1}) == 1
+        for bad in (-1, 2, True, False, 1.0, "1", None):
+            try:
+                server.parse_slot({"s": bad})
+                assert False, f"예외가 발생해야 함: {bad!r}"
+            except ValueError:
+                pass
+
+
+TESTS = [
+    test_two_slots_and_adapter_addresses,
+    test_mode_switch_preserves_other_slot,
+    test_config_migration,
+    test_input_merge_and_status,
+]
+
+
+if __name__ == "__main__":
+    for fn in TESTS:
+        fn()
+        print(f"PASS {fn.__name__}")
+    print(f"ALL PASS ({len(TESTS)}/{len(TESTS)})")

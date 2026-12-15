@@ -1,12 +1,15 @@
 """입력 브리지: PWA(WebSocket) → nxbt Pro 컨트롤러 또는 조이콘(옆으로 잡기) → Switch 2 (블루투스 직결).
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
+from dataclasses import dataclass, field
 import json
 import math
 import os
-import subprocess
-import time
 from pathlib import Path
+import re
+import subprocess
+import threading
+import time
 
 import aiohttp
 from aiohttp import web
@@ -21,45 +24,194 @@ FILES = {"": "index.html", "index.html": "index.html", "i18n.js": "i18n.js",
 WHEP = "http://127.0.0.1:8889/switch/whep"
 BUTTONS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "HOME", "CAPTURE",
            "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
+VALID_BUTTONS = BUTTONS | {"LS", "RS"}
 HZ = 120            # nxbt 패킷은 1사이클만 유효: Pro 컨트롤러 주기로 계속 다시 넣어야 버튼이 유지됨
 STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트워크 끊김 시 버튼 눌린 채 고정 방지)
-RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 재시작해서 다시 시도
-
-
-def bt_devices(kind):
-    out = subprocess.run(["bluetoothctl", "devices", kind],
-                         capture_output=True, text=True).stdout
-    return [line.split()[1] for line in out.splitlines() if line.startswith("Device ")]
-
-
-def known_addresses():
-    addrs = bt_devices("Paired")
-    # Switch 직결은 본딩이 남지 않아 Paired 에 없음: BlueZ 캐시의 이름으로 찾음 (볼륨에 보존됨)
-    for f in Path("/var/lib/bluetooth").glob("*/cache/*"):
-        if "Name=Nintendo Switch" in f.read_text(errors="ignore") and f.name not in addrs:
-            addrs.append(f.name)
-    return addrs
-
+USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
+RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 
 # 컨트롤러 종류는 볼륨에 저장. 종류를 바꾸면 Switch 에 새로 등록해야 하므로 다음 시작은 페어링 대기
 MODES = {"pro": nxbt.PRO_CONTROLLER, "joycon_l": nxbt.JOYCON_L, "joycon_r": nxbt.JOYCON_R}
-CFG = Path("/var/lib/bluetooth/switch2-remote.json")
-
-
-def load_cfg():
-    try:
-        cfg = json.loads(CFG.read_text())
-        if cfg.get("mode") in MODES:
-            return cfg
-    except (OSError, ValueError):
-        pass
-    return {"mode": "pro", "pair": False}
-
+BT_DIR = Path("/var/lib/bluetooth")
+SYS_BT = Path("/sys/class/bluetooth")
+CFG = BT_DIR / "switch2-remote.json"
+_MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 # 화질 프리셋: 공유 볼륨(/config/quality)에 쓰면 encoder/run.sh 가 감지해 ffmpeg 를 재시작
 QUALITIES = ("1080p60", "1080p60-low", "720p60", "720p30")
 DEFAULT_QUALITY = "1080p60"
 QUALITY_FILE = Path("/config/quality")
+
+
+@dataclass
+class Slot:
+    """블루투스 어댑터 1개에 대응하는 컨트롤러 자리 상태."""
+    slot_id: int
+    adapter_path: str
+    hci: str
+    mac: str | None
+    mode: str
+    pair: bool
+    addrs: list[str]
+    idx: int | None
+    last_seen: float
+    probed: float = float("-inf")
+    recreating: bool = False
+    last_rumble: list[float] = field(default_factory=lambda: [0, 0])
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+
+# 런타임 전역 상태 (init() 에서 초기화: import 시 하드웨어를 건드리지 않음)
+nx = None
+cfg = {"slots": [{"mode": "pro", "pair": False}]}
+slots: list[Slot] = []
+clients: dict[object, int] = {}
+_next_client_id = 0
+inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -> (입력, monotonic 시각)
+
+
+def _is_mac(val):
+    return isinstance(val, str) and bool(_MAC_RE.match(val))
+
+
+def _adapter_sort_key(path):
+    name = path.rsplit("/", 1)[-1]
+    if name.startswith("hci") and name[3:].isdigit():
+        return (0, int(name[3:]), path)
+    return (1, 0, path)
+
+
+def max_slots_env():
+    try:
+        return max(1, int(os.environ.get("SLOTS", "4")))
+    except ValueError:
+        return 4
+
+
+def adapter_mac(hci):
+    """어댑터 MAC 조회: /sys/class/bluetooth/<hci>/address 우선, 없으면 hciconfig 파싱."""
+    try:
+        raw = (SYS_BT / hci / "address").read_text().strip().upper()
+        if _is_mac(raw):
+            return raw
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["hciconfig", hci], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r"BD Address:\s*([0-9A-Fa-f:]{17})", out)
+        if m:
+            return m.group(1).upper()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _bt_adapter_dir(mac):
+    for name in (mac.upper(), mac.lower()):
+        d = BT_DIR / name
+        if d.is_dir():
+            return d
+    return None
+
+
+def bt_devices(kind, mac=None):
+    """bluetoothctl 로 기기 목록 조회 (어댑터 MAC 지정 시 select 로 범위 한정)."""
+    try:
+        if mac:
+            out = subprocess.run(
+                ["bluetoothctl"],
+                input=f"select {mac}\ndevices {kind}\nquit\n",
+                capture_output=True, text=True, timeout=5,
+            ).stdout
+        else:
+            out = subprocess.run(
+                ["bluetoothctl", "devices", kind],
+                capture_output=True, text=True, timeout=5,
+            ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    addrs = []
+    for line in out.splitlines():
+        clean = _ANSI_RE.sub("", line).strip()
+        if clean.startswith("Device "):
+            parts = clean.split()
+            if len(parts) >= 2 and _is_mac(parts[1]):
+                addr = parts[1].upper()
+                if addr not in addrs:
+                    addrs.append(addr)
+    return addrs
+
+
+def known_addresses(hci, mac=None):
+    """어댑터별 재접속 주소: 그 어댑터의 Paired 기기(info) + cache/* 중 Name=Nintendo Switch."""
+    mac = mac or adapter_mac(hci)
+    if not mac:
+        return []
+    adir = _bt_adapter_dir(mac)
+    if not adir:
+        return []
+    addrs = []
+    # 이 어댑터에 페어링된 기기: BlueZ 는 LinkKey/LongTermKey 로 본딩 여부를 기록
+    for info in sorted(adir.glob("*/info")):
+        peer = info.parent.name.upper()
+        if not _is_mac(peer):
+            continue
+        txt = info.read_text(errors="ignore")
+        if ("[LinkKey]" in txt or "[LongTermKey]" in txt) and peer not in addrs:
+            addrs.append(peer)
+    # Switch 직결은 본딩이 남지 않아 Paired 에 없음: 이 어댑터의 BlueZ 캐시에서 이름으로 찾음
+    cache = adir / "cache"
+    if cache.is_dir():
+        for f in sorted(cache.iterdir()):
+            if not f.is_file():
+                continue
+            peer = f.name.upper()
+            if _is_mac(peer) and "Name=Nintendo Switch" in f.read_text(errors="ignore") and peer not in addrs:
+                addrs.append(peer)
+    return addrs
+
+
+def normalize_cfg(raw):
+    """설정 정규화: 새 {"slots":[...]} 형식과 구 단일 {"mode","pair"} 형식 모두 수용."""
+    if isinstance(raw, dict) and isinstance(raw.get("slots"), list) and raw["slots"]:
+        out = []
+        for entry in raw["slots"]:
+            if isinstance(entry, dict) and entry.get("mode") in MODES:
+                out.append({"mode": entry["mode"], "pair": bool(entry.get("pair", False))})
+            else:
+                out.append({"mode": "pro", "pair": False})
+        return {"slots": out}
+    # 기존 단일 자리 설정 파일은 slots[0] 으로 자동 이전
+    if isinstance(raw, dict) and raw.get("mode") in MODES:
+        return {"slots": [{"mode": raw["mode"], "pair": bool(raw.get("pair", False))}]}
+    return {"slots": [{"mode": "pro", "pair": False}]}
+
+
+def load_cfg(path=None):
+    target = CFG if path is None else path
+    try:
+        return normalize_cfg(json.loads(target.read_text()))
+    except (OSError, ValueError):
+        return {"slots": [{"mode": "pro", "pair": False}]}
+
+
+def save_cfg(data=None, path=None):
+    target = CFG if path is None else path
+    payload = cfg if data is None else data
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload))
+        os.replace(tmp, target)
+    except OSError as e:
+        print(f"설정 저장 실패: {e}", flush=True)
+
+
+def ensure_cfg_slot(slot_id):
+    while len(cfg["slots"]) <= slot_id:
+        cfg["slots"].append({"mode": "pro", "pair": False})
+    return cfg["slots"][slot_id]
 
 
 def read_quality():
@@ -85,21 +237,35 @@ def set_quality(new):
         print(f"화질 저장 실패: {e}", flush=True)
 
 
-cfg = load_cfg()
-mode = cfg["mode"]
-# PAIR=1 또는 종류를 막 바꾼 경우: 저장된 주소를 무시하고 페어링 대기
-# (그립/순서 변경 화면이나 게임의 "컨트롤러 연결" 화면에서 등록됨)
-addrs = [] if os.environ.get("PAIR") == "1" or cfg.get("pair") else known_addresses()
-nx = nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")  # Switch 와 주고받는 서브커맨드 로그
-idx = nx.create_controller(MODES[mode], reconnect_address=addrs or None)
-print(f"controller {idx} ({mode}): {'reconnect ' + ','.join(addrs) if addrs else '페어링 대기'}", flush=True)
-
-current = nx.create_input_packet()
-last_input = 0.0
+def make_packet():
+    """빈 nxbt 입력 패킷 생성 (런타임에는 nx.create_input_packet 사용)."""
+    if nx is not None:
+        return nx.create_input_packet()
+    p = {b: False for b in BUTTONS | {"JCL_SL", "JCL_SR", "JCR_SL", "JCR_SR"}}
+    p["L_STICK"] = {"PRESSED": False, "X_VALUE": 0, "Y_VALUE": 0}
+    p["R_STICK"] = {"PRESSED": False, "X_VALUE": 0, "Y_VALUE": 0}
+    return p
 
 
-def state():
-    return nx.state[idx]["state"]
+def slot_state(slot):
+    if slot.recreating or nx is None or slot.idx is None:
+        return "initializing"
+    st = nx.state.get(slot.idx)
+    return st["state"] if st else "unknown"
+
+
+def parse_slot(data, count=None):
+    """WS 메시지의 자리 번호 s(기본 0) 타입·범위 검증."""
+    total = len(slots) if count is None else count
+    if "s" not in data:
+        s = 0
+    else:
+        s = data["s"]
+    if isinstance(s, bool) or not isinstance(s, int):
+        raise ValueError("s")
+    if s < 0 or s >= total:
+        raise ValueError("s")
+    return s
 
 
 def rumble_amp(hexstr):
@@ -113,30 +279,10 @@ def rumble_amp(hexstr):
 assert rumble_amp("0001404000014040") == [0, 0]  # 중립
 assert rumble_amp("00c9407200014040") == [1.0, 0]
 
-clients = set()
-
-
-async def rumble_watch():
-    # Switch 는 진동을 수십 Hz 로 보냄: 50Hz 로 읽어 바뀔 때만 모든 클라이언트에 전달
-    last = [0, 0]
-    while True:
-        if state() != "connected":
-            amp = [0, 0]  # 끊긴 뒤 마지막 진동이 남지 않게 한 번 멈춤 전송
-        else:
-            raw = nx.state[idx].get("rumble")
-            amp = rumble_amp(raw) if raw else None
-        if amp is not None and amp != last:
-            last = amp
-            msg = json.dumps({"rumble": amp})
-            for s in list(clients):
-                try:
-                    await s.send_str(msg)
-                except (ConnectionError, RuntimeError):
-                    pass  # 끊기는 중인 소켓: ws_handler 가 정리함
-        await asyncio.sleep(0.02)
-
 
 def clamp(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(v)
     return max(-100, min(100, int(v)))
 
 
@@ -155,18 +301,57 @@ SHOULDER = {"L": "SL", "ZL": "SL", "R": "SR", "ZR": "SR"}
 DPAD_VEC = {"DPAD_UP": (0, 100), "DPAD_DOWN": (0, -100), "DPAD_LEFT": (-100, 0), "DPAD_RIGHT": (100, 0)}
 
 
-def to_packet(msg, mode="pro"):
+def parse_input(msg):
     """신뢰 경계: 알 수 없는 키·타입은 ValueError/TypeError 로 버림."""
-    p = nx.create_input_packet()
-    if not isinstance(msg["b"], (list, tuple)) or len(msg["b"]) > 32:
+    b = msg["b"]
+    if not isinstance(b, (list, tuple)) or len(b) > 32:
         raise ValueError("b")
-    for b in msg["b"]:
-        if b not in BUTTONS | {"LS", "RS"}:
-            raise ValueError(b)
-    lx, ly = (clamp(v) for v in msg["l"])
-    rx, ry = (clamp(v) for v in msg["r"])
+    buttons = []
+    for item in b:
+        if not isinstance(item, str) or item not in VALID_BUTTONS:
+            raise ValueError(item)
+        buttons.append(item)
+    l_raw, r_raw = msg["l"], msg["r"]
+    if not isinstance(l_raw, (list, tuple)) or len(l_raw) != 2:
+        raise ValueError("l")
+    if not isinstance(r_raw, (list, tuple)) or len(r_raw) != 2:
+        raise ValueError("r")
+    return {"b": buttons, "l": [clamp(l_raw[0]), clamp(l_raw[1])], "r": [clamp(r_raw[0]), clamp(r_raw[1])]}
+
+
+def merge_inputs(entries, now, stale_sec=STALE_SEC):
+    """자리별 클라이언트 입력 병합: STALE_SEC 지난 입력 제외, 버튼 OR, 스틱은 절대값 큰 쪽."""
+    buttons = set()
+    lx = ly = rx = ry = 0
+    fresh = False
+    for inp, ts in entries:
+        if now - ts >= stale_sec:
+            continue
+        fresh = True
+        buttons.update(inp["b"])
+        ilx, ily = inp["l"]
+        irx, iry = inp["r"]
+        if abs(ilx) > abs(lx):
+            lx = ilx
+        if abs(ily) > abs(ly):
+            ly = ily
+        if abs(irx) > abs(rx):
+            rx = irx
+        if abs(iry) > abs(ry):
+            ry = iry
+    if not fresh:
+        return None
+    return {"b": list(buttons), "l": [lx, ly], "r": [rx, ry]}
+
+
+def to_packet(msg, mode="pro"):
+    """정규화된 입력 dict 를 nxbt 컨트롤러 패킷으로 변환."""
+    inp = parse_input(msg)
+    p = make_packet()
+    lx, ly = inp["l"]
+    rx, ry = inp["r"]
     if mode == "pro":
-        for b in msg["b"]:
+        for b in inp["b"]:
             if b in ("LS", "RS"):
                 p[b[0] + "_STICK"]["PRESSED"] = True
             else:
@@ -176,7 +361,7 @@ def to_packet(msg, mode="pro"):
         return p
     m = SIDEWAYS[mode]
     dx = dy = 0
-    for b in msg["b"]:
+    for b in inp["b"]:
         if b in DPAD_VEC:  # 조이콘 하나에는 방향키가 없음: 스틱으로 (대각선 합산)
             vx, vy = DPAD_VEC[b]
             dx += vx
@@ -206,49 +391,234 @@ def _check():
     assert (l["X_VALUE"], l["Y_VALUE"]) == (100, 0)
     assert t(["A"], mode="joycon_l")["DPAD_DOWN"] and not t(["HOME"], mode="joycon_l")["HOME"]
     assert t(["A"], mode="pro")["A"]
+    # 병합 로직 검사: 버튼 OR, 스틱 절대값 큰 쪽, STALE_SEC 경과 입력 제외
+    m = merge_inputs([
+        ({"b": ["A"], "l": [80, -10], "r": [0, 0]}, 10.0),
+        ({"b": ["B"], "l": [-50, 90], "r": [-70, 20]}, 10.1),
+        ({"b": ["X"], "l": [100, 100], "r": [100, 100]}, 9.5),  # stale
+    ], now=10.2)
+    assert set(m["b"]) == {"A", "B"} and m["l"] == [80, 90] and m["r"] == [-70, 20]
+    assert merge_inputs([({"b": ["A"], "l": [0, 0], "r": [0, 0]}, 1.0)], now=2.0) is None
+    # 설정 이전 검사: 구 단일 형식 → slots[0], 신 형식 유지, 깨진 값 기본값
+    assert normalize_cfg({"mode": "joycon_l", "pair": True}) == {"slots": [{"mode": "joycon_l", "pair": True}]}
+    assert normalize_cfg({"slots": [{"mode": "pro", "pair": False}, {"mode": "joycon_r", "pair": True}]}) == {
+        "slots": [{"mode": "pro", "pair": False}, {"mode": "joycon_r", "pair": True}]
+    }
+    assert normalize_cfg({"mode": "bad"}) == {"slots": [{"mode": "pro", "pair": False}]}
+    # 자리 번호 s 검증: 기본값 0, 범위·타입 위반 거부
+    assert parse_slot({}, count=2) == 0 and parse_slot({"s": 1}, count=2) == 1
+    for bad in (-1, 2, True, False, 0.0, "0", None):
+        try:
+            parse_slot({"s": bad}, count=2)
+            assert False, f"잘못된 s 허용됨: {bad!r}"
+        except ValueError:
+            pass
 
 
 _check()
 
 
+def init(nx_inst=None, max_slots=None):
+    """단일 Nxbt 인스턴스에서 사용 가능한 어댑터마다 자리를 하나씩 생성."""
+    global nx, cfg, slots
+    cfg = load_cfg()
+    nx = nx_inst if nx_inst is not None else nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")
+    limit = max_slots if max_slots is not None else max_slots_env()
+    adapters = sorted(nx.get_available_adapters(), key=_adapter_sort_key)[:limit]
+    if not adapters:
+        raise RuntimeError("사용 가능한 블루투스 어댑터가 없습니다")
+    force_pair = os.environ.get("PAIR") == "1"  # PAIR=1 이면 모든 자리 페어링 대기
+    slots = []
+    inputs.clear()
+    for i, adapter_path in enumerate(adapters):
+        scfg = ensure_cfg_slot(i)
+        hci = adapter_path.rsplit("/", 1)[-1]
+        mac = adapter_mac(hci)
+        pair_wait = force_pair or bool(scfg.get("pair"))
+        addrs = [] if pair_wait else known_addresses(hci, mac)
+        idx = nx.create_controller(
+            MODES[scfg["mode"]],
+            adapter_path=adapter_path,
+            reconnect_address=addrs or None,
+        )
+        slot = Slot(
+            slot_id=i,
+            adapter_path=adapter_path,
+            hci=hci,
+            mac=mac,
+            mode=scfg["mode"],
+            pair=bool(scfg.get("pair")),
+            addrs=addrs,
+            idx=idx,
+            last_seen=time.monotonic(),
+        )
+        slots.append(slot)
+        print(
+            f"slot {i} ({hci}, idx={idx}, {slot.mode}): "
+            f"{'reconnect ' + ','.join(addrs) if addrs else '페어링 대기'}",
+            flush=True,
+        )
+    return slots
+
+
+def recreate_slot(slot, *, mode=None, pair=None, reason=""):
+    """프로세스를 죽이지 않고 지정 자리만 제거 후 재생성 (실패 시에만 최후 수단으로 os._exit)."""
+    with slot.lock:
+        was = slot.recreating
+        slot.recreating = True
+        try:
+            new_mode = slot.mode if mode is None else mode
+            new_pair = slot.pair if pair is None else bool(pair)
+            slot.mode = new_mode
+            slot.pair = new_pair
+            scfg = ensure_cfg_slot(slot.slot_id)
+            scfg["mode"] = new_mode
+            scfg["pair"] = new_pair
+            save_cfg()
+            new_addrs = [] if new_pair else (known_addresses(slot.hci, slot.mac) or list(slot.addrs))
+            try:
+                if slot.idx is not None:
+                    nx.remove_controller(slot.idx)
+                slot.idx = nx.create_controller(
+                    MODES[new_mode],
+                    adapter_path=slot.adapter_path,
+                    reconnect_address=new_addrs or None,
+                )
+            except Exception as e:
+                print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
+                os._exit(1)
+                return None
+            slot.addrs = new_addrs
+            slot.last_seen = time.monotonic()
+            slot.probed = float("-inf")
+            print(
+                f"slot {slot.slot_id} ({slot.hci}, idx={slot.idx}, {new_mode}) 재생성({reason}): "
+                f"{'reconnect ' + ','.join(new_addrs) if new_addrs else '페어링 대기'}",
+                flush=True,
+            )
+            return slot.idx
+        finally:
+            if not was:
+                slot.recreating = False
+
+
+def switch_mode(new, slot_id=0):
+    if new not in MODES:
+        raise ValueError(new)
+    sid = parse_slot({"s": slot_id})
+    slot = slots[sid]
+    if new == slot.mode:
+        return slot.idx
+    return recreate_slot(slot, mode=new, pair=True, reason="mode")
+
+
+def request_pair(slot_id=0):
+    sid = parse_slot({"s": slot_id})
+    slot = slots[sid]
+    return recreate_slot(slot, pair=True, reason="pair")
+
+
+def schedule_recreate(slot, fn, *args, **kwargs):
+    """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행."""
+    if slot.recreating:
+        return
+    slot.recreating = True
+
+    async def _run():
+        try:
+            await asyncio.to_thread(fn, *args, **kwargs)
+        finally:
+            slot.recreating = False
+
+    asyncio.create_task(_run())
+
+
+async def _probe_addrs(slot):
+    found = await asyncio.to_thread(
+        lambda: known_addresses(slot.hci, slot.mac) or bt_devices("Connected", slot.mac)
+    )
+    if found and not slot.addrs and not slot.pair:
+        slot.addrs = found
+
+
 async def pump():
-    global addrs
-    neutral = nx.create_input_packet()
-    seen = time.monotonic()
-    probed = float("-inf")
+    neutral = make_packet()
     while True:
-        s = state()
-        if s == "crashed":
-            print("controller crashed:", nx.state[idx].get("errors"), flush=True)
-            os._exit(1)  # Docker restart 로 깨끗하게 다시 시작
-        # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 재시작해서 다시 시도 (페어링 대기 중엔 제외)
-        if s == "connected":
-            if cfg.get("pair"):
-                cfg["pair"] = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
-                CFG.write_text(json.dumps(cfg))
-            if not addrs and time.monotonic() - probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시작이 돌게 주소 확보
-                probed = time.monotonic()
-                addrs = await asyncio.to_thread(lambda: known_addresses() or bt_devices("Connected"))
-        if s == "connected" or not addrs:
-            seen = time.monotonic()
-        elif time.monotonic() - seen > RETRY_SEC:
-            print(f"{RETRY_SEC}s 동안 연결 안 됨: 재시작해서 재접속 재시도", flush=True)
-            os._exit(1)
-        if s == "connected":
-            fresh = time.monotonic() - last_input < STALE_SEC
-            nx.set_controller_input(idx, current if fresh else neutral)
+        now = time.monotonic()
+        for slot in slots:
+            if slot.recreating:
+                continue
+            s = slot_state(slot)
+            if s == "crashed":
+                errs = nx.state.get(slot.idx, {}).get("errors")
+                print(f"slot {slot.slot_id} ({slot.hci}) crashed: {errs}", flush=True)
+                schedule_recreate(slot, recreate_slot, slot, reason="crashed")
+                continue
+            # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 그 자리만 재생성해 다시 시도 (페어링 대기 중엔 제외)
+            if s == "connected":
+                if slot.pair:
+                    slot.pair = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
+                    ensure_cfg_slot(slot.slot_id)["pair"] = False
+                    save_cfg()
+                if not slot.addrs and now - slot.probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시도가 돌게 주소 확보
+                    slot.probed = now
+                    asyncio.create_task(_probe_addrs(slot))
+            if s == "connected" or not slot.addrs:
+                slot.last_seen = now
+            elif now - slot.last_seen > RETRY_SEC:
+                print(f"slot {slot.slot_id} ({slot.hci}) {RETRY_SEC}s 동안 연결 안 됨: 자리 재생성", flush=True)
+                schedule_recreate(slot, recreate_slot, slot, reason="retry")
+                continue
+            if s == "connected":
+                entries = [v for (_, sid), v in inputs.items() if sid == slot.slot_id]
+                merged = merge_inputs(entries, now)
+                pkt = to_packet(merged, slot.mode) if merged is not None else neutral
+                nx.set_controller_input(slot.idx, pkt)
         await asyncio.sleep(1 / HZ)
 
 
+async def rumble_watch():
+    # Switch 는 진동을 수십 Hz 로 보냄: 50Hz 로 자리별 읽어 바뀔 때만 모든 클라이언트에 전달
+    while True:
+        for slot in slots:
+            if slot.recreating or slot_state(slot) != "connected":
+                amp = [0, 0]  # 끊긴 뒤 마지막 진동이 남지 않게 한 번 멈춤 전송
+            else:
+                raw = nx.state.get(slot.idx, {}).get("rumble")
+                amp = rumble_amp(raw) if raw else None
+            if amp is not None and amp != slot.last_rumble:
+                slot.last_rumble = amp
+                msg = json.dumps({"rumble": amp, "s": slot.slot_id})
+                for sock in list(clients):
+                    try:
+                        await sock.send_str(msg)
+                    except (ConnectionError, RuntimeError):
+                        pass  # 끊기는 중인 소켓: ws_handler 가 정리함
+        await asyncio.sleep(0.02)
+
+
 async def class_guard():
-    """페어링 대기 중 어댑터 Class 를 게임패드(0x002508)로 유지.
+    """페어링 대기 중인 자리마다 해당 hciN 의 Class 를 게임패드(0x002508)로 유지.
     nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음."""
-    while not addrs and state() != "connected":
-        p = await asyncio.create_subprocess_exec("hciconfig", "hci0", "class", stdout=asyncio.subprocess.PIPE)
-        out = (await p.communicate())[0].decode()
-        if "0x002508" not in out:
-            await (await asyncio.create_subprocess_exec("hciconfig", "hci0", "class", "0x002508")).wait()
-            print("페어링 대기: 어댑터 Class 를 게임패드로 다시 설정", flush=True)
+    while True:
+        for slot in slots:
+            if slot.recreating or slot.addrs or slot_state(slot) == "connected":
+                continue
+            try:
+                p = await asyncio.create_subprocess_exec(
+                    "hciconfig", slot.hci, "class",
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                )
+                out = (await p.communicate())[0].decode(errors="ignore")
+                if "0x002508" not in out.lower():
+                    p2 = await asyncio.create_subprocess_exec(
+                        "hciconfig", slot.hci, "class", "0x002508",
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    await p2.wait()
+                    print(f"페어링 대기({slot.hci}): 어댑터 Class 를 게임패드로 다시 설정", flush=True)
+            except OSError:
+                pass
         await asyncio.sleep(2)
 
 
@@ -256,22 +626,50 @@ def _reject_const(s):
     raise ValueError(s)
 
 
-def status_msg():
-    return json.dumps({"state": state(), "mode": mode, "quality": read_quality()})
+def status_msg(client_id=None, now=None):
+    now = time.monotonic() if now is None else now
+    slot_list = []
+    for slot in slots:
+        st = slot_state(slot)
+        users = sum(
+            1 for (_, sid), (_, ts) in inputs.items()
+            if sid == slot.slot_id and now - ts < USER_ACTIVE_SEC
+        )
+        slot_list.append({
+            "state": st,
+            "mode": slot.mode,
+            "users": users,
+            "pairing": not slot.addrs and st != "connected",
+        })
+    s0 = slot_list[0] if slot_list else {"state": "unknown", "mode": "pro"}
+    msg = {
+        "slots": slot_list,
+        "state": s0["state"],  # 하위 호환용(자리 0)
+        "mode": s0["mode"],
+        "quality": read_quality(),
+    }
+    if client_id is not None:
+        msg["you"] = client_id
+    return json.dumps(msg)
 
 
 async def ws_handler(req):
-    global current, last_input
+    global _next_client_id
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=4096)
     await sock.prepare(req)
+    _next_client_id += 1
+    client_id = _next_client_id
 
     async def report():
         while not sock.closed:
-            await sock.send_str(status_msg())
+            try:
+                await sock.send_str(status_msg(client_id))
+            except (ConnectionError, RuntimeError):
+                break
             await asyncio.sleep(1)
 
     reporter = asyncio.create_task(report())
-    clients.add(sock)
+    clients[sock] = client_id
     try:
         async for m in sock:
             if m.type != aiohttp.WSMsgType.TEXT:
@@ -288,42 +686,34 @@ async def ws_handler(req):
                     continue
                 if "pair" in data:
                     if data["pair"] is True:
-                        request_pair()
+                        sid = parse_slot(data)
+                        schedule_recreate(slots[sid], request_pair, sid)
                     continue
                 if "mode" in data:
-                    switch_mode(data["mode"])
+                    new_mode = data["mode"]
+                    if new_mode not in MODES:
+                        raise ValueError(new_mode)
+                    sid = parse_slot(data)
+                    if new_mode != slots[sid].mode:
+                        schedule_recreate(slots[sid], switch_mode, new_mode, sid)
                     continue
                 if "quality" in data:
                     set_quality(data["quality"])
                     if not sock.closed:
-                        await sock.send_str(status_msg())
+                        await sock.send_str(status_msg(client_id))
                     continue
-                current = to_packet(data, mode)
+                sid = parse_slot(data)
+                inp = parse_input(data)
             except (ValueError, TypeError, KeyError, OverflowError):
                 continue
-            last_input = time.monotonic()
+            inputs[(client_id, sid)] = (inp, time.monotonic())
     finally:
-        clients.discard(sock)
+        clients.pop(sock, None)
         reporter.cancel()
-        current = nx.create_input_packet()
+        # 종료된 클라이언트의 입력만 제거해 다른 사용자의 입력은 유지
+        for key in [k for k in inputs if k[0] == client_id]:
+            inputs.pop(key, None)
     return sock
-
-
-def switch_mode(new):
-    if new not in MODES:
-        raise ValueError(new)
-    if new == mode:
-        return
-    CFG.write_text(json.dumps({"mode": new, "pair": True}))
-    print(f"컨트롤러 종류 변경: {mode} → {new}, 페어링 대기로 재시작", flush=True)
-    os._exit(0)  # restart: unless-stopped 가 다시 띄움
-
-
-def request_pair():
-    # 현재 컨트롤러 종류를 유지한 채 페어링 대기로 재시작
-    CFG.write_text(json.dumps({"mode": mode, "pair": True}))
-    print(f"다시 페어링({mode}): 페어링 대기로 재시작", flush=True)
-    os._exit(0)  # restart: unless-stopped 가 다시 띄움
 
 
 async def whep(req):
@@ -344,16 +734,28 @@ async def static(req):
 async def start_pump(app):
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
-    if not addrs:
-        app["class"] = asyncio.create_task(class_guard())
+    app["class"] = asyncio.create_task(class_guard())
 
 
-app = web.Application()
-app.router.add_get("/ws", ws_handler)
-app.router.add_post("/whep", whep)
-app.router.add_get("/{name:.*}", static)
-app.on_startup.append(start_pump)
+def make_app():
+    app = web.Application()
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_post("/whep", whep)
+    app.router.add_get("/{name:.*}", static)
+    app.on_startup.append(start_pump)
+    return app
+
+
+def main():
+    init()
+    # 기본은 LAN 전체에 공개. tailscale serve 등 앞단 프록시만 쓰려면 HOST=127.0.0.1
+    web.run_app(
+        make_app(),
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "8080")),
+        print=None,
+    )
+
 
 if __name__ == "__main__":
-    # 기본은 LAN 전체에 공개. tailscale serve 등 앞단 프록시만 쓰려면 HOST=127.0.0.1
-    web.run_app(app, host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8080")), print=None)
+    main()
