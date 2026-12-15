@@ -6,6 +6,9 @@ const resets = [];
 const buzz = () => navigator.vibrate?.(8); // 안드로이드만 지원, iOS 는 무시됨
 
 tp.addEventListener('contextmenu', (e) => e.preventDefault()); // 길게 누를 때 메뉴 방지
+// iOS Safari 는 touch-action 을 무시하고 연타를 확대로 처리함: 컨트롤러 위 touchend·제스처를 막음 (입력은 pointer 이벤트라 영향 없음)
+tp.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('tp-on')) e.preventDefault(); });
 
 // 버튼: 손가락마다 독립 (멀티터치)
 tp.querySelectorAll('[data-btn]').forEach((el) => {
