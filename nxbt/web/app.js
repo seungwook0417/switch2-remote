@@ -2,6 +2,7 @@ const video = document.getElementById('video');
 const rumbleFx = document.getElementById('rumbleFx');
 const statusEl = document.getElementById('status');
 const statsEl = document.getElementById('stats');
+const seatBar = document.getElementById('seatBar');
 const slotToast = document.getElementById('slotToast');
 const startBtn = document.getElementById('start');
 
@@ -10,6 +11,9 @@ function readStorage(key) {
 }
 function writeStorage(key, val) {
   try { localStorage.setItem(key, val); } catch {}
+}
+function removeStorage(key) {
+  try { localStorage.removeItem(key); } catch {}
 }
 function readInt(key, min, max, fallback) {
   const raw = readStorage(key);
@@ -74,8 +78,12 @@ const settingsBtn = document.getElementById('settingsBtn');
 const settingsDlg = document.getElementById('settingsDlg');
 const settingsClose = document.getElementById('settingsClose');
 const slotsFieldset = document.getElementById('slotsFieldset');
+const deviceSeatSel = document.getElementById('deviceSeatSel');
+const seatResetBtn = document.getElementById('seatResetBtn');
 const slotSourcesEl = document.getElementById('slotSources');
 const slotCardsEl = document.getElementById('slotCards');
+const seatDlg = document.getElementById('seatDlg');
+const seatPickGrid = document.getElementById('seatPickGrid');
 const singleModeField = document.getElementById('singleModeField');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
@@ -93,6 +101,7 @@ const modeOk = document.getElementById('modeOk');
 
 settingsBtn.addEventListener('click', () => {
   window.resetKeyboardInput?.();
+  window.resetTouchInput?.();
   langSel.value = i18n.getLang();
   if (quality) qualitySel.value = quality;
   syncRumbleVisOpt();
@@ -120,7 +129,7 @@ let ws;
 let switchState = 'unknown';
 let mode = null;
 let quality = null;
-let slotsInfo = []; // [{ state, mode, users, pairing }, ...]
+let slotsInfo = []; // [{ state, mode, users, pairing, claimed }, ...]
 let youId = null;
 let pendingAction = null;
 const modeLabel = (m) => t(`mode_${m}`);
@@ -129,6 +138,26 @@ const isMultiSlot = () => slotsInfo.length >= 2;
 const slotCount = () => Math.max(1, slotsInfo.length);
 const slotName = (sid) => t('slotLabel', { n: sid + 1 });
 
+// 개발·UI 확인 전용: URL ?demoSlots=3 등으로 서버 보고의 slots 를 가짜 데이터로 덮어써 UI 만 확인 (입력 전송은 그대로)
+const demoSlotsCount = (() => {
+  const raw = new URLSearchParams(location.search).get('demoSlots');
+  if (raw === null || raw === '') return 0;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 2 && n <= 4 ? n : 0;
+})();
+if (demoSlotsCount > 0) {
+  console.warn(`[dev] demoSlots=${demoSlotsCount} 활성: 서버 slots 보고를 가짜 데이터로 덮어씁니다 (입력 전송은 그대로).`);
+}
+function makeDemoSlots(count) {
+  const base = [
+    { state: 'connected', mode: 'pro', users: 1, pairing: false, claimed: { claimers: 0, you: false } },
+    { state: 'connecting', mode: 'joycon_l', users: 0, pairing: true, claimed: { claimers: 1, you: false } },
+    { state: 'disconnected', mode: 'joycon_r', users: 0, pairing: false, claimed: { claimers: 0, you: false } },
+    { state: 'connected', mode: 'pro', users: 0, pairing: false, claimed: { claimers: 0, you: false } },
+  ];
+  return base.slice(0, count).map((s) => ({ ...s, claimed: { ...s.claimed } }));
+}
+
 function slotStateKind(info) {
   if (!info) return 'disconnected';
   if (info.state === 'connected') return 'connected';
@@ -136,10 +165,26 @@ function slotStateKind(info) {
   return 'disconnected';
 }
 
+function otherClaimersCount(info) {
+  if (!info) return 0;
+  if (info.claimed && typeof info.claimed === 'object') {
+    const total = Number(info.claimed.claimers) || 0;
+    return Math.max(0, total - (info.claimed.you ? 1 : 0));
+  }
+  if (typeof info.claimers === 'number') {
+    return Math.max(0, info.claimers - (info.claimed === true ? 1 : 0));
+  }
+  return 0;
+}
+
 // 입력 소스별 자리 매핑: 화면 컨트롤러+키보드 묶음('kbd_touch') 및 게임패드(id#index)
+// 우선순위: 소스별 명시 선택('slot:<키>') > 기기 기본 자리('seat:default') > 0 (범위 벗어나면 0)
+const SEAT_DEFAULT_KEY = 'seat:default';
 const KBD_TOUCH_KEY = 'kbd_touch';
 const sourceSlots = new Map();
 let lastActiveSource = null;
+let seatPromptDone = false;
+let lastSentSeatJson = null;
 const gpComboState = new Map();
 const getPads = () => [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
 const gpKey = (gp) => `${gp.id}#${gp.index}`;
@@ -148,6 +193,46 @@ function gpDisplayName(gp, pads) {
   const base = gpShortName(gp);
   const dup = pads.filter((g) => gpShortName(g) === base).length > 1;
   return dup ? `${base} #${gp.index + 1}` : base;
+}
+
+function readDeviceDefaultSeatRaw() {
+  const raw = readStorage(SEAT_DEFAULT_KEY);
+  if (raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function getDeviceDefaultSeat() {
+  const n = readDeviceDefaultSeatRaw();
+  if (n === null) return null;
+  return n < slotCount() ? n : 0;
+}
+
+function effectiveDeviceDefaultSeat() {
+  return getDeviceDefaultSeat() ?? 0;
+}
+
+function hasExplicitSourceSlot(key) {
+  if (sourceSlots.has(key)) return true;
+  const raw = readStorage(`slot:${key}`);
+  if (raw === null || raw === '') return false;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0;
+}
+
+function hasSavedSeatChoice() {
+  if (readDeviceDefaultSeatRaw() !== null) return true;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('slot:')) continue;
+      const raw = localStorage.getItem(k);
+      if (raw === null || raw === '') continue;
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 0) return true;
+    }
+  } catch {}
+  return false;
 }
 
 function getSourceSlot(key) {
@@ -160,12 +245,21 @@ function getSourceSlot(key) {
   const raw = readStorage(`slot:${key}`);
   if (raw !== null && raw !== '') {
     const n = Number(raw);
-    if (Number.isInteger(n) && n >= 0 && n < count) {
-      sourceSlots.set(key, n);
-      return n;
+    if (Number.isInteger(n) && n >= 0) {
+      if (n < count) {
+        sourceSlots.set(key, n);
+        return n;
+      }
+      return 0;
     }
   }
-  return 0;
+  const def = getDeviceDefaultSeat();
+  return def !== null ? def : 0;
+}
+
+function refreshRumbleForAllPads(pads = getPads()) {
+  for (const gp of pads) applyRumbleToPad(gp, getSourceSlot(gpKey(gp)));
+  syncVisualRumble(pads);
 }
 
 function setSourceSlot(key, nextSlot, { save = true, toast = false } = {}) {
@@ -179,9 +273,63 @@ function setSourceSlot(key, nextSlot, { save = true, toast = false } = {}) {
     const gp = pads.find((g) => gpKey(g) === key);
     if (gp) applyRumbleToPad(gp, target);
     syncVisualRumble(pads);
-    syncSlotSourceSelects();
+    updateSeatBarInPlace(pads);
+    wakeSeatBar();
     if (toast) showSlotToast(t('toastSlot', { slot: slotName(target) }));
   }
+  syncSlotSourceSelects();
+  syncSeatClaim();
+}
+
+function clearSourceSlot(key) {
+  const prev = getSourceSlot(key);
+  sourceSlots.delete(key);
+  removeStorage(`slot:${key}`);
+  const next = getSourceSlot(key);
+  if (prev !== next) {
+    const pads = getPads();
+    const gp = pads.find((g) => gpKey(g) === key);
+    if (gp) applyRumbleToPad(gp, next);
+    syncVisualRumble(pads);
+    updateSeatBarInPlace(pads);
+  }
+  syncSlotSourceSelects();
+  syncSeatClaim();
+}
+
+function clearAllSourceOverrides() {
+  sourceSlots.clear();
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('slot:')) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {}
+}
+
+function setDeviceDefaultSeat(nextSlot, { clearOverrides = false } = {}) {
+  if (nextSlot === null) {
+    removeStorage(SEAT_DEFAULT_KEY);
+  } else {
+    const count = slotCount();
+    const target = Number.isInteger(nextSlot) && nextSlot >= 0 && nextSlot < count ? nextSlot : 0;
+    writeStorage(SEAT_DEFAULT_KEY, String(target));
+  }
+  if (clearOverrides) clearAllSourceOverrides();
+  const pads = getPads();
+  refreshRumbleForAllPads(pads);
+  syncDeviceSeatSelect();
+  syncSlotSourceSelects();
+  updateSeatBarInPlace(pads);
+  syncSeatClaim(false, pads);
+}
+
+// 전환 바·상태줄 기준 주 입력 소스: 연결된 패드가 있으면 첫 패드, 없으면 터치·키보드
+function barSourceKey(pads = getPads()) {
+  const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
+  return gp ? gpKey(gp) : KBD_TOUCH_KEY;
 }
 
 function primarySourceKey(pads) {
@@ -190,8 +338,359 @@ function primarySourceKey(pads) {
       return lastActiveSource;
     }
   }
-  const gp = pads.find((g) => g.mapping === 'standard') ?? pads[0];
-  return gp ? gpKey(gp) : KBD_TOUCH_KEY;
+  return barSourceKey(pads);
+}
+
+function computeClaimedSeats(pads = getPads()) {
+  if (!isMultiSlot()) return [];
+  if (!hasSavedSeatChoice() && (!document.body.classList.contains('playing') || seatDlg?.open)) {
+    return [];
+  }
+  const set = new Set();
+  if (pads.length > 0) {
+    for (const g of pads) set.add(getSourceSlot(gpKey(g)));
+    if (document.body.classList.contains('tp-on') || hasExplicitSourceSlot(KBD_TOUCH_KEY) || lastActiveSource === KBD_TOUCH_KEY) {
+      set.add(getSourceSlot(KBD_TOUCH_KEY));
+    }
+  } else {
+    set.add(getSourceSlot(KBD_TOUCH_KEY));
+  }
+  return [...set].filter((s) => s >= 0 && s < slotsInfo.length).sort((a, b) => a - b);
+}
+
+function syncSeatClaim(force = false, pads = getPads()) {
+  if (demoSlotsCount > 0 || ws?.readyState !== WebSocket.OPEN) return;
+  if (!isMultiSlot()) {
+    if (lastSentSeatJson !== null && lastSentSeatJson !== '[]') {
+      ws.send(JSON.stringify({ seat: [] }));
+      lastSentSeatJson = '[]';
+    }
+    return;
+  }
+  const list = computeClaimedSeats(pads);
+  const json = JSON.stringify(list);
+  if (!force && json === lastSentSeatJson) return;
+  ws.send(JSON.stringify({ seat: list }));
+  lastSentSeatJson = json;
+}
+
+// --- 상단 중앙 자리 전환 바 (2자리 이상일 때만 표시, 플레이 중 무입력 시 자동 옅어짐) ---
+const SEAT_BAR_DIM_MS = 4000;
+let seatBarDimTimer = null;
+let lastSeatBarSig = '';
+
+function isSeatBarKeyFocused() {
+  try { return Boolean(seatBar?.querySelector(':focus-visible')); } catch { return false; }
+}
+
+function setSeatBarDim(dim) {
+  if (!seatBar) return;
+  seatBar.classList.toggle('dim', Boolean(dim) && document.body.classList.contains('playing'));
+}
+
+function scheduleSeatBarDim() {
+  clearTimeout(seatBarDimTimer);
+  seatBarDimTimer = null;
+  if (!seatBar || seatBar.hidden || !document.body.classList.contains('playing')) {
+    setSeatBarDim(false);
+    return;
+  }
+  if (isSeatBarKeyFocused()) return;
+  seatBarDimTimer = setTimeout(() => {
+    seatBarDimTimer = null;
+    if (!isSeatBarKeyFocused()) setSeatBarDim(true);
+  }, SEAT_BAR_DIM_MS);
+}
+
+function wakeSeatBar(hold = false) {
+  setSeatBarDim(false);
+  if (hold) {
+    clearTimeout(seatBarDimTimer);
+    seatBarDimTimer = null;
+  } else {
+    scheduleSeatBarDim();
+  }
+}
+
+function syncSeatBarLayout() {
+  if (!seatBar || seatBar.hidden) {
+    document.documentElement.style.removeProperty('--seat-bar-half');
+    document.documentElement.style.removeProperty('--seat-bar-bottom');
+    return;
+  }
+  const rect = seatBar.getBoundingClientRect();
+  if (rect.width > 0) {
+    document.documentElement.style.setProperty('--seat-bar-half', `${Math.ceil(rect.width / 2)}px`);
+  }
+  if (rect.bottom > 0) {
+    document.documentElement.style.setProperty('--seat-bar-bottom', `${Math.ceil(rect.bottom)}px`);
+  }
+}
+
+function selectBarSlot(sid) {
+  const pads = getPads();
+  const key = barSourceKey(pads);
+  lastActiveSource = key;
+  const prev = getSourceSlot(key);
+  setSourceSlot(key, sid, { save: true, toast: true });
+  if (prev === sid) wakeSeatBar();
+}
+
+function updateSeatBarInPlace(pads = getPads()) {
+  if (!seatBar || !isMultiSlot()) return;
+  const activeSlot = getSourceSlot(barSourceKey(pads));
+  const btns = seatBar.querySelectorAll('[role="radio"]');
+  let layoutChanged = false;
+  for (let i = 0; i < slotsInfo.length && i < btns.length; i++) {
+    const info = slotsInfo[i];
+    const btn = btns[i];
+    const kind = slotStateKind(info);
+    const checked = i === activeSlot;
+    btn.className = `seat-btn ${kind}`;
+    btn.setAttribute('aria-checked', String(checked));
+    btn.tabIndex = checked ? 0 : -1;
+    const modeEl = btn.querySelector('.seat-mode');
+    const modeText = t(`seatModeShort_${info.mode || 'pro'}`);
+    if (modeEl && modeEl.textContent !== modeText) {
+      modeEl.textContent = modeText;
+      layoutChanged = true;
+    }
+    const srEl = btn.querySelector('.seat-sr-state');
+    const srText = `, ${t(`slotState_${kind}`)}`;
+    if (srEl && srEl.textContent !== srText) srEl.textContent = srText;
+    const others = otherClaimersCount(info);
+    const othersEl = btn.querySelector('.seat-others');
+    if (othersEl) {
+      const nextHidden = others <= 0;
+      const nextText = others > 0 ? t('seatOtherDevices', { n: others }) : '';
+      if (othersEl.hidden !== nextHidden || othersEl.textContent !== nextText) {
+        othersEl.hidden = nextHidden;
+        othersEl.textContent = nextText;
+        layoutChanged = true;
+      }
+    }
+  }
+  if (layoutChanged) syncSeatBarLayout();
+}
+
+function renderSeatBar(force = false, pads = getPads()) {
+  if (!seatBar) return;
+  const multi = isMultiSlot();
+  document.body.classList.toggle('multi-slot', multi);
+  seatBar.hidden = !multi;
+  if (!multi) {
+    lastSeatBarSig = '';
+    clearTimeout(seatBarDimTimer);
+    seatBarDimTimer = null;
+    setSeatBarDim(false);
+    syncSeatBarLayout();
+    return;
+  }
+  const count = slotsInfo.length;
+  const sig = `${i18n.getLang()}|${count}`;
+  if (!force && sig === lastSeatBarSig) {
+    updateSeatBarInPlace(pads);
+    return;
+  }
+  lastSeatBarSig = sig;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.className = 'seat-btn';
+    btn.dataset.slot = String(i);
+    const top = document.createElement('span');
+    top.className = 'seat-top';
+    const dot = document.createElement('span');
+    dot.className = 'seat-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const num = document.createElement('span');
+    num.className = 'seat-num';
+    num.textContent = slotName(i);
+    const modeEl = document.createElement('span');
+    modeEl.className = 'seat-mode';
+    top.append(dot, num, modeEl);
+    const srState = document.createElement('span');
+    srState.className = 'visually-hidden seat-sr-state';
+    const othersEl = document.createElement('span');
+    othersEl.className = 'seat-others';
+    othersEl.hidden = true;
+    btn.append(top, srState, othersEl);
+    btn.addEventListener('click', (e) => {
+      selectBarSlot(i);
+      // 포인터 탭 후 포커스를 남기면 키보드 입력(화살표/Enter)이 바에 묶이므로 포인터 클릭만 해제
+      if (e.detail > 0) btn.blur();
+    });
+    frag.appendChild(btn);
+  }
+  seatBar.replaceChildren(frag);
+  updateSeatBarInPlace(pads);
+  syncSeatBarLayout();
+  scheduleSeatBarDim();
+}
+
+if (seatBar) {
+  const SEAT_BAR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ']);
+  seatBar.addEventListener('pointerdown', () => wakeSeatBar());
+  seatBar.addEventListener('focusin', () => {
+    window.resetKeyboardInput?.();
+    wakeSeatBar(isSeatBarKeyFocused());
+  });
+  seatBar.addEventListener('focusout', (e) => {
+    if (!seatBar.contains(e.relatedTarget)) scheduleSeatBarDim();
+  });
+  seatBar.addEventListener('keydown', (e) => {
+    if (!SEAT_BAR_KEYS.has(e.key)) return;
+    const btns = [...seatBar.querySelectorAll('[role="radio"]')];
+    if (btns.length === 0) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const cur = btns.indexOf(document.activeElement);
+    let next = cur >= 0 ? cur : getSourceSlot(barSourceKey());
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (next + 1) % btns.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (next - 1 + btns.length) % btns.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = btns.length - 1;
+    selectBarSlot(next);
+    btns[next]?.focus();
+    wakeSeatBar(true);
+  });
+  seatBar.addEventListener('keyup', (e) => {
+    if (SEAT_BAR_KEYS.has(e.key)) e.stopPropagation();
+  });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!document.body.classList.contains('playing') || !isMultiSlot()) return;
+  if (document.querySelector('dialog[open]')) return;
+  if (e.target instanceof Element && e.target.closest('#tp')) return;
+  wakeSeatBar();
+});
+window.addEventListener('resize', syncSeatBarLayout);
+window.onTouchVisibilityChange = () => {
+  syncSeatBarLayout();
+  syncSeatClaim();
+};
+
+// --- 첫 방문 자리 선택 시트 ('어느 자리로 할까요?') ---
+let lastPickSig = '';
+
+function updateSeatPickerInPlace() {
+  if (!seatPickGrid || !isMultiSlot()) return;
+  const cards = seatPickGrid.children;
+  for (let i = 0; i < slotsInfo.length && i < cards.length; i++) {
+    const info = slotsInfo[i];
+    const card = cards[i];
+    const kind = slotStateKind(info);
+    card.className = `seat-pick-card ${kind}`;
+    const badge = card.querySelector('.slot-badge');
+    if (badge) {
+      badge.className = `slot-badge ${kind}`;
+      badge.textContent = t(`slotState_${kind}`);
+    }
+    const modeTxt = card.querySelector('.seat-pick-mode');
+    if (modeTxt) modeTxt.textContent = modeLabel(info.mode || 'pro');
+    const others = otherClaimersCount(info);
+    const claimedEl = card.querySelector('.slot-claimed');
+    const freeEl = card.querySelector('.seat-pick-free');
+    if (claimedEl) {
+      claimedEl.hidden = others <= 0;
+      if (others > 0) claimedEl.textContent = t('seatOtherDevices', { n: others });
+    }
+    if (freeEl) {
+      freeEl.hidden = others > 0;
+      if (others <= 0) freeEl.textContent = t('seatAvailable');
+    }
+  }
+}
+
+function renderSeatPicker(force = false) {
+  if (!seatPickGrid || !isMultiSlot()) return;
+  const count = slotsInfo.length;
+  const sig = `${i18n.getLang()}|${count}`;
+  if (!force && sig === lastPickSig) {
+    updateSeatPickerInPlace();
+    return;
+  }
+  lastPickSig = sig;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const card = document.createElement('button');
+    card.type = 'submit';
+    card.value = String(i);
+    card.className = 'seat-pick-card';
+    const head = document.createElement('div');
+    head.className = 'seat-pick-head';
+    const title = document.createElement('span');
+    title.className = 'seat-pick-title';
+    const dot = document.createElement('span');
+    dot.className = 'seat-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.textContent = slotName(i);
+    title.append(dot, name);
+    const badge = document.createElement('span');
+    badge.className = 'slot-badge';
+    head.append(title, badge);
+    const meta = document.createElement('div');
+    meta.className = 'seat-pick-meta';
+    const modeTxt = document.createElement('span');
+    modeTxt.className = 'seat-pick-mode';
+    const claimedEl = document.createElement('span');
+    claimedEl.className = 'slot-claimed';
+    claimedEl.hidden = true;
+    const freeEl = document.createElement('span');
+    freeEl.className = 'seat-pick-free';
+    meta.append(modeTxt, claimedEl, freeEl);
+    card.append(head, meta);
+    frag.appendChild(card);
+  }
+  seatPickGrid.replaceChildren(frag);
+  updateSeatPickerInPlace();
+}
+
+function openSeatPicker() {
+  if (!seatDlg || !isMultiSlot() || seatDlg.open) return;
+  window.resetKeyboardInput?.();
+  window.resetTouchInput?.();
+  seatPromptDone = true;
+  renderSeatPicker(true);
+  seatDlg.returnValue = '';
+  seatDlg.showModal();
+  // 비어 있고 연결된 자리를 우선 포커스, 없으면 첫 카드
+  let prefIdx = slotsInfo.findIndex((s) => slotStateKind(s) === 'connected' && otherClaimersCount(s) === 0);
+  if (prefIdx < 0) prefIdx = slotsInfo.findIndex((s) => otherClaimersCount(s) === 0);
+  if (prefIdx < 0) prefIdx = 0;
+  seatPickGrid?.children[prefIdx]?.focus();
+}
+
+function maybePromptSeat() {
+  if (seatPromptDone || !isMultiSlot() || !document.body.classList.contains('playing')) return;
+  if (hasSavedSeatChoice() || document.querySelector('dialog[open]')) return;
+  openSeatPicker();
+}
+
+if (seatDlg) {
+  seatDlg.addEventListener('close', () => {
+    const choice = seatDlg.returnValue;
+    seatDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
+    if (/^\d+$/.test(choice)) {
+      const sid = Number(choice);
+      if (sid >= 0 && sid < slotCount()) {
+        setDeviceDefaultSeat(sid, { clearOverrides: true });
+        wakeSeatBar();
+        showSlotToast(t('toastSlot', { slot: slotName(sid) }));
+        return;
+      }
+    }
+    syncSeatClaim();
+    wakeSeatBar();
+  });
 }
 
 function cycleSourceSlot(key, delta) {
@@ -233,6 +732,7 @@ function showSlotToast(text) {
 
 function openConfirm({ title, msg, okLabel, action }) {
   window.resetKeyboardInput?.();
+  window.resetTouchInput?.();
   pendingAction = action;
   modeTitle.textContent = title;
   modeMsg.textContent = msg;
@@ -265,15 +765,72 @@ modeSel.addEventListener('change', () => openSlotModeConfirm(0, modeSel.value));
 pairBtn.addEventListener('click', () => openSlotPairConfirm(0));
 
 // 설정 패널 '자리' fieldset: 2자리 이상일 때만 표시, 1자리일 때는 기존 단일 컨트롤러 UI 유지
+let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
 let lastCardsSig = '';
 const MODE_OPTS = ['pro', 'joycon_l', 'joycon_r'];
 
+function syncDeviceSeatSelect() {
+  if (!deviceSeatSel || document.activeElement === deviceSeatSel) return;
+  const def = getDeviceDefaultSeat();
+  deviceSeatSel.value = def !== null ? String(def) : '';
+}
+
+function renderDeviceSeatSelect(force = false) {
+  if (!deviceSeatSel || !isMultiSlot()) return;
+  const count = slotsInfo.length;
+  const sig = `${i18n.getLang()}|${count}`;
+  if (!force && sig === lastDeviceSeatSig) {
+    syncDeviceSeatSelect();
+    return;
+  }
+  lastDeviceSeatSig = sig;
+  const frag = document.createDocumentFragment();
+  const unsetOpt = document.createElement('option');
+  unsetOpt.value = '';
+  unsetOpt.textContent = t('deviceSeatUnset');
+  frag.appendChild(unsetOpt);
+  for (let s = 0; s < count; s++) {
+    const opt = document.createElement('option');
+    opt.value = String(s);
+    opt.textContent = slotName(s);
+    frag.appendChild(opt);
+  }
+  deviceSeatSel.replaceChildren(frag);
+  syncDeviceSeatSelect();
+}
+
+if (deviceSeatSel) {
+  deviceSeatSel.addEventListener('change', () => {
+    setDeviceDefaultSeat(deviceSeatSel.value === '' ? null : Number(deviceSeatSel.value));
+  });
+}
+
+if (seatResetBtn) {
+  seatResetBtn.addEventListener('click', () => {
+    removeStorage(SEAT_DEFAULT_KEY);
+    clearAllSourceOverrides();
+    seatPromptDone = false;
+    const pads = getPads();
+    refreshRumbleForAllPads(pads);
+    updateSeatBarInPlace(pads);
+    syncDeviceSeatSelect();
+    syncSlotSourceSelects();
+    syncSeatClaim(true, pads);
+    if (settingsDlg.open) settingsDlg.close();
+    if (isMultiSlot()) openSeatPicker();
+  });
+}
+
 function syncSlotSourceSelects() {
   if (!slotSourcesEl) return;
+  const defLabel = t('slotDefaultOpt', { slot: slotName(effectiveDeviceDefaultSeat()) });
   for (const sel of slotSourcesEl.querySelectorAll('select[data-src-key]')) {
+    const defOpt = sel.querySelector('option[value="default"]');
+    if (defOpt && defOpt.textContent !== defLabel) defOpt.textContent = defLabel;
     if (document.activeElement === sel) continue;
-    sel.value = String(getSourceSlot(sel.dataset.srcKey));
+    const key = sel.dataset.srcKey;
+    sel.value = hasExplicitSourceSlot(key) ? String(getSourceSlot(key)) : 'default';
   }
 }
 
@@ -291,6 +848,7 @@ function renderSlotSources(force = false, pads = getPads()) {
   }
   lastSourcesSig = sig;
   const frag = document.createDocumentFragment();
+  const defLabel = t('slotDefaultOpt', { slot: slotName(effectiveDeviceDefaultSeat()) });
   list.forEach((src, i) => {
     const row = document.createElement('div');
     row.className = 'field';
@@ -301,14 +859,21 @@ function renderSlotSources(force = false, pads = getPads()) {
     const sel = document.createElement('select');
     sel.id = id;
     sel.dataset.srcKey = src.key;
+    const defOpt = document.createElement('option');
+    defOpt.value = 'default';
+    defOpt.textContent = defLabel;
+    sel.appendChild(defOpt);
     for (let s = 0; s < count; s++) {
       const opt = document.createElement('option');
       opt.value = String(s);
       opt.textContent = slotName(s);
       sel.appendChild(opt);
     }
-    sel.value = String(getSourceSlot(src.key));
-    sel.addEventListener('change', () => setSourceSlot(src.key, Number(sel.value), { save: true, toast: false }));
+    sel.value = hasExplicitSourceSlot(src.key) ? String(getSourceSlot(src.key)) : 'default';
+    sel.addEventListener('change', () => {
+      if (sel.value === 'default') clearSourceSlot(src.key);
+      else setSourceSlot(src.key, Number(sel.value), { save: true, toast: false });
+    });
     row.append(label, sel);
     frag.appendChild(row);
   });
@@ -331,6 +896,12 @@ function updateSlotCardsInPlace() {
     if (modeTxt) modeTxt.textContent = modeLabel(info.mode || 'pro');
     const usersEl = card.querySelector('.slot-users');
     if (usersEl) usersEl.textContent = t('slotUsers', { n: info.users ?? 0 });
+    const claimedEl = card.querySelector('.slot-claimed');
+    if (claimedEl) {
+      const others = otherClaimersCount(info);
+      claimedEl.hidden = others <= 0;
+      if (others > 0) claimedEl.textContent = t('seatOtherDevices', { n: others });
+    }
     const sel = card.querySelector('select[data-slot-mode]');
     if (sel && !modeDlg.open && document.activeElement !== sel && info.mode) {
       sel.value = info.mode;
@@ -364,7 +935,10 @@ function renderSlotCards(force = false) {
     modeTxt.className = 'slot-mode-txt';
     const usersEl = document.createElement('span');
     usersEl.className = 'slot-users';
-    meta.append(badge, modeTxt, usersEl);
+    const claimedEl = document.createElement('span');
+    claimedEl.className = 'slot-claimed';
+    claimedEl.hidden = true;
+    meta.append(badge, modeTxt, usersEl, claimedEl);
     head.append(tag, meta);
 
     const actions = document.createElement('div');
@@ -401,10 +975,12 @@ function renderSlotsPanel(force = false) {
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
   if (!multi) {
+    lastDeviceSeatSig = '';
     lastSourcesSig = '';
     lastCardsSig = '';
     return;
   }
+  renderDeviceSeatSelect(force);
   renderSlotSources(force);
   renderSlotCards(force);
 }
@@ -537,7 +1113,12 @@ function setStatsEnabled(on, save = true) {
   }
 }
 statsOpt.addEventListener('change', () => setStatsEnabled(statsOpt.checked));
-window.addEventListener('langchange', () => { renderStats(); renderSlotsPanel(true); });
+window.addEventListener('langchange', () => {
+  renderStats();
+  renderSlotsPanel(true);
+  renderSeatBar(true);
+  if (seatDlg?.open) renderSeatPicker(true);
+});
 
 // --- 입력: Gamepad API + 터치 + 키보드 → WebSocket ---
 // 표준 매핑 인덱스 → Switch 버튼 (기본 위치 기준: 아래=B, 오른쪽=A, 왼쪽=Y, 위=X)
@@ -685,9 +1266,26 @@ function stopAllRumble() {
   clearVisualRumble();
 }
 
+function applySlotsInfo(nextSlots) {
+  slotsInfo = nextSlots;
+  slotsInfo.forEach((s, i) => { if (s.state !== 'connected') stopSlotRumble(i); });
+  renderSlotsPanel(false);
+  renderSeatBar(false);
+  if (seatDlg?.open) {
+    if (isMultiSlot()) renderSeatPicker(false);
+    else seatDlg.close();
+  }
+  syncSeatClaim();
+  maybePromptSeat();
+}
+
 function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => { if (statsOn) ws.send(JSON.stringify({ ping: performance.now() })); };
+  ws.onopen = () => {
+    lastSentSeatJson = null;
+    if (statsOn) ws.send(JSON.stringify({ ping: performance.now() }));
+    syncSeatClaim(true);
+  };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (typeof m.pong === 'number' && Number.isFinite(m.pong)) {
@@ -696,9 +1294,7 @@ function connectWs() {
     }
     if (typeof m.you === 'number') youId = m.you;
     if (Array.isArray(m.slots)) {
-      slotsInfo = m.slots;
-      slotsInfo.forEach((s, i) => { if (s.state !== 'connected') stopSlotRumble(i); });
-      renderSlotsPanel(false);
+      applySlotsInfo(demoSlotsCount > 0 ? makeDemoSlots(demoSlotsCount) : m.slots);
     }
     if (m.state) {
       switchState = m.state;
@@ -712,12 +1308,33 @@ function connectWs() {
       playSlotRumble(sid);
     }
   };
-  ws.onclose = () => { switchState = 'bridge_closed'; inputRtt = null; renderStats(); stopAllRumble(); setTimeout(connectWs, 1000); };
+  ws.onclose = () => {
+    lastSentSeatJson = null;
+    switchState = 'bridge_closed';
+    inputRtt = null;
+    renderStats();
+    stopAllRumble();
+    setTimeout(connectWs, 1000);
+  };
 }
 
 let padEvents = 0;
-window.addEventListener('gamepadconnected', () => { padEvents++; syncRumbleVisOpt(); renderSlotSources(false); });
-window.addEventListener('gamepaddisconnected', () => { syncRumbleVisOpt(); renderSlotSources(false); });
+let lastBarSourceKey = KBD_TOUCH_KEY;
+window.addEventListener('gamepadconnected', () => {
+  padEvents++;
+  const pads = getPads();
+  syncRumbleVisOpt();
+  renderSlotSources(false, pads);
+  updateSeatBarInPlace(pads);
+  syncSeatClaim(false, pads);
+});
+window.addEventListener('gamepaddisconnected', () => {
+  const pads = getPads();
+  syncRumbleVisOpt();
+  renderSlotSources(false, pads);
+  updateSeatBarInPlace(pads);
+  syncSeatClaim(false, pads);
+});
 
 const lastSlotInput = new Map(); // slotId -> { msg, sentAt, neutral }
 const nonZero = (s) => s[0] !== 0 || s[1] !== 0;
@@ -816,6 +1433,14 @@ function poll(tNow) {
     }
   }
 
+  if (multi) {
+    const curBarSrc = barSourceKey(pads);
+    if (curBarSrc !== lastBarSourceKey) {
+      lastBarSourceKey = curBarSrc;
+      updateSeatBarInPlace(pads);
+      syncSeatClaim(false, pads);
+    }
+  }
   if (settingsDlg.open && multi) renderSlotSources(false, pads);
 
   // 패드가 안 잡힐 때 원인 구분용: 보안 컨텍스트 / API 존재 / 연결 이벤트 수
@@ -825,9 +1450,12 @@ function poll(tNow) {
     n: padEvents,
   });
   const videoText = i18n.has(videoStateKey) ? t(videoStateKey) : videoStateKey.replace(/^video_/, '');
-  let sw, padText;
-  if (multi && switchState !== 'bridge_closed') {
-    sw = slotsInfo.map((s, i) => `${slotName(i)} ${t(`slotShort_${slotStateKind(s)}`)}`).join(' · ');
+  let sw, padText, text;
+  if (multi) {
+    const mySeat = slotName(getSourceSlot(barSourceKey(pads)));
+    sw = switchState === 'bridge_closed' && demoSlotsCount === 0
+      ? t('sw_bridge_closed')
+      : slotsInfo.map((s, i) => `${slotName(i)} ${t(`slotShort_${slotStateKind(s)}`)}`).join(' · ');
     if (pads.length > 0) {
       padText = pads.map((g) => `${slotName(getSourceSlot(gpKey(g)))} ${gpShortName(g)}`).join(' · ');
     } else if (document.body.classList.contains('tp-on')) {
@@ -835,13 +1463,14 @@ function poll(tNow) {
     } else {
       padText = `${t('padNone', { diag })} (${slotName(getSourceSlot(KBD_TOUCH_KEY))})`;
     }
+    text = t('statusLineMulti', { seat: mySeat, sw, video: videoText, pad: padText });
   } else {
     padText = gp ? gpShortName(gp)
       : document.body.classList.contains('tp-on') ? t('touchpad') : t('padNone', { diag });
     const swText = i18n.has(`sw_${switchState}`) ? t(`sw_${switchState}`) : switchState;
     sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
+    text = t('statusLine', { sw, video: videoText, pad: padText });
   }
-  const text = t('statusLine', { sw, video: videoText, pad: padText });
   if (statusEl.textContent !== text) statusEl.textContent = text;
   requestAnimationFrame(poll);
 }
@@ -864,14 +1493,21 @@ startBtn.addEventListener('click', async () => {
   video.muted = false;
   video.play().catch(() => {});
   document.body.classList.add('playing');
+  wakeSeatBar();
   await document.documentElement.requestFullscreen?.().catch(() => {});
   await navigator.wakeLock?.request('screen').catch(() => {});
+  maybePromptSeat();
+  syncSeatClaim();
 });
 
 applyDeadzone(deadzonePct, false);
 syncRumbleVisOpt();
 setStatsEnabled(statsOn, false);
-renderSlotsPanel(false);
+if (demoSlotsCount > 0) applySlotsInfo(makeDemoSlots(demoSlotsCount));
+else {
+  renderSlotsPanel(false);
+  renderSeatBar(false);
+}
 startVideo();
 connectWs();
 requestAnimationFrame(poll);

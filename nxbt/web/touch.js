@@ -97,6 +97,7 @@ const resetTouch = () => {
   ti.l = [0, 0];
   ti.r = [0, 0];
 };
+window.resetTouchInput = resetTouch;
 document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
 window.addEventListener('blur', resetTouch);
 
@@ -115,6 +116,7 @@ window.updateTouchVisibility = (hasPad) => {
   document.body.classList.toggle('tp-on', show);
   tpToggle.setAttribute('aria-pressed', String(show));
   if (!show) resetTouch();
+  window.onTouchVisibilityChange?.(show);
 };
 tpToggle.addEventListener('click', () => {
   pref = shown ? 'off' : 'on';

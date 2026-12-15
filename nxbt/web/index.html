@@ -21,6 +21,11 @@
   body.tp-on { touch-action: none; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
   :where(button, select, input):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+    width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+    border: 0 !important; white-space: nowrap !important;
+  }
   /* --- 왼쪽 위 상태 줄과 통계 오버레이 --- */
   #hud { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top));
          max-width: calc(100vw - 120px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
@@ -42,6 +47,42 @@
   #topActions button { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
                        border: 1px solid #555; border-radius: 8px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
   #tpToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
+  /* --- 상단 중앙 자리 전환 바 (2자리 이상일 때만 표시) --- */
+  #seatBar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2;
+             display: inline-flex; align-items: stretch; gap: 3px; padding: 4px;
+             max-width: calc(100vw - 236px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+             box-sizing: border-box; border: 1px solid rgb(255 255 255 / .2); border-radius: 11px;
+             background: rgb(14 14 14 / .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+             opacity: .94; }
+  @media (prefers-reduced-motion: no-preference) { #seatBar { transition: opacity .35s ease; } }
+  body.playing #seatBar.dim { opacity: .28; }
+  body.playing #seatBar:has(:focus-visible) { opacity: .94; }
+  .seat-btn { min-inline-size: 44px; min-block-size: 44px; padding: 4px 10px; flex: 0 0 auto;
+              display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+              border: 1px solid transparent; border-radius: 8px; background: transparent; color: #ccc;
+              font: inherit; line-height: 1.2; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .seat-btn:focus-visible { outline-offset: 1px; }
+  .seat-btn[aria-checked="true"] { background: rgb(68 170 255 / .24); border-color: #4af; color: #fff; }
+  .seat-btn.disconnected { opacity: .5; }
+  .seat-btn.disconnected[aria-checked="true"] { opacity: .78; }
+  .seat-top { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .seat-dot { inline-size: 7px; block-size: 7px; border-radius: 50%; flex: none; background: #888; }
+  .seat-btn.connected .seat-dot, .seat-pick-card.connected .seat-dot { background: #3ddc84; }
+  .seat-btn.waiting .seat-dot, .seat-pick-card.waiting .seat-dot { background: #f2cf66; }
+  .seat-btn.disconnected .seat-dot, .seat-pick-card.disconnected .seat-dot { background: #888; }
+  .seat-num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .seat-mode { font-size: 10px; color: #aaa; font-weight: 500; }
+  .seat-btn[aria-checked="true"] .seat-mode { color: #d8ecff; }
+  .seat-others { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  body.multi-slot #hud { max-width: max(120px, calc(50vw - var(--seat-bar-half, 145px) - 20px - env(safe-area-inset-left, 0px))); }
+  body.multi-slot #slotToast { top: calc(var(--seat-bar-bottom, 60px) + 8px); }
+  @media (max-width: 640px) {
+    body.multi-slot #seatBar { top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+                               max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                               overflow-x: auto; }
+    body.multi-slot #hud { top: calc(var(--seat-bar-bottom, 112px) + 6px);
+                           max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
+  }
   /* --- 대화상자 (설정 패널 · 확인 창) --- */
   dialog { max-width: min(420px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto;
            box-sizing: border-box; padding: 16px; border: 1px solid #444; border-radius: 12px; background: #141414; color: #e5e5e5;
@@ -50,8 +91,8 @@
   dialog::backdrop { background: rgb(0 0 0 / .6); overflow: hidden; overscroll-behavior: contain; }
   dialog h1 { margin: 0; font-size: 16px; font-weight: 600; text-wrap: balance; }
   .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-  #settingsClose { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
-                   border: 1px solid #444; border-radius: 8px; background: #222; color: #ddd; cursor: pointer; }
+  #settingsClose, .dlg-close { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
+                               border: 1px solid #444; border-radius: 8px; background: #222; color: #ddd; cursor: pointer; }
   #settingsDlg fieldset { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px;
                           display: flex; flex-direction: column; gap: 10px; }
   #settingsDlg fieldset:last-of-type { margin-bottom: 0; }
@@ -73,6 +114,20 @@
   .slot-badge.connected { border-color: #2e8b57; color: #8fe3b0; }
   .slot-badge.waiting { border-color: #8a6d1f; color: #f2cf66; }
   .slot-badge.disconnected { border-color: #7a3b3b; color: #f09b9b; }
+  .slot-claimed { padding: 1px 7px; border-radius: 999px; border: 1px solid #8a6d1f; background: rgb(242 207 102 / .12);
+                  font-size: 11px; color: #f2cf66; font-variant-numeric: tabular-nums; }
+  /* --- 첫 접속 자리 선택 시트 --- */
+  .seat-dlg-desc { margin: 0 0 12px; font-size: 13px; color: #bbb; text-wrap: pretty; }
+  .seat-pick-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; }
+  .seat-pick-card { width: 100%; min-block-size: 64px; padding: 12px 14px; text-align: left;
+                    border: 1px solid #3a3a3a; border-radius: 10px; background: #1c1c1c; color: #eee;
+                    font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .seat-pick-card.disconnected { opacity: .62; }
+  .seat-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .seat-pick-title { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+  .seat-pick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #bbb; }
+  .seat-pick-free { color: #8fe3b0; font-size: 11px; }
+  .seat-dlg-foot { display: flex; justify-content: flex-end; }
   .slot-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .slot-card-actions select { flex: 1; min-block-size: 44px; min-inline-size: 140px; padding: 8px 10px;
                               border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
@@ -133,8 +188,12 @@
                     background: #222; color: #fff; font: inherit; cursor: pointer; }
   #modeOk { border-color: #4af; background: #16324a; }
   @media (hover: hover) {
-    #topActions button:hover, #settingsClose:hover, .action-btn:hover, .slot-card-actions button:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
+    #topActions button:hover, #settingsClose:hover, .dlg-close:hover, .action-btn:hover, .slot-card-actions button:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
     #modeOk:hover { border-color: #6cf; background: #1d4261; }
+    body.playing #seatBar:hover { opacity: .94; }
+    .seat-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
+    .seat-btn[aria-checked="true"]:hover { background: rgb(68 170 255 / .32); }
+    .seat-pick-card:hover { border-color: #4af; background: #222a33; }
   }
   /* --- 화면 컨트롤러 --- */
   /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135 를 넘지 않게 */
@@ -144,6 +203,8 @@
         padding: max(calc(var(--u) * 3), calc(56px + env(safe-area-inset-top, 0px))) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
         opacity: var(--tp-opacity, .6); pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body.tp-on #tp { display: flex; }
+  /* 2자리 이상일 때 화면 컨트롤러 상단 줄이 자리 전환 바와 겹치지 않게 */
+  body.multi-slot #tp { padding-top: max(calc(var(--u) * 3), calc(var(--seat-bar-bottom, 60px) + 8px)); }
   #tp .row { display: flex; justify-content: space-between; align-items: center; }
   #tp .sl, #tp .sr, #tp .mid, #tp .lm, #tp .rm { display: flex; align-items: center; gap: calc(var(--u) * 3); }
   #tp button, #tp .stick, #tp .dpad { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -166,7 +227,7 @@
   /* 폴드 안쪽 화면처럼 정사각형에 가까우면: 영상은 위, 컨트롤러는 영상 아래 여백에 (겹치지 않음) */
   @media (max-aspect-ratio: 4/3) {
     body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
-    body.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
   }
 </style>
@@ -179,6 +240,7 @@
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
   <div id="stats" hidden></div>
 </div>
+<div id="seatBar" role="radiogroup" data-i18n-aria="seatBarAria" aria-label="자리 전환" hidden></div>
 <div id="slotToast" popover="manual" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="topActions">
   <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
@@ -198,6 +260,11 @@
   <!-- 이후 키보드·터치 설정을 섹션 단위로 추가하기 위한 fieldset 구조 -->
   <fieldset id="slotsFieldset" hidden>
     <legend data-i18n="secSlots">자리</legend>
+    <div class="field">
+      <label for="deviceSeatSel" data-i18n="deviceDefaultSeat">이 기기 기본 자리</label>
+      <select id="deviceSeatSel"></select>
+    </div>
+    <button id="seatResetBtn" type="button" class="action-btn" data-i18n="seatReset">자리 선택 다시 묻기 (초기화)</button>
     <div class="slot-subhead" data-i18n="slotSourcesHeading">입력 소스별 자리</div>
     <div id="slotSources" class="slot-sources"></div>
     <p class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − + L3 누른 채 L / R · 키보드: [ / ]</p>
@@ -297,6 +364,21 @@
       </select>
     </div>
   </fieldset>
+</dialog>
+<dialog id="seatDlg" closedby="any" aria-labelledby="seatDlgTitle" aria-describedby="seatDlgDesc">
+  <form method="dialog">
+    <div class="dlg-head">
+      <h1 id="seatDlgTitle" data-i18n="seatPickerTitle">어느 자리로 할까요?</h1>
+      <button id="seatDlgClose" type="submit" value="cancel" class="dlg-close" data-i18n-aria="close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <p id="seatDlgDesc" class="seat-dlg-desc" data-i18n="seatPickerDesc">이 기기의 기본 자리를 고르세요. 나중에 위쪽 바나 설정에서 바꿀 수 있어요.</p>
+    <div id="seatPickGrid" class="seat-pick-grid"></div>
+    <div class="seat-dlg-foot">
+      <button type="submit" value="cancel" class="action-btn" data-i18n="seatPickerLater">나중에 정하기</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="modeDlg" aria-labelledby="modeTitle" aria-describedby="modeMsg">
   <form method="dialog">
