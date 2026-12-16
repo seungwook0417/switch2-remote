@@ -99,7 +99,7 @@ docker compose up -d --build --remove-orphans
 
 ## Settings
 
-The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Latency & stutter, and Display & language.
+The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Latency & stutter, Display & language, and Diagnostics. **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen while everything keeps running, each marked OK, Check, or Fail.
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md): environment variables, volumes, ports, encoding without an Intel GPU
@@ -119,6 +119,7 @@ Reverse proxy setup and the full security notes are in [Configuration](docs/conf
 
 ## Troubleshooting
 
+- **Not sure what is wrong**: open **Settings → Diagnostics**. Each failing line shows a one-line fix, and **Copy Diagnostics** gives you text for a bug report.
 - **No picture**: plug the capture card into a USB 3 port and check `VIDEO_DEVICE` / `AUDIO_DEVICE`.
 - **Gamepad not detected**: open the page over HTTPS and press a button on the gamepad to wake it.
 - **Switch does not see the controller**: open **Change Grip/Order** on the Switch, then **Settings → Controller → Re-pair**. Keep the adapter within a few meters.

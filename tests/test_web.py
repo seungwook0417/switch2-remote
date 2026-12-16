@@ -369,3 +369,92 @@ def test_every_toggle_is_a_switch(browser, base):
     on = page.evaluate("statsOpt.checked")
     ctx.close()
     assert len(roles) == 10 and all(roles) and ring and on
+
+
+DIAG_OK = {
+    "version": "9.9.9", "token": False, "ice": "turn", "autoq": {"on": True, "quality": "1080p60", "picked": "1080p60"},
+    "capture": {"devices": ["ShadowCast 3 Pro"], "format": "nv12"},
+    "bluetooth": {"adapters": 2, "blocked": False},
+    "slots": [{"state": "connected", "mode": "pro", "pairing": False}, {"state": "connecting", "mode": "joycon_l", "pairing": True}],
+    "encoder": {"running": True, "fps": 59.9, "preset": "1080p60", "lowlat": "on"},
+    "stream": {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 9800, "viewers": 1},
+    "input": {"udp": True, "dc": 1, "clients": 1},
+}
+DIAG_ROWS = "[...document.querySelectorAll('#diagList .diag-row')].map((li) => [li.dataset.key, li.dataset.level, li.children[2].textContent])"
+
+
+def _open_diag(browser, url, data, init=INIT + FAKE_NET):
+    ctx = browser.new_context(viewport={"width": 844, "height": 390}, locale="ko-KR")
+    ctx.add_init_script(init)
+    page = ctx.new_page()
+    asked = []
+    page.route("**/diag*", lambda route: (asked.append(route.request.url), route.fulfill(json=data) if data else route.fulfill(status=502)))
+    page.goto(url)
+    page.click("#start")
+    page.click("#settingsBtn")
+    page.wait_for_function("diagSum.textContent !== ''")  # 홈의 진단 줄에 요약이 먼저 보임
+    return ctx, page, asked
+
+
+def test_diagnostics_screen_rows_and_hints(browser, base):
+    """진단 화면: 줄마다 정상/주의/문제와 값, 문제·주의 줄에만 해결 힌트와 문서 링크. 서버가 없으면 그 사실을 한 줄로."""
+    ctx, page, asked = _open_diag(browser, base + "?k=tok3n", DIAG_OK)
+    home_sum = page.inner_text("#diagSum")
+    page.click('[data-page="pageDiag"]')
+    rows = {k: (level, val) for k, level, val in page.evaluate(DIAG_ROWS)}
+    marks = page.evaluate("[...document.querySelectorAll('#diagList .diag-mark')].map((e) => e.textContent)")
+    hints = page.evaluate("Object.fromEntries([...document.querySelectorAll('#diagList .diag-hint')].map((p) => [p.parentElement.dataset.key, p.querySelector('a').href]))")
+    fits = page.evaluate(SETTINGS_FIT)
+    ctx.close()
+    assert asked and all(u.endswith("/diag?k=tok3n") for u in asked)
+    assert home_sum == "문제 0 · 주의 2"
+    assert rows["capture"] == ("ok", "ShadowCast 3 Pro · nv12 · 59.9 fps")
+    assert rows["bluetooth"] == ("ok", "2개")
+    assert rows["slot0"] == ("ok", "연결됨 · Pro") and rows["slot1"] == ("warn", "페어링 대기 · 조이콘 L")
+    assert rows["encoder"] == ("ok", "H264 + Opus · 1080p60 · 59.9 fps · 9.8 Mbps")
+    assert rows["stream"] == ("ok", "송출 중 · 시청자 1")
+    assert rows["input"] == ("ok", "UDP DataChannel")
+    assert rows["access"] == ("warn", "HTTP · 토큰 없음") and rows["version"] == ("ok", "9.9.9")
+    assert rows["ice"] == ("ok", "TURN") and rows["autoq"] == ("ok", "켜짐")
+    assert set(marks) == {"정상", "주의"} and fits
+    assert set(hints) == {"slot1", "access"} and all(h.endswith("/docs/troubleshooting.ko.md") for h in hints.values())
+
+    broken = {**DIAG_OK, "ice": None, "autoq": {"on": True, "quality": "720p60", "picked": "1080p60"}, "capture": {"devices": [], "format": None}, "bluetooth": {"adapters": 0, "blocked": False},
+              "encoder": {"running": False, "fps": None, "preset": None, "lowlat": None}, "stream": {"api": False}}
+    ctx, page, _ = _open_diag(browser, base, broken)
+    page.click('[data-page="pageDiag"]')
+    levels = {k: level for k, level, _ in page.evaluate(DIAG_ROWS)}
+    no_ice = page.evaluate("document.querySelector('[data-key=ice] .diag-val').textContent")
+    ctx.close()
+    assert no_ice == "설정 안 함" and levels["autoq"] == "warn"
+    assert [levels[k] for k in ("capture", "bluetooth", "encoder", "stream")] == ["bad", "bad", "bad", "warn"]
+
+    for data in (None, {"version": "old"}):  # 서버가 없거나 모양이 다른 응답
+        ctx, page, _ = _open_diag(browser, base, data)
+        page.click('[data-page="pageDiag"]')
+        rows = page.evaluate(DIAG_ROWS)
+        ctx.close()
+    assert rows[0] == ["server", "bad", "응답 없음"] and "capture" not in [r[0] for r in rows]
+
+
+def test_diagnostics_copy_hides_private_values(browser, base):
+    """복사한 글에는 주소 · IP · MAC · 토큰이 없어야 함. 클립보드를 못 쓰면(평문 http) 글을 보여 줘 직접 복사하게 함."""
+    leaky = {**DIAG_OK, "capture": {"devices": ["Cam 192.0.2.7 aa:bb:cc:dd:ee:ff fd7a:115c:a1e0::1234 tok3n-secret"], "format": "nv12"}}
+    clip = "Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { if (window.__noClip) throw new Error('no'); window.__clip = s; } } });"
+    ctx, page, _ = _open_diag(browser, base + "?k=tok3n-secret", leaky, INIT + FAKE_NET + clip)
+    page.click('[data-page="pageDiag"]')
+    page.click("#diagCopyBtn")
+    page.wait_for_function("window.__clip")
+    text, msg, shown = page.evaluate("[window.__clip, diagCopyMsg.textContent, !diagText.hidden]")
+    page.evaluate("window.__noClip = true")
+    page.click("#diagCopyBtn")
+    page.wait_for_function("!diagText.hidden")
+    manual = page.evaluate("[diagText.value, diagCopyMsg.textContent, document.activeElement === diagText]")
+    ctx.close()
+    for secret in ("192.0.2.7", "aa:bb:cc:dd:ee:ff", "fd7a", "tok3n-secret", "127.0.0.1"):
+        assert secret not in text
+    assert "[OK]   캡처 장치: Cam [hidden] [hidden] [hidden] [hidden] · nv12 · 59.9 fps" in text
+    assert "[WARN] 접속 방식: HTTP · 토큰 사용" not in text and "[WARN] 접속 방식: HTTP · 토큰 없음" in text
+    assert text.startswith("switch2-remote diagnostics\n") and "\nBrowser: Mozilla/" in text
+    assert msg.startswith("복사했습니다") and not shown
+    assert manual == [text, "자동 복사가 안 됩니다. 아래 글을 길게 눌러 복사하세요.", True]

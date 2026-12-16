@@ -2,6 +2,8 @@
 
 [← README](../README.ko.md) · [English](troubleshooting.md) · **한국어**
 
+먼저 웹 UI의 **설정 → 진단**을 엽니다. 실행 중인 서비스의 상태를 읽기만 하며(아무것도 멈추지 않음) 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 정상 · 주의 · 문제로 표시합니다. **진단 내용 복사**로 [버그 신고](https://github.com/seungwook0417/switch2-remote/issues/new/choose)에 붙일 글을 얻습니다. 주소 · IP · 토큰은 들어가지 않습니다.
+
 | 증상 | 원인 | 해결 |
 |---|---|---|
 | 캡처보드 영상이 나오지 않음 | USB 2 포트 연결 또는 장치 경로 불일치 | **USB 3 포트**에 연결. `v4l2-ctl --list-devices`와 `arecord -l`로 확인 후 `VIDEO_DEVICE`·`AUDIO_DEVICE` 지정 |
@@ -13,6 +15,7 @@
 | "컨트롤러 업데이트"가 0%에서 멈춤 | 에뮬레이션 컨트롤러는 Nintendo 펌웨어를 받을 수 없음 | Switch에서 **"컨트롤러 업데이트"를 실행하지 말 것**. 실행했다면 `docker compose stop nxbt`로 브리지를 멈춰 중단 |
 | 화질이나 저지연 인코딩 변경 후 영상이 1~3초 끊김 | 인코더 설정 변경 시 `ffmpeg`가 재시작되고 WebRTC가 재연결됨 | 정상 동작. 평소에도 3초 넘게 프레임이 멈추면 플레이어가 WebRTC를 자동 재연결 |
 | iPad에서 진동이 오지 않음 | WebKit이 iOS/iPadOS에서 `vibrationActuator` 미구현 | 하드웨어 진동 불가 기기에서는 **진동 시각 피드백**이 자동 켜짐. 꺼져 있다면 설정 → 화면 · 언어에서 확인 |
+| 진단에 "영상 송출: 알 수 없음" 표시 | `mediamtx` API가 꺼져 있음(진단 화면이 생기기 전의 compose 파일) | `compose.yml`을 최신으로 맞추고(`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) `docker compose up -d` 실행 |
 | 서비스 실행 중 `nxbt check` 실패 | 블루투스 어댑터와 캡처 장치를 독점 사용함 | `docker compose down`으로 중지한 뒤 `docker compose run --rm nxbt check` 실행 |
 | 리눅스 PC의 다른 블루투스 기기가 끊김 | `nxbt`가 자체 `bluetoothd`를 띄워 `hci0`을 독점함 | 정상 동작. 전용 호스트나 별도 블루투스 어댑터 사용 권장 |
 

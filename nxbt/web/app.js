@@ -2922,6 +2922,135 @@ console.assert(detectPadKind('') === 'generic', 'detectPadKind: empty');
   console.assert(Math.abs(leveled[3]) < 1e-5 && Math.abs(leveled[4]) < 1e-5 && Math.abs(leveled[5]) < 1e-5, 'motion: zero cal gyro');
 })();
 
+// --- 진단 화면: 서버(/diag)가 읽어 준 상태 + 이 기기에서만 아는 것(입력 경로 · HTTPS)을 한 줄씩 정상/주의/문제로 보임 ---
+const diagList = document.getElementById('diagList');
+const diagSum = document.getElementById('diagSum');
+const diagText = document.getElementById('diagText');
+const diagCopyMsg = document.getElementById('diagCopyMsg');
+let diagData = null; // 마지막 /diag 응답 (못 받았으면 null)
+let diagTimer = 0;
+
+function diagRows(d) {
+  const rows = [];
+  const add = (key, level, val, hint, name) => rows.push({ key, level, val, hint: level === 'ok' ? '' : hint, name: name || t(`diag_${key}`) });
+  const join = (...parts) => parts.filter(Boolean).join(' · ');
+  if (!d) add('server', 'bad', t('diagNoServer'), 'server');
+  else {
+    const { capture: c, bluetooth: b, encoder: e, stream: s } = d;
+    const fps = e.fps != null && `${e.fps} fps`;
+    const slow = e.fps != null && e.fps < (/p30$/.test(e.preset || '') ? 30 : 60) * 0.9;
+    if (!c.devices.length) add('capture', 'bad', t('diagNone'), 'capture');
+    else add('capture', slow ? 'warn' : 'ok', join(c.devices.join(', '), c.format, fps), 'fps');
+    if (b.blocked || !b.adapters) add('bluetooth', 'bad', t(b.blocked ? 'diagBlocked' : 'diagNone'), 'bluetooth');
+    else add('bluetooth', 'ok', t('diagAdapters', { n: b.adapters }));
+    d.slots.forEach((sl, i) => {
+      const name = t('diag_slot', { n: i + 1 });
+      const mode = t(`mode_${sl.mode}`);
+      if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
+      else if (sl.state === 'crashed') add(`slot${i}`, 'bad', t('diagCrashed'), 'crashed', name);
+      else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
+    });
+    if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
+    else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));
+    if (!s.api) add('stream', 'warn', t('diagUnknown'), 'mtxapi');
+    else if (!s.ready) add('stream', 'bad', t('diagNotLive'), 'stream');
+    else add('stream', 'ok', t('diagLive', { n: s.viewers }));
+  }
+  if (isDcOpen()) add('input', 'ok', t('diagInputDc'));
+  else if (ws && ws.readyState === WebSocket.OPEN) add('input', 'warn', t('diagInputWs'), 'input');
+  else add('input', 'bad', t('diagInputNone'), 'server');
+  const https = location.protocol === 'https:';
+  add('access', https ? 'ok' : 'warn', join(https ? 'HTTPS' : 'HTTP', d && t(d.token ? 'diagTokenOn' : 'diagTokenOff')), 'https');
+  if (d?.autoq) { // 고른 프리셋보다 낮춰 쓰는 중이면 네트워크가 나쁘다는 뜻
+    const q = d.autoq;
+    const lowered = q.on && q.quality !== q.picked;
+    add('autoq', lowered ? 'warn' : 'ok', lowered ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff'), 'autoq');
+  }
+  if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
+  if (d) add('version', 'ok', d.version);
+  return rows;
+}
+
+// 값이 2초마다 바뀌어도 줄을 새로 만들지 않고 글자만 바꿈 (힌트 링크의 포커스가 유지되게)
+function renderDiag() {
+  const rows = diagRows(diagData);
+  const seen = new Set(rows.map((r) => r.key));
+  for (const li of [...diagList.children]) if (!seen.has(li.dataset.key)) li.remove();
+  rows.forEach((r, i) => {
+    let li = diagList.querySelector(`[data-key="${r.key}"]`);
+    if (!li) {
+      li = document.createElement('li');
+      li.className = 'diag-row';
+      li.dataset.key = r.key;
+      li.append(...['diag-mark', 'diag-name', 'diag-val'].map((c) => Object.assign(document.createElement('span'), { className: c })));
+    }
+    if (diagList.children[i] !== li) diagList.insertBefore(li, diagList.children[i] || null);
+    const hintText = r.hint ? t(`diagHint_${r.hint}`) : '';
+    if (li.dataset.hint !== hintText) {
+      li.dataset.hint = hintText;
+      li.querySelector('.diag-hint')?.remove();
+      if (hintText) {
+        const p = Object.assign(document.createElement('p'), { className: 'diag-hint', textContent: `${hintText} ` });
+        p.append(Object.assign(document.createElement('a'), { href: t('diagDocsUrl'), target: '_blank', rel: 'noopener', textContent: t('diagDocs') }));
+        li.append(p);
+      }
+    }
+    li.dataset.level = r.level;
+    [t({ ok: 'diagOk', warn: 'diagWarn', bad: 'diagBad' }[r.level]), r.name, r.val].forEach((text, n) => {
+      if (li.children[n].textContent !== text) li.children[n].textContent = text;
+    });
+  });
+  const count = (level) => rows.filter((r) => r.level === level).length;
+  diagSum.textContent = count('bad') + count('warn') ? t('diagSum', { bad: count('bad'), warn: count('warn') }) : t('diagOk');
+  return rows;
+}
+
+async function refreshDiag() {
+  try {
+    const res = await fetch(withToken('diag'), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    diagData = res.ok ? await res.json() : null;
+  } catch { diagData = null; }
+  try { renderDiag(); } catch { diagData = null; renderDiag(); } // 모양이 다른 응답(옛 서버 · 프록시)은 응답 없음으로
+}
+
+// 버그 신고용 글: 화면에 보이는 줄 그대로. 서버는 주소 · MAC · 토큰을 보내지 않지만, 장치 이름 등에 섞여 들어와도 가림
+function redactPrivate(text) {
+  let out = text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{1,4}:+){1,7}[0-9a-f]{1,4}\b/gi, '[hidden]');
+  for (const secret of [location.hostname, accessToken]) if (secret) out = out.split(secret).join('[hidden]');
+  return out;
+}
+function diagReportText() {
+  const mark = { ok: '[OK]  ', warn: '[WARN]', bad: '[FAIL]' };
+  const lines = renderDiag().map((r) => `${mark[r.level]} ${r.name}: ${r.val}`);
+  return `${redactPrivate(['switch2-remote diagnostics', ...lines].join('\n'))}\nBrowser: ${navigator.userAgent}`;
+}
+
+settingsBtn.addEventListener('click', refreshDiag); // 홈의 진단 줄에 요약(정상 / 문제 n)을 보이려고 한 번
+settingsDlg.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-page="pageDiag"]')) return;
+  diagText.hidden = true;
+  diagCopyMsg.textContent = '';
+  refreshDiag();
+  clearInterval(diagTimer);
+  diagTimer = setInterval(() => { // 진단 화면이 열려 있는 동안만 2초마다
+    if (settingsDlg.open && document.getElementById('pageDiag').classList.contains('on')) refreshDiag();
+    else clearInterval(diagTimer);
+  }, 2000);
+});
+document.getElementById('diagCopyBtn').addEventListener('click', async () => {
+  const text = diagReportText();
+  try {
+    await navigator.clipboard.writeText(text);
+    diagCopyMsg.textContent = t('diagCopied');
+  } catch { // 평문 http 에서는 클립보드 API 가 없음: 글을 보여 주고 골라 둠
+    diagText.value = text;
+    diagText.hidden = false;
+    diagText.select();
+    diagCopyMsg.textContent = t('diagCopyManual');
+  }
+});
+window.addEventListener('langchange', renderDiag);
+
 startVideo();
 connectWs();
 syncInputLoop();

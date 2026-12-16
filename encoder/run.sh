@@ -162,8 +162,9 @@ start_ffmpeg() {
     *)           vf="format=nv12,hwupload";                          fps=60; gop=120; rate="10M";  buf="2500k" ;;
   esac
 
+  # 진행 정보(frame=…)는 nxbt 브리지의 진단 화면이 받음. 받는 쪽이 없어도 UDP 라 영향 없음
   set -- \
-    -hide_banner -loglevel warning \
+    -hide_banner -loglevel warning -progress udp://127.0.0.1:8990 \
     -fflags nobuffer -thread_queue_size 64
   if [ "$CAPT_FMT" = "mjpeg" ]; then
     set -- "$@" -flags low_delay
@@ -187,6 +188,7 @@ start_ffmpeg() {
   LAST_LOWLAT=$lowlat
   START_TS=$(date +%s)
   echo "encoder: $preset (${fps}fps, $rate, fmt=$CAPT_FMT, lowlat=$lowlat)"
+  echo "$preset $CAPT_FMT $lowlat" > /config/encoder_state 2>/dev/null || true  # 진단 화면용
   : > "$FFMPEG_LOG" 2>/dev/null || true
   if [ -w "$FFMPEG_LOG" ]; then
     ffmpeg "$@" 2>>"$FFMPEG_LOG" &
