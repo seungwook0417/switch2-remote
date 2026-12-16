@@ -28,6 +28,9 @@
 - Register Switch Wake has a **!** button that opens a how-to: what you need, the three steps with a drawing, how to use it afterwards, and what to check when it fails. The README has a full Wake the Switch 2 section
 - While the Switch stays unreachable (for example asleep), the reconnect retry now backs off from 45 seconds up to 5 minutes instead of recreating the controller every 45 seconds, which could stall the Bluetooth daemon and restart the bridge every few minutes. Opening the page retries right away, and the interval returns to 45 seconds once connected
 - A failed controller recreation now logs its traceback
+- Fixed the bridge restarting by itself while the Switch sleeps: a controller process removed while waiting for the Switch stayed alive and kept querying the Bluetooth daemon, which broke the shared D-Bus connection after a few retries. Removed processes now exit before the next one starts
+- After Wake Switch, the reconnect is retried as soon as an attempt fails (at least 3 seconds apart) for 60 seconds, instead of once right away and again 15 seconds later, so the controller connects when the waking console first accepts it
+- The server log now has a line when a seat connects to the Switch and when it disconnects
 
 ## v0.3.0 — 2026-12-17
 
