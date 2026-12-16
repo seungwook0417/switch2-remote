@@ -312,7 +312,7 @@ Choose one of the following to add HTTPS:
   sudo tailscale serve --bg http://127.0.0.1:8080
   ```
 
-- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy.
+- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws` and `/whep` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
 
 ## Troubleshooting
 

@@ -15,6 +15,7 @@ import subprocess
 import threading
 import time
 import traceback
+from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -1500,8 +1501,20 @@ async def handle_dc_offer(client_id, offer, sock):
                 pass
 
 
+def same_origin(req):
+    """다른 사이트의 페이지가 보낸 요청 차단: 브라우저가 붙인 Origin 의 호스트가 요청 Host 와 같아야 함.
+    Origin 이 없는 요청(브라우저가 아닌 클라이언트)은 통과. 프록시 뒤에서는 X-Forwarded-Host 도 인정."""
+    origin = req.headers.get("Origin")
+    if not origin:
+        return True
+    host = urlsplit(origin).netloc.lower()
+    return host in {h.lower() for h in (req.host, req.headers.get("X-Forwarded-Host")) if h}
+
+
 async def ws_handler(req):
     global _next_client_id
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
     # WebRTC SDP offer 수용을 위해 max_msg_size=65536 (일반 메시지는 아래에서 4096B 제한)
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
     await sock.prepare(req)
@@ -1614,6 +1627,8 @@ def _get_whep_session():
 
 
 async def whep(req):
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
     body = await req.read()
     try:
         s = _get_whep_session()

@@ -148,6 +148,15 @@ class _MissingNode:
         return False
 
 
+def _req(origin=None, host="192.168.0.2:8080", forwarded=None):
+    headers = {}
+    if origin:
+        headers["Origin"] = origin
+    if forwarded:
+        headers["X-Forwarded-Host"] = forwarded
+    return types.SimpleNamespace(headers=headers, host=host)
+
+
 def _setup_env(tmp):
     bt_dir = tmp / "bluetooth"
     sys_bt = tmp / "sys_bt"
@@ -493,7 +502,7 @@ def test_ws_handler_immediate_and_lowlat():
         orig_ws = server.web.WebSocketResponse
         server.web.WebSocketResponse = _FakeWS
         try:
-            asyncio.run(server.ws_handler(None))
+            asyncio.run(server.ws_handler(_req()))
         finally:
             server.web.WebSocketResponse = orig_ws
 
@@ -505,6 +514,37 @@ def test_ws_handler_immediate_and_lowlat():
         assert len(fake.sent) == 2
         assert fake.sent[0][0] == slots[0].idx and fake.sent[0][1]["A"] is True and fake.sent[0][1]["B"] is False
         assert fake.sent[1][0] == slots[0].idx and fake.sent[1][1]["A"] is False
+
+
+def test_cross_origin_refused():
+    """다른 사이트의 페이지가 /ws 로 pair 를 보내도 자리가 페어링 대기로 바뀌지 않아야 함."""
+    assert server.same_origin(_req())  # Origin 없는 클라이언트
+    assert server.same_origin(_req("http://192.168.0.2:8080"))
+    assert server.same_origin(_req("https://box.example.ts.net", host="127.0.0.1:8080", forwarded="box.example.ts.net"))
+    assert not server.same_origin(_req("http://evil.example"))
+    assert not server.same_origin(_req("http://192.168.0.2:9999"))
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        slots[0].addrs = ["AA:BB:CC:DD:EE:FF"]
+        opened = []
+        refused = []
+
+        class _WS:
+            def __init__(self, *a, **kw):
+                opened.append(self)
+
+        orig_ws, orig_resp = server.web.WebSocketResponse, server.web.Response
+        server.web.WebSocketResponse = _WS
+        server.web.Response = lambda **kw: refused.append(kw) or kw
+        try:
+            asyncio.run(server.ws_handler(_req("http://evil.example")))
+            asyncio.run(server.whep(_req("http://evil.example")))
+        finally:
+            server.web.WebSocketResponse, server.web.Response = orig_ws, orig_resp
+        assert not opened and [r["status"] for r in refused] == [403, 403]
+        assert slots[0].addrs == ["AA:BB:CC:DD:EE:FF"] and not slots[0].pair and len(fake.created) == 2
 
 
 def test_rumble_pipeline_and_transport():
@@ -788,6 +828,7 @@ TESTS = [
     test_immediate_input_and_seq,
     test_lowlat_setting_and_dc_fallback,
     test_ws_handler_immediate_and_lowlat,
+    test_cross_origin_refused,
     test_rumble_pipeline_and_transport,
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,
