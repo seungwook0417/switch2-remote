@@ -14,6 +14,7 @@ import struct
 import subprocess
 import threading
 import time
+import traceback
 
 import aiohttp
 from aiohttp import web
@@ -109,6 +110,7 @@ class Slot:
     last_seen: float
     probed: float = float("-inf")
     recreating: bool = False
+    failed: bool = False
     last_rumble: list[float] = field(default_factory=lambda: [0, 0, 0, 0])
     rumble_conn: object = field(default=None, repr=False)
     rumble_fd: int | None = field(default=None, repr=False)
@@ -141,6 +143,23 @@ seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한
 client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
 client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataChannel ('input')
 _event_loop: asyncio.AbstractEventLoop | None = None
+_bg_tasks: set[asyncio.Task] = set()
+_whep_session = None
+
+
+def _on_bg_done(task):
+    _bg_tasks.discard(task)
+    if not task.cancelled():
+        exc = task.exception()
+        if exc is not None:
+            print(f"백그라운드 작업 오류: {exc}", flush=True)
+
+
+def _spawn_bg(coro, loop=None):
+    task = loop.create_task(coro) if loop is not None else asyncio.create_task(coro)
+    _bg_tasks.add(task)
+    task.add_done_callback(_on_bg_done)
+    return task
 
 
 def _is_mac(val):
@@ -343,7 +362,11 @@ def make_packet():
 
 
 def slot_state(slot):
-    if slot.recreating or nx is None or slot.idx is None:
+    if slot.recreating:
+        return "initializing"
+    if slot.failed:
+        return "crashed"
+    if nx is None or slot.idx is None:
         return "initializing"
     st = nx.state.get(slot.idx)
     return st["state"] if st else "unknown"
@@ -850,7 +873,7 @@ def init(nx_inst=None, max_slots=None):
 
 
 def recreate_slot(slot, *, mode=None, pair=None, reason=""):
-    """프로세스를 죽이지 않고 지정 자리만 제거 후 재생성 (실패 시에만 최후 수단으로 os._exit)."""
+    """프로세스를 죽이지 않고 지정 자리만 제거 후 재생성 (단일 자리 실패 시에만 os._exit)."""
     with slot.lock:
         was = slot.recreating
         slot.recreating = True
@@ -867,8 +890,10 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             detach_rumble_reader(slot)
             detach_imu_writer(slot)
             try:
-                if slot.idx is not None:
-                    nx.remove_controller(slot.idx)
+                old_idx = slot.idx
+                slot.idx = None
+                if old_idx is not None:
+                    nx.remove_controller(old_idx)
                 slot.idx, slot.rumble_conn, slot.imu_conn = _create_controller(
                     MODES[new_mode],
                     adapter_path=slot.adapter_path,
@@ -876,9 +901,18 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
                 )
                 slot.imu_fd = _conn_fd(slot.imu_conn)
             except Exception as e:
-                print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
-                os._exit(1)
+                if len(slots) <= 1:
+                    # 단일 자리만 compose 의 restart: unless-stopped 로 컨테이너를 재시작해 BT 스택 복구
+                    print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
+                    os._exit(1)
+                    return None
+                slot.failed = True
+                slot.addrs = new_addrs
+                slot.last_seen = time.monotonic()
+                slot.probed = float("-inf")
+                print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → {RETRY_SEC}s 후 재시도", flush=True)
                 return None
+            slot.failed = False
             if slot.rumble_conn is not None and _event_loop is not None and not _event_loop.is_closed():
                 _event_loop.call_soon_threadsafe(attach_rumble_reader, slot, _event_loop)
             slot.addrs = new_addrs
@@ -923,7 +957,7 @@ def schedule_recreate(slot, fn, *args, **kwargs):
         finally:
             slot.recreating = False
 
-    asyncio.create_task(_run())
+    _spawn_bg(_run())
 
 
 async def _probe_addrs(slot):
@@ -989,34 +1023,39 @@ def apply_client_input(client_id, data, now=None):
 async def pump():
     neutral = make_packet()
     while True:
-        now = time.monotonic()
-        for slot in slots:
-            if slot.recreating:
-                continue
-            s = slot_state(slot)
-            if s == "crashed":
-                errs = nx.state.get(slot.idx, {}).get("errors")
-                print(f"slot {slot.slot_id} ({slot.hci}) crashed: {errs}", flush=True)
-                schedule_recreate(slot, recreate_slot, slot, reason="crashed")
-                continue
-            # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 그 자리만 재생성해 다시 시도 (페어링 대기 중엔 제외)
-            if s == "connected":
-                if slot.pair:
-                    slot.pair = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
-                    ensure_cfg_slot(slot.slot_id)["pair"] = False
-                    save_cfg()
-                if not slot.addrs and now - slot.probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시도가 돌게 주소 확보
-                    slot.probed = now
-                    asyncio.create_task(_probe_addrs(slot))
-            if s == "connected" or not slot.addrs:
-                slot.last_seen = now
-            elif now - slot.last_seen > RETRY_SEC:
-                print(f"slot {slot.slot_id} ({slot.hci}) {RETRY_SEC}s 동안 연결 안 됨: 자리 재생성", flush=True)
-                schedule_recreate(slot, recreate_slot, slot, reason="retry")
-                continue
-            if s == "connected":
-                push_slot_input(slot, now=now, neutral=neutral)
-                push_slot_imu(slot, now=now)
+        try:
+            now = time.monotonic()
+            for slot in slots:
+                if slot.recreating:
+                    continue
+                s = slot_state(slot)
+                if s == "crashed" and not slot.failed:
+                    errs = nx.state.get(slot.idx, {}).get("errors")
+                    print(f"slot {slot.slot_id} ({slot.hci}) crashed: {errs}", flush=True)
+                    schedule_recreate(slot, recreate_slot, slot, reason="crashed")
+                    continue
+                # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 그 자리만 재생성해 다시 시도 (페어링 대기 중엔 제외)
+                if s == "connected":
+                    if slot.pair:
+                        slot.pair = False  # 새 종류로 등록 끝: 다음 시작부터는 재접속
+                        ensure_cfg_slot(slot.slot_id)["pair"] = False
+                        save_cfg()
+                    if not slot.addrs and now - slot.probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시도가 돌게 주소 확보
+                        slot.probed = now
+                        _spawn_bg(_probe_addrs(slot))
+                if s == "connected" or (not slot.addrs and not slot.failed):
+                    slot.last_seen = now
+                elif now - slot.last_seen > RETRY_SEC:
+                    print(f"slot {slot.slot_id} ({slot.hci}) {RETRY_SEC}s 동안 연결 안 됨: 자리 재생성", flush=True)
+                    schedule_recreate(slot, recreate_slot, slot, reason="retry")
+                    continue
+                if s == "connected":
+                    push_slot_input(slot, now=now, neutral=neutral)
+                    push_slot_imu(slot, now=now)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            traceback.print_exc()
         await asyncio.sleep(1 / HZ)
 
 
@@ -1044,16 +1083,21 @@ def _detach_conn_on_loop(loop, conn, fd):
             pass
 
 
+def _reset_rumble_on_loop(slot, loop, conn, fd):
+    _cancel_tail_timer(slot)
+    _detach_conn_on_loop(loop, conn, fd)
+    slot.rumble_buf.clear()
+    slot.last_raw_rumble = None
+    if slot.rumble_dec is not None:
+        slot.rumble_dec.reset()
+
+
 def detach_rumble_reader(slot):
     """슬롯의 진동 파이프 리더·디코더 상태를 정리 (스레드·루프 모두 안전)."""
     conn = slot.rumble_conn
     fd = slot.rumble_fd
     slot.rumble_conn = None
     slot.rumble_fd = None
-    slot.rumble_buf.clear()
-    slot.last_raw_rumble = None
-    if slot.rumble_dec is not None:
-        slot.rumble_dec.reset()
     loop = _event_loop
     if loop is not None and not loop.is_closed():
         try:
@@ -1061,14 +1105,14 @@ def detach_rumble_reader(slot):
         except RuntimeError:
             running = None
         if running is loop:
-            _cancel_tail_timer(slot)
-            _detach_conn_on_loop(loop, conn, fd)
+            _reset_rumble_on_loop(slot, loop, conn, fd)
         else:
-            loop.call_soon_threadsafe(_cancel_tail_timer, slot)
-            loop.call_soon_threadsafe(_detach_conn_on_loop, loop, conn, fd)
+            try:
+                loop.call_soon_threadsafe(_reset_rumble_on_loop, slot, loop, conn, fd)
+            except RuntimeError:
+                _reset_rumble_on_loop(slot, None, conn, fd)
     else:
-        _cancel_tail_timer(slot)
-        _detach_conn_on_loop(None, conn, fd)
+        _reset_rumble_on_loop(slot, None, conn, fd)
 
 
 def attach_rumble_reader(slot, loop=None):
@@ -1174,7 +1218,7 @@ def dispatch_rumble(slot, quad, now=None, *, force=False):
     if ws_targets:
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(_send_ws_many(ws_targets, msg))
+            _spawn_bg(_send_ws_many(ws_targets, msg), loop=loop)
         except RuntimeError:
             pass
     return msg
@@ -1248,37 +1292,42 @@ def _on_rumble_readable(slot, conn, fd):
 async def rumble_watch():
     # 파이프 활성 시: 끊김 정지·60ms 유지 전송 감시; 파이프 없는 자리는 state["rumble"] 200Hz 폴링 폴백
     while True:
-        now = time.monotonic()
         has_fallback = False
         any_active = False
-        for slot in slots:
-            if slot.recreating or slot_state(slot) != "connected":
-                _cancel_tail_timer(slot)
-                slot.last_raw_rumble = None
-                if slot.rumble_dec is not None:
-                    slot.rumble_dec.reset()
+        try:
+            now = time.monotonic()
+            for slot in slots:
+                if slot.recreating or slot_state(slot) != "connected":
+                    _cancel_tail_timer(slot)
+                    slot.last_raw_rumble = None
+                    if slot.rumble_dec is not None:
+                        slot.rumble_dec.reset()
+                    if any(slot.last_rumble):
+                        dispatch_rumble(slot, [0, 0, 0, 0], now=now)
+                    continue
+                if slot.rumble_fd is None:
+                    has_fallback = True
+                    raw = nx.state.get(slot.idx, {}).get("rumble")
+                    if raw and raw != slot.last_raw_rumble:
+                        slot.last_raw_rumble = raw
+                        try:
+                            raw8 = bytes.fromhex(raw)
+                        except ValueError:
+                            raw8 = b""
+                        if len(raw8) == 8:
+                            process_rumble_packets(slot, [raw8], now=now)
+                if slot.rumble_tail is not None and slot.rumble_tail_handle is None and now >= slot.rumble_tail[1]:
+                    tail_quad, _ = slot.rumble_tail
+                    slot.rumble_tail = None
+                    dispatch_rumble(slot, tail_quad, now=now)
                 if any(slot.last_rumble):
-                    dispatch_rumble(slot, [0, 0, 0, 0], now=now)
-                continue
-            if slot.rumble_fd is None:
-                has_fallback = True
-                raw = nx.state.get(slot.idx, {}).get("rumble")
-                if raw and raw != slot.last_raw_rumble:
-                    slot.last_raw_rumble = raw
-                    try:
-                        raw8 = bytes.fromhex(raw)
-                    except ValueError:
-                        raw8 = b""
-                    if len(raw8) == 8:
-                        process_rumble_packets(slot, [raw8], now=now)
-            if slot.rumble_tail is not None and slot.rumble_tail_handle is None and now >= slot.rumble_tail[1]:
-                tail_quad, _ = slot.rumble_tail
-                slot.rumble_tail = None
-                dispatch_rumble(slot, tail_quad, now=now)
-            if any(slot.last_rumble):
-                any_active = True
-                if now - slot.rumble_sent_at >= RUMBLE_KEEPALIVE_SEC:
-                    dispatch_rumble(slot, slot.last_rumble, now=now)
+                    any_active = True
+                    if now - slot.rumble_sent_at >= RUMBLE_KEEPALIVE_SEC:
+                        dispatch_rumble(slot, slot.last_rumble, now=now)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            traceback.print_exc()
         if has_fallback:
             await asyncio.sleep(RUMBLE_FALLBACK_POLL_SEC)
         elif any_active:
@@ -1292,7 +1341,7 @@ async def class_guard():
     nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음."""
     while True:
         for slot in slots:
-            if slot.recreating or slot.addrs or slot_state(slot) == "connected":
+            if slot.recreating or slot.failed or slot.addrs or slot_state(slot) == "connected":
                 continue
             try:
                 p = await asyncio.create_subprocess_exec(
@@ -1331,7 +1380,7 @@ def status_msg(client_id=None, now=None):
             "state": st,
             "mode": slot.mode,
             "users": users,
-            "pairing": not slot.addrs and st != "connected",
+            "pairing": not slot.addrs and st != "connected" and not slot.failed,
             "claimed": {"claimers": claimers, "you": you_claimed},
         })
     s0 = slot_list[0] if slot_list else {"state": "unknown", "mode": "pro"}
@@ -1377,7 +1426,7 @@ async def handle_dc_offer(client_id, offer, sock):
     prev_pc = client_pcs.pop(client_id, None)
     client_dcs.pop(client_id, None)
     if prev_pc is not None:
-        asyncio.create_task(_close_pc(prev_pc))
+        _spawn_bg(_close_pc(prev_pc))
 
     # 외부 STUN 금지: iceServers=[] 로 호스트 후보만 수집
     pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
@@ -1478,7 +1527,7 @@ async def ws_handler(req):
                 if not isinstance(data, dict):
                     continue
                 if "dc_offer" in data:
-                    asyncio.create_task(handle_dc_offer(client_id, data["dc_offer"], sock))
+                    _spawn_bg(handle_dc_offer(client_id, data["dc_offer"], sock))
                     continue
                 if len(m.data) > 4096:
                     continue
@@ -1533,7 +1582,7 @@ async def ws_handler(req):
         pc = client_pcs.pop(client_id, None)
         client_dcs.pop(client_id, None)
         if pc is not None:
-            asyncio.create_task(_close_pc(pc))
+            _spawn_bg(_close_pc(pc))
         # 종료된 클라이언트의 입력·순번·IMU만 제거해 다른 사용자의 입력은 유지하고 즉시 반영
         affected = set()
         affected_imu = set()
@@ -1557,12 +1606,24 @@ async def ws_handler(req):
     return sock
 
 
+def _get_whep_session():
+    global _whep_session
+    if _whep_session is None or _whep_session.closed:
+        _whep_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+    return _whep_session
+
+
 async def whep(req):
-    async with aiohttp.ClientSession() as s:
-        async with s.post(WHEP, data=await req.read(),
+    body = await req.read()
+    try:
+        s = _get_whep_session()
+        async with s.post(WHEP, data=body,
                           headers={"Content-Type": "application/sdp"}) as r:
             return web.Response(status=r.status, body=await r.read(),
                                 content_type=r.content_type)
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+        print(f"WHEP 프록시 실패: {e}", flush=True)
+        return web.Response(status=502, text="WHEP upstream error")
 
 
 async def static(req):
@@ -1583,7 +1644,12 @@ async def start_pump(app):
 
 
 async def stop_pcs(app):
-    global _event_loop
+    global _event_loop, _whep_session
+    tasks = [t for k in ("pump", "rumble", "class") if (t := app.get(k)) is not None] + list(_bg_tasks)
+    for t in tasks:
+        t.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
     for slot in slots:
         detach_rumble_reader(slot)
         detach_imu_writer(slot)
@@ -1592,6 +1658,11 @@ async def stop_pcs(app):
     client_dcs.clear()
     if pcs:
         await asyncio.gather(*(_close_pc(pc) for pc in pcs), return_exceptions=True)
+    if _whep_session is not None:
+        sess = _whep_session
+        _whep_session = None
+        if not sess.closed:
+            await sess.close()
     _event_loop = None
 
 

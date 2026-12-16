@@ -38,6 +38,8 @@ def _install_stubs():
 
             fake_aio.WSMsgType = _WSMsgType
             fake_aio.ClientSession = _Dummy
+            fake_aio.ClientTimeout = _Dummy
+            fake_aio.ClientError = type("ClientError", (Exception,), {})
             fake_web.Application = _Dummy
             fake_web.WebSocketResponse = _Dummy
             fake_web.Response = _Dummy
@@ -231,13 +233,25 @@ def test_mode_switch_preserves_other_slot():
         assert slots[1].idx == idx1_keep
         assert slots[0].mode == "pro" and slots[0].pair is True
 
-        # 재생성 실패 시 최후 수단으로 os._exit(1) 호출
+        # 다중 자리(2개 이상) 재생성 실패 시 프로세스를 죽이지 않고 해당 자리만 crashed 유지, 다음 재시도에서 복구
         exits = []
         orig_exit = server.os._exit
         server.os._exit = lambda code: exits.append(code)
         try:
             fake.fail_create = True
-            server.recreate_slot(slots[1], reason="test_fail")
+            assert server.recreate_slot(slots[1], reason="test_fail") is None
+            assert exits == []
+            assert slots[1].failed is True and server.slot_state(slots[1]) == "crashed"
+            assert server.slot_state(slots[0]) == "connected"
+            fake.fail_create = False
+            assert server.recreate_slot(slots[1], reason="retry") is not None
+            assert slots[1].failed is False and server.slot_state(slots[1]) == "connected"
+
+            # 단일 자리는 컨테이너 재시작(restart: unless-stopped) 의도를 유지해 os._exit(1) 호출
+            single_fake = FakeNxbt(["/org/bluez/hci0"])
+            single_slots = server.init(nx_inst=single_fake)
+            single_fake.fail_create = True
+            server.recreate_slot(single_slots[0], reason="test_fail")
         finally:
             server.os._exit = orig_exit
             fake.fail_create = False
@@ -726,6 +740,45 @@ def test_imu_slot_apply_and_pipe():
             os.close(w_fd)
 
 
+def test_pump_survives_exception():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        server.init(nx_inst=fake)
+        calls = 0
+        orig_set = fake.set_controller_input
+
+        def _flaky_set(idx, pkt):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("simulated pump error")
+            orig_set(idx, pkt)
+
+        fake.set_controller_input = _flaky_set
+        orig_hz = server.HZ
+        server.HZ = 200
+
+        async def _run():
+            task = asyncio.create_task(server.pump())
+            for _ in range(50):
+                if calls >= 2:
+                    break
+                await asyncio.sleep(0.01)
+            assert calls >= 2 and not task.done()
+            task.cancel()
+            try:
+                await task
+                assert False, "CancelledError 가 전파돼야 함"
+            except asyncio.CancelledError:
+                pass
+
+        try:
+            asyncio.run(_run())
+        finally:
+            server.HZ = orig_hz
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
@@ -739,6 +792,7 @@ TESTS = [
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,
     test_imu_slot_apply_and_pipe,
+    test_pump_survives_exception,
 ]
 
 
