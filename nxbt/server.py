@@ -2,7 +2,6 @@
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
 from dataclasses import dataclass, field
-import importlib.util
 import inspect
 import json
 import math
@@ -12,24 +11,18 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import threading
 import time
 import traceback
+from urllib.parse import urlsplit
 
 import aiohttp
 from aiohttp import web
 import nxbt
 
-try:
-    import hd_rumble
-except ImportError:
-    _hr_path = Path(__file__).resolve().parent / "hd_rumble.py"
-    _hr_spec = importlib.util.spec_from_file_location("hd_rumble", _hr_path) if _hr_path.is_file() else None
-    if _hr_spec and _hr_spec.loader:
-        hd_rumble = importlib.util.module_from_spec(_hr_spec)
-        _hr_spec.loader.exec_module(hd_rumble)
-    else:
-        hd_rumble = None
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # 다른 폴더에서 불러와도(테스트) 옆의 hd_rumble 을 찾게
+import hd_rumble  # noqa: E402
 
 try:
     from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
@@ -53,6 +46,7 @@ VALID_BUTTONS = BUTTONS | {"LS", "RS"}
 HZ = 120            # nxbt 패킷은 1사이클만 유효: Pro 컨트롤러 주기로 계속 다시 넣어야 버튼이 유지됨
 STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트워크 끊김 시 버튼 눌린 채 고정 방지)
 USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
+PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
@@ -92,10 +86,6 @@ DEFAULT_LOWLAT = "on"
 LOWLAT_FILE = Path("/config/lowlat")
 
 
-def _new_rumble_decoder():
-    return hd_rumble.DualHdRumbleDecoder() if hd_rumble is not None else None
-
-
 @dataclass
 class Slot:
     """블루투스 어댑터 1개에 대응하는 컨트롤러 자리 상태."""
@@ -115,7 +105,7 @@ class Slot:
     rumble_conn: object = field(default=None, repr=False)
     rumble_fd: int | None = field(default=None, repr=False)
     rumble_buf: bytearray = field(default_factory=bytearray, repr=False)
-    rumble_dec: object = field(default_factory=_new_rumble_decoder, repr=False)
+    rumble_dec: object = field(default_factory=hd_rumble.DualHdRumbleDecoder, repr=False)
     rumble_seq: int = 0
     rumble_sent_at: float = 0.0
     rumble_tail: tuple[list[float], float] | None = field(default=None, repr=False)
@@ -305,50 +295,43 @@ def ensure_cfg_slot(slot_id):
     return cfg["slots"][slot_id]
 
 
-def read_quality():
+def _read_choice(path, allowed, default):
     try:
-        q = QUALITY_FILE.read_text().strip()
-        if q in QUALITIES:
-            return q
-    except OSError:
-        pass
-    return DEFAULT_QUALITY
-
-
-def set_quality(new):
-    if not isinstance(new, str) or new not in QUALITIES:
-        raise ValueError(new)
-    try:
-        QUALITY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = QUALITY_FILE.with_suffix(".tmp")
-        tmp.write_text(new + "\n")
-        os.replace(tmp, QUALITY_FILE)
-        print(f"화질 변경: {new}", flush=True)
-    except OSError as e:
-        print(f"화질 저장 실패: {e}", flush=True)
-
-
-def read_lowlat():
-    try:
-        v = LOWLAT_FILE.read_text().strip()
-        if v in LOWLAT_VALUES:
+        v = path.read_text().strip()
+        if v in allowed:
             return v
     except OSError:
         pass
-    return DEFAULT_LOWLAT
+    return default
+
+
+def _write_choice(path, allowed, new, label):
+    if not isinstance(new, str) or new not in allowed:
+        raise ValueError(new)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(new + "\n")
+        os.replace(tmp, path)
+        print(f"{label} 변경: {new}", flush=True)
+    except OSError as e:
+        print(f"{label} 저장 실패: {e}", flush=True)
+
+
+def read_quality():
+    return _read_choice(QUALITY_FILE, QUALITIES, DEFAULT_QUALITY)
+
+
+def set_quality(new):
+    _write_choice(QUALITY_FILE, QUALITIES, new, "화질")
+
+
+def read_lowlat():
+    return _read_choice(LOWLAT_FILE, LOWLAT_VALUES, DEFAULT_LOWLAT)
 
 
 def set_lowlat(new):
-    if not isinstance(new, str) or new not in LOWLAT_VALUES:
-        raise ValueError(new)
-    try:
-        LOWLAT_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = LOWLAT_FILE.with_suffix(".tmp")
-        tmp.write_text(new + "\n")
-        os.replace(tmp, LOWLAT_FILE)
-        print(f"저지연 인코딩 변경: {new}", flush=True)
-    except OSError as e:
-        print(f"저지연 인코딩 저장 실패: {e}", flush=True)
+    _write_choice(LOWLAT_FILE, LOWLAT_VALUES, new, "저지연 인코딩")
 
 
 def make_packet():
@@ -400,32 +383,6 @@ def parse_seat(data, count=None):
             raise ValueError("seat")
         out.add(item)
     return out
-
-
-def rumble_amp(hexstr):
-    """Switch HD 진동 8바이트(왼4·오른4) → 각 쪽 세기 0..1.
-    한 쪽 4바이트: [1] 비트1-7 = 고주파 세기(최대 0xC8), [3] = 0x40 + 저주파 세기(최대 0x72)."""
-    b = bytes.fromhex(hexstr)
-    side = lambda x: min(1.0, max((x[1] & 0xFE) / 200, (x[3] - 0x40) / 50, 0))
-    return [round(side(b[:4]), 2), round(side(b[4:8]), 2)]
-
-
-assert rumble_amp("0001404000014040") == [0, 0]  # 중립
-assert rumble_amp("00c9407200014040") == [1.0, 0]
-
-
-def rumble_bands(hexstr):
-    """같은 8바이트 → [저주파 세기, 고주파 세기] 0..1 (양쪽 중 큰 값).
-    패드 dual-rumble 의 강한 모터 = 저주파(묵직함), 약한 모터 = 고주파(잘게 떨림)에 대응."""
-    b = bytes.fromhex(hexstr)
-    lf = max(min(1.0, max((x[3] - 0x40) / 50, 0)) for x in (b[:4], b[4:8]))
-    hf = max(min(1.0, (x[1] & 0xFE) / 200) for x in (b[:4], b[4:8]))
-    return [round(lf, 2), round(hf, 2)]
-
-
-assert rumble_bands("0001404000014040") == [0, 0]
-assert rumble_bands("00c9407200014040") == [1.0, 1.0]
-assert rumble_bands("0001405900c84040") == [0.5, 1.0]  # 왼쪽 저주파 반, 오른쪽 고주파 최대
 
 
 def clamp(v):
@@ -1022,6 +979,7 @@ def apply_client_input(client_id, data, now=None):
 
 async def pump():
     neutral = make_packet()
+    fails = 0
     while True:
         try:
             now = time.monotonic()
@@ -1052,10 +1010,17 @@ async def pump():
                 if s == "connected":
                     push_slot_input(slot, now=now, neutral=neutral)
                     push_slot_imu(slot, now=now)
+            fails = 0
         except asyncio.CancelledError:
             raise
         except Exception:
-            traceback.print_exc()
+            fails += 1
+            if fails == 1:  # 같은 예외가 이어지는 동안은 처음 한 번만 기록
+                traceback.print_exc()
+            if fails >= PUMP_FAIL_LIMIT:
+                # nxbt 관리 프로세스가 죽은 경우 등: 살아 있어도 조작이 안 되므로 restart: unless-stopped 로 복구
+                print(f"pump {fails}회 연속 실패 → 프로세스 재시작", flush=True)
+                os._exit(1)
         await asyncio.sleep(1 / HZ)
 
 
@@ -1088,8 +1053,7 @@ def _reset_rumble_on_loop(slot, loop, conn, fd):
     _detach_conn_on_loop(loop, conn, fd)
     slot.rumble_buf.clear()
     slot.last_raw_rumble = None
-    if slot.rumble_dec is not None:
-        slot.rumble_dec.reset()
+    slot.rumble_dec.reset()
 
 
 def detach_rumble_reader(slot):
@@ -1144,33 +1108,26 @@ def decode_rumble_packets(slot, packets):
     quad = [left_amp, right_amp, strong, weak] (0..1)."""
     if not packets:
         return None
-    if slot.rumble_dec is None or hd_rumble is None:
-        hexstr = packets[-1].hex()
-        return (rumble_amp(hexstr) + rumble_bands(hexstr), None)
-    try:
-        all_pairs = []
-        last_pkt_pairs = None
-        for raw8 in packets:
-            pairs = slot.rumble_dec.decode(raw8)
-            if pairs:
-                all_pairs.extend(pairs)
-                last_pkt_pairs = pairs
-        if not all_pairs:
-            return None
-        tail_amp, tail_lh = hd_rumble.peak_samples([all_pairs[-1]])
-        tail_quad = tail_amp + tail_lh
-        # 마지막 패킷 자체가 0 정지이고 현재 진동 중이면 15ms 피크 유지 없이 즉시 정지
-        if last_pkt_pairs is not None and any(slot.last_rumble):
-            last_amp, last_lh = hd_rumble.peak_samples(last_pkt_pairs)
-            if not any(last_amp) and not any(last_lh):
-                return ([0.0, 0.0, 0.0, 0.0], None)
-        # 15ms 안의 최대 3샘플 중 피크를 사용
-        peak_amp, peak_lh = hd_rumble.peak_samples(all_pairs[-3:])
-        peak_quad = peak_amp + peak_lh
-        return (peak_quad, tail_quad if tail_quad != peak_quad else None)
-    except Exception:
-        hexstr = packets[-1].hex()
-        return (rumble_amp(hexstr) + rumble_bands(hexstr), None)
+    all_pairs = []
+    last_pkt_pairs = None
+    for raw8 in packets:
+        pairs = slot.rumble_dec.decode(raw8)
+        if pairs:
+            all_pairs.extend(pairs)
+            last_pkt_pairs = pairs
+    if not all_pairs:
+        return None
+    tail_amp, tail_lh = hd_rumble.peak_samples([all_pairs[-1]])
+    tail_quad = tail_amp + tail_lh
+    # 마지막 패킷 자체가 0 정지이고 현재 진동 중이면 15ms 피크 유지 없이 즉시 정지
+    if last_pkt_pairs is not None and any(slot.last_rumble):
+        last_amp, last_lh = hd_rumble.peak_samples(last_pkt_pairs)
+        if not any(last_amp) and not any(last_lh):
+            return ([0.0, 0.0, 0.0, 0.0], None)
+    # 15ms 안의 최대 3샘플 중 피크를 사용
+    peak_amp, peak_lh = hd_rumble.peak_samples(all_pairs[-3:])
+    peak_quad = peak_amp + peak_lh
+    return (peak_quad, tail_quad if tail_quad != peak_quad else None)
 
 
 async def _send_ws_many(socks, msg):
@@ -1300,8 +1257,7 @@ async def rumble_watch():
                 if slot.recreating or slot_state(slot) != "connected":
                     _cancel_tail_timer(slot)
                     slot.last_raw_rumble = None
-                    if slot.rumble_dec is not None:
-                        slot.rumble_dec.reset()
+                    slot.rumble_dec.reset()
                     if any(slot.last_rumble):
                         dispatch_rumble(slot, [0, 0, 0, 0], now=now)
                     continue
@@ -1500,8 +1456,20 @@ async def handle_dc_offer(client_id, offer, sock):
                 pass
 
 
+def same_origin(req):
+    """다른 사이트의 페이지가 보낸 요청 차단: 브라우저가 붙인 Origin 의 호스트가 요청 Host 와 같아야 함.
+    Origin 이 없는 요청(브라우저가 아닌 클라이언트)은 통과. 프록시 뒤에서는 X-Forwarded-Host 도 인정."""
+    origin = req.headers.get("Origin")
+    if not origin:
+        return True
+    host = urlsplit(origin).netloc.lower()
+    return host in {h.lower() for h in (req.host, req.headers.get("X-Forwarded-Host")) if h}
+
+
 async def ws_handler(req):
     global _next_client_id
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
     # WebRTC SDP offer 수용을 위해 max_msg_size=65536 (일반 메시지는 아래에서 4096B 제한)
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
     await sock.prepare(req)
@@ -1614,6 +1582,8 @@ def _get_whep_session():
 
 
 async def whep(req):
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
     body = await req.read()
     try:
         s = _get_whep_session()

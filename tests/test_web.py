@@ -1,0 +1,147 @@
+"""웹 UI 브라우저 검사 (Playwright Chromium). playwright 가 없으면 건너뜀.
+서버 없이 nxbt/web 정적 파일만 띄우고, 필요한 검사는 WebSocket·RTCPeerConnection 을 가짜로 바꿔 전송 경로를 본다."""
+import functools
+import http.server
+import json
+from pathlib import Path
+import threading
+
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+WEB = Path(__file__).resolve().parent.parent / "nxbt" / "web"
+
+INIT = """
+try { localStorage.setItem('autoFullscreen', '0'); } catch {}
+window.__wl = 0;
+try { Object.defineProperty(navigator, 'wakeLock', { configurable: true,
+  value: { request: async () => { window.__wl++; return { release() {} }; } } }); } catch {}
+"""
+# 열리자마자 OPEN 이 되고 보낸 것만 기록하는 가짜 전송로
+FAKE_NET = """
+window.__sent = []; window.__wsCount = 0;
+class FakeWS { constructor() { window.__wsCount++; this.readyState = 1; setTimeout(() => this.onopen && this.onopen(), 0); }
+  send(d) { window.__sent.push(['ws', d]); } close() { this.readyState = 3; } }
+FakeWS.OPEN = 1; window.WebSocket = FakeWS;
+class FakePC { constructor() { this.iceGatheringState = 'complete'; this.connectionState = 'new';
+    this.signalingState = 'have-local-offer'; this.localDescription = { type: 'offer', sdp: 'v=0' }; }
+  addTransceiver() {} async createOffer() { return {}; } async setLocalDescription() {} async setRemoteDescription() {}
+  createDataChannel() { return { readyState: 'open', send(d) { window.__sent.push(['dc', d]); }, close() {} }; }
+  close() {} async getStats() { return new Map(); } }
+window.RTCPeerConnection = FakePC;
+"""
+
+
+class _Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):  # /whep: 영상 서버 없음
+        self.send_response(502)
+        self.end_headers()
+
+
+@pytest.fixture(scope="module")
+def base():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Handler, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+def _open(browser, url, init=INIT, **ctx_kw):
+    ctx = browser.new_context(**ctx_kw)
+    ctx.add_init_script(init)
+    page = ctx.new_page()
+    page.goto(url)
+    page.click("#start")
+    return ctx, page
+
+
+def test_button_press_also_goes_over_ws(browser, base):
+    """짧은 탭: 누름 패킷이 DC(UDP, 재전송 없음)뿐 아니라 WS 로도 같은 seq 로 나가야 함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(300)
+    page.evaluate("window.__sent.length = 0")
+    page.keyboard.down("Enter")
+    page.wait_for_timeout(40)
+    page.keyboard.up("Enter")
+    page.wait_for_timeout(60)
+    sent = [(via, json.loads(d)) for via, d in page.evaluate("window.__sent")]
+    press = {via: m["seq"] for via, m in sent if m.get("b") == ["A"]}
+    release = {via for via, m in sent if m.get("b") == []}
+    ctx.close()
+    assert set(press) == {"dc", "ws"} and press["dc"] == press["ws"]
+    assert release == {"dc", "ws"}
+
+
+SET_HIDDEN = """(h) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+
+
+def test_wake_lock_requested_again_after_return(browser, base):
+    """앱 전환 뒤 돌아오면 화면 꺼짐 방지를 다시 요청해야 함 (숨겨질 때 브라우저가 해제)."""
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.__wl") == 1
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate(SET_HIDDEN, False)
+    page.wait_for_timeout(100)
+    count = page.evaluate("window.__wl")
+    ctx.close()
+    assert count == 2
+
+
+def test_silent_websocket_is_replaced(browser, base):
+    """서버가 4초 넘게 아무것도 보내지 않는 WebSocket 은 버리고 새로 연결해야 함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(2500)
+    early = page.evaluate("window.__wsCount")
+    page.wait_for_timeout(4500)
+    late = page.evaluate("window.__wsCount")
+    ctx.close()
+    assert early == 1 and late == 2
+
+
+SEAT_BAR = """() => {
+  const v = document.getElementById('video').getBoundingClientRect();
+  let w = v.width, h = v.width * 9 / 16; if (h > v.height) { h = v.height; w = h * 16 / 9; }
+  const c = { l: v.left + (v.width - w) / 2, t: v.top + (v.height - h) / 2 }; c.r = c.l + w; c.b = c.t + h;
+  const e = document.getElementById('seatBar'), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+  return { overlap: Math.max(0, Math.min(b.right, c.r) - Math.max(b.left, c.l)) * Math.max(0, Math.min(b.bottom, c.b) - Math.max(b.top, c.t)),
+           opacity: Number(cs.opacity), pointerEvents: cs.pointerEvents };
+}"""
+
+
+def _seat_bar(browser, base, width, height, touch, wait_ms):
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": width, "height": height}, has_touch=touch, is_mobile=touch)
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.wait_for_timeout(wait_ms)
+    out = page.evaluate(SEAT_BAR)
+    ctx.close()
+    return out
+
+
+def test_seat_bar_below_video_in_portrait(browser, base):
+    """세로 + 화면 컨트롤러: 자리 전환 바는 영상과 겹치지 않고 계속 누를 수 있어야 함."""
+    bar = _seat_bar(browser, base, 390, 844, True, 3600)
+    assert bar["overlap"] == 0 and bar["opacity"] > 0 and bar["pointerEvents"] != "none"
+
+
+def test_seat_bar_hides_over_video_when_idle(browser, base):
+    """영상이 화면을 채우는 모양: 플레이 중 3초 뒤 사라지고 탭도 받지 않아야 함."""
+    for width, height, touch in ((844, 390, True), (1280, 720, False), (800, 721, True)):
+        bar = _seat_bar(browser, base, width, height, touch, 3600)
+        assert bar["opacity"] == 0 and bar["pointerEvents"] == "none", (width, height, bar)

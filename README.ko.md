@@ -312,7 +312,7 @@ Intel VAAPI 대신 CPU로 인코딩하려면(미검증, CPU 사용량과 지연 
   sudo tailscale serve --bg http://127.0.0.1:8080
   ```
 
-- **리버스 프록시** (Caddy, nginx 등): HTTPS(`/ws` WebSocket 업그레이드 포함)를 `http://127.0.0.1:8080`으로 프록시하고 WebRTC 미디어용 `8189/udp`와 `aiortc` 입력 DataChannel용 호스트 UDP를 허용합니다(UDP가 막히면 입력이 `/ws`로 폴백). LAN 외부에서 접근 가능하다면 프록시에 인증을 반드시 적용하세요.
+- **리버스 프록시** (Caddy, nginx 등): HTTPS(`/ws` WebSocket 업그레이드 포함)를 `http://127.0.0.1:8080`으로 프록시하고 WebRTC 미디어용 `8189/udp`와 `aiortc` 입력 DataChannel용 호스트 UDP를 허용합니다(UDP가 막히면 입력이 `/ws`로 폴백). LAN 외부에서 접근 가능하다면 프록시에 인증을 반드시 적용하세요. 브리지는 다른 사이트의 페이지가 보낸 `/ws`·`/whep` 요청을 거절하므로(요청의 `Origin`이 `Host`와 다르면 403), 프록시가 원래 `Host`를 그대로 넘기거나 `X-Forwarded-Host`를 붙여야 합니다(nginx: `proxy_set_header Host $host;`).
 
 ## 문제 해결
 

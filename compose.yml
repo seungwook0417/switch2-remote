@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
 
   mediamtx:
-    image: bluenviron/mediamtx:1
+    image: bluenviron/mediamtx:1.22.1
     network_mode: host
     environment:
       MTX_RTSPADDRESS: 127.0.0.1:8554
@@ -35,7 +35,7 @@ services:
     build: ./encoder
     network_mode: host
     devices:
-      - /dev/video0
+      - ${VIDEO_DEVICE:-/dev/video0}
       - /dev/dri
       - /dev/snd
     environment:
