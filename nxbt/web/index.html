@@ -502,6 +502,14 @@
         <option value="720p30" data-i18n="qualityOpt_720p30">720p 30fps · 2.5Mbps (저대역)</option>
       </select>
     </div>
+    <div class="field">
+      <label for="jbufSel" data-i18n="jbufLabel">수신 버퍼</label>
+      <select id="jbufSel" name="jbuf">
+        <option value="auto" data-i18n="jbufOpt_auto">자동 (와이파이 20ms · 이동통신 40ms)</option>
+        <option value="20" data-i18n="jbufOpt_20">20ms (지연 우선)</option>
+        <option value="40" data-i18n="jbufOpt_40">40ms (끊김 줄이기)</option>
+      </select>
+    </div>
     <div class="switch-block">
       <label class="toggle-field" for="lowlatOpt">
         <span data-i18n="lowlatToggle">저지연 인코딩</span>
