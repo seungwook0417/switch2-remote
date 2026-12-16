@@ -8,6 +8,14 @@
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
 
+**추천 구성: iPad + DualSense.** 화면 컨트롤러보다 실물 패드가 편합니다.
+
+1. DualSense의 **PS + Create**를 라이트 바가 깜빡일 때까지 길게 누른 뒤, iPad **설정 → Bluetooth**에서 선택합니다(iPadOS 14.5 이상).
+2. Safari에서 **HTTPS** 주소로 페이지를 열고(브라우저가 물리 게임패드에 요구, [원격 접속](#원격-접속) 참고) 홈 화면에 추가합니다.
+3. DualSense의 아무 버튼이나 누르면 자동으로 인식되고 화면 컨트롤러는 숨겨집니다.
+
+HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 진동이 동작하지 않습니다. 버튼 매핑과 알려진 제한은 [사용법](docs/usage.ko.md#ipad--dualsense)에 있습니다.
+
 > **커스텀 펌웨어 설치나 본체 개조가 필요 없습니다.** 정식 펌웨어 그대로의 Switch 2에서 동작합니다. 영상은 HDMI 출력을 캡처보드로 받고, 입력은 일반 블루투스 컨트롤러로 연결되므로 Switch에는 아무것도 설치하지 않습니다.
 
 ## 주요 기능

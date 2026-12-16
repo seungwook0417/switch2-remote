@@ -8,6 +8,14 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Li
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="The Switch 2 HOME menu streamed to a phone browser in landscape, with the on-screen controller over the picture" width="820"></p>
 
+**Recommended setup: iPad + DualSense.** A real controller is more comfortable than the on-screen one.
+
+1. Hold **PS + Create** on the DualSense until the light bar flashes, then select it in **Settings → Bluetooth** on the iPad (iPadOS 14.5 or later).
+2. Open the page in Safari over **HTTPS** (browsers need it for physical gamepads, see [Remote access](#remote-access)) and add it to the Home Screen.
+3. Press any button on the DualSense. It is picked up automatically and the on-screen controller hides.
+
+HOME is **Create + Options**, and controller rumble does not work in iPad Safari. Button mapping and known limits are in [Usage](docs/usage.md#ipad--dualsense).
+
 > **No custom firmware, no console modification.** It works with a stock Switch 2 on its official firmware: video comes from the HDMI output through a capture card, and input arrives as a regular Bluetooth controller. Nothing is installed on the Switch.
 
 ## Features
