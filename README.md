@@ -124,10 +124,10 @@ Measured on our own setup (1080p60, low-latency encoding on, receive buffer 20 m
 
 | Client | Network | Video delay | Input delay | Glass-to-glass |
 |---|---|---|---|---|
-| Desktop Chrome, Windows PC, wired | LAN | about 10 ms (buffer 10 + decode <1 + network <1) | not measured | not measured |
-| Desktop Chrome, Windows PC, wired | Tailscale, direct connection on the same LAN | about 11 ms (buffer 10 + decode <1 + network 1) | not measured | not measured |
+| Desktop Chrome, Windows PC, wired | LAN | about 10 ms (buffer 10 + decode <1 + network <1) | about 1 ms | not measured |
+| Desktop Chrome, Windows PC, wired | Tailscale, direct connection on the same LAN | about 11 ms (buffer 10 + decode <1 + network 1) | about 1 ms | not measured |
 
-Each row is a 20-second average while only receiving video. Your numbers depend on your network and device: read them under **Settings → Diagnostics**, and see [Measuring latency](docs/latency.md) for what they mean and how to measure glass-to-glass delay with a phone's slow-motion camera.
+Video is a 20-second average while only receiving video. Input is half the median of 20 pings over the WebSocket path, to the server only (Bluetooth to the Switch adds about 8–16 ms). Your numbers depend on your network and device: read them under **Settings → Diagnostics**, and see [Measuring latency](docs/latency.md) for what they mean and how to measure glass-to-glass delay with a phone's slow-motion camera.
 
 ## Troubleshooting
 
