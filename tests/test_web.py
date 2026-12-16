@@ -81,3 +81,23 @@ def test_button_press_also_goes_over_ws(browser, base):
     ctx.close()
     assert set(press) == {"dc", "ws"} and press["dc"] == press["ws"]
     assert release == {"dc", "ws"}
+
+
+SET_HIDDEN = """(h) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+  document.dispatchEvent(new Event('visibilitychange'));
+}"""
+
+
+def test_wake_lock_requested_again_after_return(browser, base):
+    """앱 전환 뒤 돌아오면 화면 꺼짐 방지를 다시 요청해야 함 (숨겨질 때 브라우저가 해제)."""
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.__wl") == 1
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate(SET_HIDDEN, False)
+    page.wait_for_timeout(100)
+    count = page.evaluate("window.__wl")
+    ctx.close()
+    assert count == 2

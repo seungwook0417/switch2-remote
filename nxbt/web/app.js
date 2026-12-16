@@ -2488,6 +2488,8 @@ document.addEventListener('visibilitychange', () => {
   } else {
     // 재생 중 앱 전환에서 돌아왔을 때 영상이 붙어 있지 않으면 기다리지 않고 바로 다시 연결
     if (document.body.classList.contains('playing') && pc?.connectionState !== 'connected') restartVideo(0);
+    // 화면 꺼짐 방지는 페이지가 숨겨질 때 브라우저가 풀어 버리므로 돌아오면 다시 요청
+    if (document.body.classList.contains('playing')) navigator.wakeLock?.request('screen').catch(() => {});
     syncInputLoop();
     syncMotionSendLoop();
     if (statsOn) startRvfc();
