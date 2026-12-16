@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
+      fail-fast: false   # 한 이미지의 일시적 실패가 다른 이미지 빌드를 취소하지 않게
       matrix:
         image: [nxbt, encoder]
     steps:
