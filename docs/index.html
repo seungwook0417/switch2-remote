@@ -3,53 +3,172 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>switch2-remote: play a Switch 2 from a browser</title>
-<meta name="description" content="Play a Switch 2 from the browser on your phone, tablet, or PC. A Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
+<title>switch2-remote: play your Switch&nbsp;2 in a browser</title>
+<meta name="description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
 <meta property="og:title" content="switch2-remote">
-<meta property="og:description" content="Play a Switch 2 from the browser on your phone, tablet, or PC: low-latency WebRTC video, Bluetooth controller emulation, no console modification.">
+<meta property="og:description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
 <meta property="og:type" content="website">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
-<style>
-:root{--bg:#f6f7f9;--fg:#16181d;--mut:#575e69;--line:#cfd5dd;--btn:#fff;--acc:#0a66c2;--acc-fg:#fff;--focus:#0a66c2}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--fg:#e8edf2;--mut:#a2abb6;--line:#3a434e;--btn:#171c23;--acc:#5aa9ff;--acc-fg:#0e1116;--focus:#5aa9ff}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:960px;margin:0 auto;padding:clamp(16px,4vw,48px) clamp(16px,4vw,32px) 32px}
-.hero{display:block;width:100%;height:auto;border-radius:16px}
-@media (min-width:600px){h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
-h1{margin:0 0 16px;font-size:32px;line-height:1.2}
-.lead{margin:28px 0 8px;font-size:clamp(18px,2.4vw,21px);max-width:60ch;text-wrap:pretty}
-.note{margin:0 0 28px;color:var(--mut);max-width:60ch}
-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
-nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border:1px solid var(--line);border-radius:10px;background:var(--btn);color:var(--fg);text-decoration:none;font-weight:600;touch-action:manipulation}
-nav a:hover{border-color:var(--mut)}
-nav a.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
-nav a.primary:hover{filter:brightness(1.08)}
-a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}
-footer a{color:inherit}
-</style>
+<link rel="alternate" hreflang="ko" href="ko/">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/keys.js" defer></script>
 </head>
 <body>
-<main>
-<h1 translate="no">switch2-remote</h1>
-<img class="hero" fetchpriority="high" src="images/wiki/hero.svg" width="1280" height="460" alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone; input from the phone goes back to the Switch over Bluetooth.">
-<p class="lead">A small Linux box next to the dock streams the Switch 2 picture to your browser over WebRTC and acts as a Bluetooth controller, so you can play from a phone, tablet, or PC.</p>
-<p class="note">Nothing is installed on the Switch and the console is not modified. Open source, MIT licensed.</p>
-<nav aria-label="Documentation">
-<ul>
-<li><a class="primary" href="https://github.com/seungwook0417/switch2-remote/wiki">Read the Wiki</a></li>
-<li><a href="https://github.com/seungwook0417/switch2-remote/wiki/Home-ko" lang="ko" hreflang="ko">한국어 위키</a></li>
-<li><a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation</a></li>
-<li><a href="https://github.com/seungwook0417/switch2-remote">GitHub Repository</a></li>
-<li><a href="https://github.com/seungwook0417/switch2-remote/releases/latest">Latest Release</a></li>
-</ul>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+<a class="name" href="./" translate="no">switch2-remote</a>
+<nav aria-label="Site">
+<a href="#install">Install</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">User Guide</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="ko/" lang="ko" hreflang="ko">한국어</a>
 </nav>
-<footer>
+</header>
+<main id="main">
+<div class="wrap hero">
+<div class="hero-grid">
+<h1>Play Switch&nbsp;2 in a browser</h1>
+<div>
+<p class="lead">A small Linux box next to the dock streams the picture to your phone, tablet, or PC and acts as a Bluetooth controller for the Switch. Nothing is installed on the console or on the device you play from.</p>
+<div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Install Guide</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">Download v0.4.0</a></div>
+<p class="meta">Open source (MIT) · English and Korean UI · x86-64 Linux host with Docker</p>
+</div>
+</div>
+<img class="scene" src="images/wiki/hero.svg" width="1280" height="320" fetchpriority="high" alt="A Switch&nbsp;2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone’s on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.">
+</div>
+<section class="field why" aria-labelledby="why"><div class="wrap">
+<h2 id="why">No mods, no app, no cloud</h2>
+<ul>
+<li><h3>The console stays stock</h3><p>Video comes from the dock’s HDMI output through a capture card, and input arrives as an ordinary Bluetooth controller. No custom firmware, nothing installed on the Switch.</p></li>
+<li><h3>Made for the Switch&nbsp;2</h3><p>Built and tested with a Switch&nbsp;2 in its dock. The page can even wake the console from sleep, by replaying the signal of one of your own Switch&nbsp;2 controllers, recorded once.</p></li>
+<li><h3>Runs on your own box</h3><p>Three Docker containers on a Linux host next to the Switch. There is no account, and the page stays on your LAN or tailnet unless you open it up yourself.</p></li>
+<li><h3>Just a browser</h3><p>Phone, tablet, or PC, with a gamepad, the touch screen, or a keyboard. Add the page to the Home Screen and it opens fullscreen like an app.</p></li>
+</ul>
+</div></section>
+<section aria-labelledby="screens"><div class="wrap">
+<h2 id="screens">What you see on the phone</h2>
+<p class="intro">The game fills the screen, the controller sits on top, and everything else is one tap away.</p>
+<div class="shots"><div>
+<figure><img src="images/site/play-landscape.webp" width="1600" height="720" alt="Phone in landscape: the picture fills the screen, with the on-screen controller over it and the status line reading Switch: Connected, Video: Live, Input: UDP" loading="lazy" decoding="async"><figcaption>Landscape: the controller sits over the picture.</figcaption></figure>
+<div class="pair">
+<figure><img src="images/site/settings.webp" width="1600" height="720" alt="Settings home in two columns: quality preset, auto quality, and stats overlay on the left, sections with their current values on the right" loading="lazy" decoding="async"><figcaption>Settings: what you change most comes first.</figcaption></figure>
+<figure><img src="images/controller-only.webp" width="1600" height="720" alt="Controller Only mode: no video, only the on-screen controller and the status line reading Video: Off" loading="lazy" decoding="async"><figcaption>Controller Only: a pad for when you watch the TV.</figcaption></figure>
+</div></div><figure class="tall"><img src="images/site/play-portrait.webp" width="800" height="1720" alt="Phone in portrait: the picture at the top, the status line and buttons below it, and the on-screen controller underneath" loading="lazy" decoding="async"><figcaption>Portrait: the controls move below the picture.</figcaption></figure></div>
+</div></section>
+<section class="field" aria-labelledby="keys"><div class="wrap">
+<h2 id="keys">Your keyboard is a controller too</h2>
+<p class="intro">On a PC the keyboard plays without any setup. These are the default keys. Click the controller, then press W A S D, the arrow keys, or Enter. On a touch screen, tap a key.</p>
+<div class="keys" data-keys>
+<div><div class="stage" data-stage><svg class="pad" viewBox="0 0 640 330" role="img" aria-label="Controller buttons that light up for the key you press">
+<path class="body" d="M150 70H490C585 70 632 150 622 232C614 296 556 318 516 284L468 244H172L124 284C84 318 26 296 18 232C8 150 55 70 150 70Z"/>
+<rect class="b" data-b="ZL" x="104" y="8" width="112" height="26" rx="9"/><text x="160" y="21">ZL</text>
+<rect class="b" data-b="L" x="114" y="40" width="96" height="22" rx="8"/><text x="162" y="51">L</text>
+<rect class="b" data-b="ZR" x="424" y="8" width="112" height="26" rx="9"/><text x="480" y="21">ZR</text>
+<rect class="b" data-b="R" x="430" y="40" width="96" height="22" rx="8"/><text x="478" y="51">R</text>
+<circle class="b" data-b="MINUS" cx="262" cy="110" r="15"/><text x="262" y="110">−</text>
+<circle class="b" data-b="PLUS" cx="378" cy="110" r="15"/><text x="378" y="110">+</text>
+<rect class="b" data-b="CAP" x="248" y="138" width="28" height="28" rx="6"/>
+<circle class="b" data-b="HOME" cx="378" cy="152" r="15"/><text x="378" y="152" style="font-size:11px">⌂</text>
+<circle class="b" cx="160" cy="140" r="40"/><circle class="knob" data-b="LS" cx="160" cy="140" r="26"/>
+<g><rect class="b" data-b="DU" x="236" y="186" width="30" height="34" rx="5"/><rect class="b" data-b="DD" x="236" y="248" width="30" height="34" rx="5"/>
+<rect class="b" data-b="DL" x="200" y="219" width="36" height="30" rx="5"/><rect class="b" data-b="DR" x="266" y="219" width="36" height="30" rx="5"/></g>
+<circle class="b" data-b="X" cx="486" cy="104" r="19"/><text x="486" y="104">X</text>
+<circle class="b" data-b="Y" cx="450" cy="140" r="19"/><text x="450" y="140">Y</text>
+<circle class="b" data-b="A" cx="522" cy="140" r="19"/><text x="522" y="140">A</text>
+<circle class="b" data-b="B" cx="486" cy="176" r="19"/><text x="486" y="176">B</text>
+<circle class="b" cx="400" cy="234" r="40"/><circle class="knob" data-b="RS" cx="400" cy="234" r="26"/>
+<rect class="b" data-b="SHAKE" x="266" y="292" width="108" height="30" rx="15"/><text x="320" y="307" style="font-size:13px">Shake</text>
+</svg></div>
+<p class="out" data-out data-hint="Click the controller and press a key, or tap a key below." aria-live="polite" hidden></p>
+<p class="note">Shift+F or Alt+Enter toggles fullscreen, and [ ] switch seats. Settings → Button remapping changes any button key; the sticks, M, and the brackets stay fixed.</p></div>
+<ul class="chips">
+<li><button type="button" data-code="KeyW" data-to="LS up"><kbd>W</kbd><span>Left stick up</span></button></li>
+<li><button type="button" data-code="KeyA" data-to="LS left"><kbd>A</kbd><span>Left stick left</span></button></li>
+<li><button type="button" data-code="KeyS" data-to="LS down"><kbd>S</kbd><span>Left stick down</span></button></li>
+<li><button type="button" data-code="KeyD" data-to="LS right"><kbd>D</kbd><span>Left stick right</span></button></li>
+<li><button type="button" data-code="ArrowUp" data-to="RS up"><kbd>↑</kbd><span>Right stick up</span></button></li>
+<li><button type="button" data-code="ArrowLeft" data-to="RS left"><kbd>←</kbd><span>Right stick left</span></button></li>
+<li><button type="button" data-code="ArrowDown" data-to="RS down"><kbd>↓</kbd><span>Right stick down</span></button></li>
+<li><button type="button" data-code="ArrowRight" data-to="RS right"><kbd>→</kbd><span>Right stick right</span></button></li>
+<li><button type="button" data-code="KeyT" data-to="DU"><kbd>T</kbd><span>D-pad up</span></button></li>
+<li><button type="button" data-code="KeyF" data-to="DL"><kbd>F</kbd><span>D-pad left</span></button></li>
+<li><button type="button" data-code="KeyG" data-to="DD"><kbd>G</kbd><span>D-pad down</span></button></li>
+<li><button type="button" data-code="KeyH" data-to="DR"><kbd>H</kbd><span>D-pad right</span></button></li>
+<li><button type="button" data-code="Enter" data-to="A"><kbd>Enter</kbd><span>A</span></button></li>
+<li><button type="button" data-code="KeyL" data-to="A"><kbd>L</kbd><span>A</span></button></li>
+<li><button type="button" data-code="Backspace" data-to="B"><kbd>Bksp</kbd><span>B</span></button></li>
+<li><button type="button" data-code="KeyK" data-to="B"><kbd>K</kbd><span>B</span></button></li>
+<li><button type="button" data-code="KeyI" data-to="X"><kbd>I</kbd><span>X</span></button></li>
+<li><button type="button" data-code="KeyJ" data-to="Y"><kbd>J</kbd><span>Y</span></button></li>
+<li><button type="button" data-code="KeyQ" data-to="L"><kbd>Q</kbd><span>L</span></button></li>
+<li><button type="button" data-code="KeyE" data-to="R"><kbd>E</kbd><span>R</span></button></li>
+<li><button type="button" data-code="Digit1" data-to="ZL"><kbd>1</kbd><span>ZL</span></button></li>
+<li><button type="button" data-code="Digit3" data-to="ZR"><kbd>3</kbd><span>ZR</span></button></li>
+<li><button type="button" data-code="Minus" data-to="MINUS"><kbd>-</kbd><span>− (minus)</span></button></li>
+<li><button type="button" data-code="Equal" data-to="PLUS"><kbd>=</kbd><span>+ (plus)</span></button></li>
+<li><button type="button" data-code="Home" data-to="HOME"><kbd>Home</kbd><span>HOME</span></button></li>
+<li><button type="button" data-code="End" data-to="CAP"><kbd>End</kbd><span>Capture</span></button></li>
+<li><button type="button" data-code="KeyC" data-to="LS"><kbd>C</kbd><span>Left stick click</span></button></li>
+<li><button type="button" data-code="KeyV" data-to="RS"><kbd>V</kbd><span>Right stick click</span></button></li>
+<li><button type="button" data-code="KeyM" data-to="SHAKE"><kbd>M</kbd><span>Shake</span></button></li>
+</ul>
+</div>
+</div></section>
+<section class="how" aria-labelledby="how"><div class="wrap">
+<h2 id="how">Three containers, two paths</h2>
+<img class="art" src="images/wiki/architecture.svg" width="1280" height="540" loading="lazy" decoding="async" alt="Video path: Switch&nbsp;2 HDMI to a capture card, the encoder container, mediamtx, and WebRTC to the browser. Input path: the browser sends input over a UDP DataChannel or WebSocket to the nxbt container, which reaches the Switch as a Bluetooth controller. Rumble goes the other way.">
+<div class="cols">
+<div><h3>Video</h3><p>The capture card reads the dock’s HDMI at 1080p60. ffmpeg encodes H.264 on the Intel iGPU with Opus audio, and mediamtx sends it to the browser over WebRTC.</p></div>
+<div><h3>Input</h3><p>The page sends buttons and sticks over a UDP DataChannel, or a WebSocket when UDP is blocked, to nxbt. nxbt is the Switch’s Pro Controller over Bluetooth, and sends rumble back the same way.</p></div>
+<div><p class="big">≈ 10 ms</p><p>Video delay on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are not counted. Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.</p></div>
+</div>
+</div></section>
+<section class="field" id="install" aria-labelledby="inst"><div class="wrap">
+<h2 id="inst">Running in four steps</h2>
+<p class="intro">Everything below is on one x86-64 Linux host with Docker Compose. The <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation guide</a> has every detail.</p>
+<ol class="steps">
+<li><div class="txt"><h3>1. Connect the hardware</h3><p>Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel iGPU encodes in hardware.</p></div><a class="figlink" href="images/wiki/fig-hardware.svg"><img src="images/wiki/fig-hardware.svg" width="1200" height="470" alt="The Switch&nbsp;2 sits in its dock. An HDMI cable goes from the dock to a capture card, the capture card plugs into a USB 3 port on the Linux host, and a Bluetooth adapter on the host stays within a few meters of the Switch. Phones, tablets and PCs reach the host over the LAN or Tailscale." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>2. Get the compose file</h3><p>Prebuilt images come from the GitHub Container Registry, pinned to 0.4.0. The check looks at Bluetooth, the capture card, and VAAPI.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
+docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="images/wiki/fig-install-steps.svg"><img src="images/wiki/fig-install-steps.svg" width="1200" height="490" alt="Download compose.yml, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>3. Start and pair</h3><p>On the Switch&nbsp;2, open System Settings → Controllers and Accessories → Change Grip/Order. The server shows up as a Pro Controller; press A to close the screen. Later restarts reconnect by themselves.</p><pre><code>docker compose up -d</code></pre></div><a class="figlink" href="images/wiki/fig-pairing.svg"><img src="images/wiki/fig-pairing.svg" width="1200" height="450" alt="On the Switch&nbsp;2 open System Settings, Controllers and Accessories, Change Grip/Order. The server joins as a Pro Controller; if it does not appear, press L and R together on the page. Press A on the Switch to close the screen. Later restarts reconnect by themselves." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>4. Open the page</h3><p>Open http://&lt;server-ip&gt;:8080 and press Start. Gamepads, screen wake lock, and tilt need HTTPS; with Tailscale that is one command.</p><pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre></div><a class="figlink" href="images/wiki/fig-remote-access.svg"><img src="images/wiki/fig-remote-access.svg" width="1200" height="545" alt="Plain http on the LAN gives video, the on-screen controller and the keyboard. Tailscale serve or a reverse proxy adds HTTPS, which browsers need for gamepads, screen wake lock and tilt control." loading="lazy" decoding="async"></a></li>
+</ol>
+</div></section>
+<section aria-labelledby="feat"><div class="wrap">
+<h2 id="feat">What’s in v0.4.0</h2>
+<div class="feat">
+<article><div><h3>Play the way you like</h3><ul><li>On-screen controller with multi-touch, size and opacity settings</li><li>Gamepads in Chrome, Edge, and Safari, including DualSense on iPad</li><li>Keyboard with button remapping for keys and gamepads</li><li>Rumble on gamepads and phones; shake and tilt control</li></ul></div><img src="images/wiki/button-remap.webp" width="1600" height="720" alt="Button remapping screen: a grid of Switch buttons with their current keys" loading="lazy" decoding="async"></article>
+<article><div><h3>A picture that keeps up</h3><ul><li>1080p60 H.264 with Opus audio over WebRTC</li><li>Four quality presets, and auto quality that steps down when packets drop</li><li>Selectable receive buffer and low-latency encoding</li><li>Stats overlay with delay, loss, and bitrate</li></ul></div><img src="images/wiki/fig-auto-quality.svg" width="1200" height="380" alt="When packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, auto quality lowers the preset one step. After 60 stable seconds it raises one step, never above the preset you picked." loading="lazy" decoding="async"></article>
+<article><div><h3>Play together</h3><ul><li>Up to four seats, one Bluetooth adapter each (experimental)</li><li>With an access token: watch links, and seat links for one player</li><li>Links never change settings, and deleting one disconnects everyone on it</li></ul></div><img src="images/wiki/share-links.webp" width="1600" height="720" alt="Share Links screen listing a watch link and a seat 2 link with copy and delete buttons" loading="lazy" decoding="async"></article>
+<article><div><h3>Looks after itself</h3><ul><li>Reconnects by itself after a dropped network or a restart</li><li>Wake Switch button when the console sleeps</li><li>Diagnostics: every part marked OK, Check, or Fail, with delay in ms</li><li>Controller Only mode that receives no video</li></ul></div><div class="duo"><img src="images/wiki/wake-button.webp" width="1600" height="720" alt="The page while the Switch&nbsp;2 sleeps, with a Wake Switch button in the middle" loading="lazy" decoding="async"><img src="images/wiki/diagnostics.webp" width="800" height="1720" alt="Diagnostics screen on a phone with every line marked OK" loading="lazy" decoding="async"></div></article>
+</div>
+</div></section>
+<section class="field" aria-labelledby="faq"><div class="wrap">
+<h2 id="faq">Questions</h2>
+<div class="faq">
+<details><summary>Does it change anything on the Switch?</summary><p>No. It works with a stock Switch&nbsp;2 on official firmware. The picture comes from the dock’s HDMI output, and the server pairs like any other Bluetooth controller.</p></details>
+<details><summary>What hardware do I need?</summary><p>A Switch&nbsp;2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 Linux host with Docker Compose. An Intel iGPU is recommended for hardware encoding.</p></details>
+<details><summary>Can I play away from home?</summary><p>Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL.</p></details>
+<details><summary>Is it safe to put on the internet?</summary><p>There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token.</p></details>
+<details><summary>Which gamepads work?</summary><p>Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge.</p></details>
+<details><summary>Is this a Nintendo product?</summary><p>No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.</p></details>
+</div>
+</div></section>
+</main>
+<footer class="wrap">
+<nav aria-label="Documentation">
+<a href="https://github.com/seungwook0417/switch2-remote/wiki">Wiki</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">User Guide</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">Release v0.4.0</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE">MIT License</a>
+</nav>
 <p>Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.</p>
 </footer>
-</main>
 </body>
 </html>
