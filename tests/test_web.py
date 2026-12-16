@@ -1,0 +1,83 @@
+"""웹 UI 브라우저 검사 (Playwright Chromium). playwright 가 없으면 건너뜀.
+서버 없이 nxbt/web 정적 파일만 띄우고, 필요한 검사는 WebSocket·RTCPeerConnection 을 가짜로 바꿔 전송 경로를 본다."""
+import functools
+import http.server
+import json
+from pathlib import Path
+import threading
+
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+WEB = Path(__file__).resolve().parent.parent / "nxbt" / "web"
+
+INIT = """
+try { localStorage.setItem('autoFullscreen', '0'); } catch {}
+window.__wl = 0;
+try { Object.defineProperty(navigator, 'wakeLock', { configurable: true,
+  value: { request: async () => { window.__wl++; return { release() {} }; } } }); } catch {}
+"""
+# 열리자마자 OPEN 이 되고 보낸 것만 기록하는 가짜 전송로
+FAKE_NET = """
+window.__sent = []; window.__wsCount = 0;
+class FakeWS { constructor() { window.__wsCount++; this.readyState = 1; setTimeout(() => this.onopen && this.onopen(), 0); }
+  send(d) { window.__sent.push(['ws', d]); } close() { this.readyState = 3; } }
+FakeWS.OPEN = 1; window.WebSocket = FakeWS;
+class FakePC { constructor() { this.iceGatheringState = 'complete'; this.connectionState = 'new';
+    this.signalingState = 'have-local-offer'; this.localDescription = { type: 'offer', sdp: 'v=0' }; }
+  addTransceiver() {} async createOffer() { return {}; } async setLocalDescription() {} async setRemoteDescription() {}
+  createDataChannel() { return { readyState: 'open', send(d) { window.__sent.push(['dc', d]); }, close() {} }; }
+  close() {} async getStats() { return new Map(); } }
+window.RTCPeerConnection = FakePC;
+"""
+
+
+class _Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):  # /whep: 영상 서버 없음
+        self.send_response(502)
+        self.end_headers()
+
+
+@pytest.fixture(scope="module")
+def base():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Handler, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+def _open(browser, url, init=INIT, **ctx_kw):
+    ctx = browser.new_context(**ctx_kw)
+    ctx.add_init_script(init)
+    page = ctx.new_page()
+    page.goto(url)
+    page.click("#start")
+    return ctx, page
+
+
+def test_button_press_also_goes_over_ws(browser, base):
+    """짧은 탭: 누름 패킷이 DC(UDP, 재전송 없음)뿐 아니라 WS 로도 같은 seq 로 나가야 함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(300)
+    page.evaluate("window.__sent.length = 0")
+    page.keyboard.down("Enter")
+    page.wait_for_timeout(40)
+    page.keyboard.up("Enter")
+    page.wait_for_timeout(60)
+    sent = [(via, json.loads(d)) for via, d in page.evaluate("window.__sent")]
+    press = {via: m["seq"] for via, m in sent if m.get("b") == ["A"]}
+    release = {via for via, m in sent if m.get("b") == []}
+    ctx.close()
+    assert set(press) == {"dc", "ws"} and press["dc"] == press["ws"]
+    assert release == {"dc", "ws"}

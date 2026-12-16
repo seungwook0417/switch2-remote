@@ -2346,11 +2346,9 @@ function flushInput(tNow = performance.now()) {
       const urgent = !prev || bKey !== prev.bKey || shake !== prev.shake || isNeu !== prev.neutral;
       if (changed) {
         if (urgent || tNow - prev.sentAt >= STICK_MIN_INTERVAL_MS) {
-          // 중립 복귀 또는 100ms 주기 도달 시 DC 유실 대비 WS 동시 전송(동일 seq 로 서버가 중복 무시)
-          const alsoWs = Boolean(
-            (isNeu && prev && !prev.neutral) ||
-            (prev && tNow - prev.keepaliveAt >= 100)
-          );
+          // 버튼 구성·중립 여부가 바뀐 패킷(urgent)과 100ms 주기 도달 시 WS 동시 전송(동일 seq 로 서버가 중복 무시):
+          // DC 는 재전송이 없어 누름 패킷 하나가 유실되면 짧은 탭이 통째로 사라짐
+          const alsoWs = urgent || tNow - prev.keepaliveAt >= 100;
           const via = sendInputPacket(baseObj, { alsoWs });
           if (via) {
             const kaAt = (via === 'ws' || via === 'both') ? tNow : (prev ? prev.keepaliveAt : tNow);
