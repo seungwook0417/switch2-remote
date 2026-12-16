@@ -13,8 +13,11 @@ CAPT_CACHED=0
 PROBE_FRAMES=0
 LOWLAT_FALLBACK=0
 LOWLAT_TRIED_FALLBACK=0
+LOWLAT_FAILS=0
+CAPT_FAILS=0
 LAST_LOWLAT=off
 START_TS=0
+FFMPEG_LOG=${TMPDIR:-/tmp}/ffmpeg.err
 
 read_quality() {
   q=
@@ -136,6 +139,18 @@ is_alive() {
   return 0
 }
 
+flush_ffmpeg_log() {
+  if [ -s "$FFMPEG_LOG" ]; then
+    cat "$FFMPEG_LOG" >&2 2>/dev/null || true
+    : > "$FFMPEG_LOG" 2>/dev/null || true
+  fi
+}
+
+is_lowlat_option_error() {
+  [ -r "$1" ] || return 1
+  grep -Eiq 'Unrecognized option|Option .*(async_depth|rc_mode|bufsize).* not found|Error setting option (async_depth|rc_mode|bufsize)|Unable to parse option value.*CBR|(Invalid|unsupported|does not support|not supported|failed to).*(async_depth|rc_mode|rate control|RC mode|CBR|bufsize)|(async_depth|rc_mode|rate control|RC mode|CBR|bufsize).*(invalid|unsupported|not supported|failed)' "$1" 2>/dev/null
+}
+
 start_ffmpeg() {
   preset=$1
   lowlat=$2
@@ -172,20 +187,36 @@ start_ffmpeg() {
   LAST_LOWLAT=$lowlat
   START_TS=$(date +%s)
   echo "encoder: $preset (${fps}fps, $rate, fmt=$CAPT_FMT, lowlat=$lowlat)"
-  ffmpeg "$@" &
+  : > "$FFMPEG_LOG" 2>/dev/null || true
+  if [ -w "$FFMPEG_LOG" ]; then
+    ffmpeg "$@" 2>>"$FFMPEG_LOG" &
+  else
+    ffmpeg "$@" &
+  fi
   PID=$!
 }
 
 stop_ffmpeg() {
   if [ -n "$PID" ]; then
-    kill "$PID" 2>/dev/null || true
+    kill -TERM "$PID" 2>/dev/null || true
+    i=0
+    while [ "$i" -lt 30 ] && is_alive "$PID"; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    if is_alive "$PID"; then
+      echo "encoder: ffmpeg did not exit in 3s, sending SIGKILL"
+      kill -9 "$PID" 2>/dev/null || true
+    fi
     wait "$PID" 2>/dev/null || true
     PID=
   fi
+  flush_ffmpeg_log
 }
 
 cleanup() {
   stop_ffmpeg
+  rm -f "$FFMPEG_LOG" 2>/dev/null || true
   exit 0
 }
 
@@ -202,10 +233,10 @@ while true; do
   NEXT_LL=$(read_lowlat)
   if [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
     echo "encoder: config $CUR_Q/$CUR_LL -> $NEXT_Q/$NEXT_LL"
-    if [ "$NEXT_LL" != "$CUR_LL" ]; then
-      LOWLAT_FALLBACK=0
-      LOWLAT_TRIED_FALLBACK=0
-    fi
+    LOWLAT_FALLBACK=0
+    LOWLAT_TRIED_FALLBACK=0
+    LOWLAT_FAILS=0
+    CAPT_FAILS=0
     stop_ffmpeg
     CUR_Q=$NEXT_Q
     CUR_LL=$NEXT_LL
@@ -214,28 +245,71 @@ while true; do
     wait "$PID" 2>/dev/null || true
     PID=
     elapsed=$(( $(date +%s) - START_TS ))
+    lowlat_opt_err=0
+    if is_lowlat_option_error "$FFMPEG_LOG"; then
+      lowlat_opt_err=1
+    fi
+    flush_ffmpeg_log
+    if [ "$elapsed" -le 5 ]; then
+      CAPT_FAILS=$((CAPT_FAILS + 1))
+    else
+      CAPT_FAILS=0
+      LOWLAT_FAILS=0
+    fi
     if [ "$LAST_LOWLAT" = "on" ] && [ "$elapsed" -le 5 ] && [ "$LOWLAT_FALLBACK" -eq 0 ]; then
-      echo "encoder: lowlat options failed immediately, retrying without lowlat options"
-      LOWLAT_FALLBACK=1
-      LOWLAT_TRIED_FALLBACK=1
-      start_ffmpeg "$CUR_Q" "off"
-      continue
+      if [ "$lowlat_opt_err" -eq 1 ]; then
+        echo "encoder: lowlat options rejected by ffmpeg, retrying without lowlat options"
+        LOWLAT_FALLBACK=1
+        LOWLAT_TRIED_FALLBACK=1
+        LOWLAT_FAILS=0
+        start_ffmpeg "$CUR_Q" "off"
+        continue
+      fi
+      LOWLAT_FAILS=$((LOWLAT_FAILS + 1))
+      if [ "$LOWLAT_FAILS" -ge 2 ]; then
+        echo "encoder: lowlat failed ${LOWLAT_FAILS} times immediately, retrying without lowlat options"
+        LOWLAT_FALLBACK=1
+        LOWLAT_TRIED_FALLBACK=1
+        LOWLAT_FAILS=0
+        start_ffmpeg "$CUR_Q" "off"
+        continue
+      fi
     fi
     if [ "$LOWLAT_TRIED_FALLBACK" -eq 1 ] && [ "$elapsed" -le 5 ]; then
       # 저지연 옵션을 빼도 즉시 죽으면 옵션 문제가 아님(mediamtx 대기·캡처 포맷 등) → 폴백 해제
       LOWLAT_FALLBACK=0
       LOWLAT_TRIED_FALLBACK=0
-      if [ "$CAPTURE_FORMAT" = "auto" ] && [ "$CAPT_CACHED" -eq 1 ]; then
-        rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
-        resolve_capture_format
-      fi
+      LOWLAT_FAILS=0
     else
       LOWLAT_TRIED_FALLBACK=0
     fi
+    if [ "$CAPT_FAILS" -ge 3 ]; then
+      CAPT_FAILS=0
+      if [ "$CAPTURE_FORMAT" = "auto" ] && [ "$CAPT_CACHED" -eq 1 ]; then
+        echo "encoder: cached capture format $CAPT_FMT failed 3 times, re-probing"
+        rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
+        resolve_capture_format
+      fi
+    fi
     echo "encoder: ffmpeg exited, restarting in 2s"
     sleep 2
-    CUR_Q=$(read_quality)
-    CUR_LL=$(read_lowlat)
+    NEXT_Q=$(read_quality)
+    NEXT_LL=$(read_lowlat)
+    if [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
+      LOWLAT_FALLBACK=0
+      LOWLAT_TRIED_FALLBACK=0
+      LOWLAT_FAILS=0
+      CAPT_FAILS=0
+    fi
+    CUR_Q=$NEXT_Q
+    CUR_LL=$NEXT_LL
     start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
+  else
+    if [ $(( $(date +%s) - START_TS )) -gt 5 ]; then
+      LOWLAT_FAILS=0
+      CAPT_FAILS=0
+      LOWLAT_TRIED_FALLBACK=0
+      flush_ffmpeg_log
+    fi
   fi
 done
