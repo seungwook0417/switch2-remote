@@ -112,3 +112,36 @@ def test_silent_websocket_is_replaced(browser, base):
     late = page.evaluate("window.__wsCount")
     ctx.close()
     assert early == 1 and late == 2
+
+
+SEAT_BAR = """() => {
+  const v = document.getElementById('video').getBoundingClientRect();
+  let w = v.width, h = v.width * 9 / 16; if (h > v.height) { h = v.height; w = h * 16 / 9; }
+  const c = { l: v.left + (v.width - w) / 2, t: v.top + (v.height - h) / 2 }; c.r = c.l + w; c.b = c.t + h;
+  const e = document.getElementById('seatBar'), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+  return { overlap: Math.max(0, Math.min(b.right, c.r) - Math.max(b.left, c.l)) * Math.max(0, Math.min(b.bottom, c.b) - Math.max(b.top, c.t)),
+           opacity: Number(cs.opacity), pointerEvents: cs.pointerEvents };
+}"""
+
+
+def _seat_bar(browser, base, width, height, touch, wait_ms):
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": width, "height": height}, has_touch=touch, is_mobile=touch)
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.wait_for_timeout(wait_ms)
+    out = page.evaluate(SEAT_BAR)
+    ctx.close()
+    return out
+
+
+def test_seat_bar_below_video_in_portrait(browser, base):
+    """세로 + 화면 컨트롤러: 자리 전환 바는 영상과 겹치지 않고 계속 누를 수 있어야 함."""
+    bar = _seat_bar(browser, base, 390, 844, True, 3600)
+    assert bar["overlap"] == 0 and bar["opacity"] > 0 and bar["pointerEvents"] != "none"
+
+
+def test_seat_bar_hides_over_video_when_idle(browser, base):
+    """영상이 화면을 채우는 모양: 플레이 중 3초 뒤 사라지고 탭도 받지 않아야 함."""
+    for width, height, touch in ((844, 390, True), (1280, 720, False), (800, 721, True)):
+        bar = _seat_bar(browser, base, width, height, touch, 3600)
+        assert bar["opacity"] == 0 and bar["pointerEvents"] == "none", (width, height, bar)
