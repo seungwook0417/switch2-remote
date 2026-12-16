@@ -34,6 +34,23 @@ let videoStateKey = 'video_connecting';
 let pc = null;
 let videoRetryTimer = null;
 let avUnsync = readStorage('avUnsync') !== '0';
+// 영상 수신 버퍼(jitterBufferTarget): auto = 와이파이 20ms · 이동통신 40ms, 망 종류를 모르면(PC·미지원 브라우저) 20ms
+const netInfo = navigator.connection;
+let jbufPref = ['20', '40'].includes(readStorage('jbuf')) ? readStorage('jbuf') : 'auto';
+let videoReceiver = null;
+function jbufMs() {
+  return jbufPref === 'auto' ? (netInfo?.type === 'cellular' ? 40 : 20) : Number(jbufPref);
+}
+// 재연결 없이 수신기 목표값만 바꿈 (망 전환 · 설정 변경 · 새 트랙 수신 시)
+function applyJbuf() {
+  const r = videoReceiver;
+  try {
+    if (r && 'jitterBufferTarget' in r) r.jitterBufferTarget = jbufMs(); // ms
+    else if (r && 'playoutDelayHint' in r) r.playoutDelayHint = jbufMs() / 1000; // 초
+  } catch {}
+  renderStats();
+}
+netInfo?.addEventListener?.('change', applyJbuf);
 
 // 원격 answer SDP 의 audio m-line msid(stream id)를 video 와 다른 값으로 분리해 브라우저 A/V 립싱크 대기를 해제
 function unsyncAudioMsid(sdp) {
@@ -167,8 +184,13 @@ async function startVideo() {
   me.addTransceiver('audio', { direction: 'recvonly' });
   me.ontrack = (e) => {
     if (pc !== me) return;
-    if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
-    if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
+    if (e.track.kind === 'video') {
+      videoReceiver = e.receiver;
+      applyJbuf();
+    } else {
+      if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
+      if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
+    }
     if (unsync && audio && e.track.kind === 'audio') {
       if (!audioStream) {
         audioStream = new MediaStream([e.track]);
@@ -1313,6 +1335,16 @@ if (avUnsyncOpt) {
   });
 }
 
+const jbufSel = document.getElementById('jbufSel');
+if (jbufSel) {
+  jbufSel.value = jbufPref;
+  jbufSel.addEventListener('change', () => {
+    jbufPref = jbufSel.value;
+    writeStorage('jbuf', jbufPref);
+    applyJbuf();
+  });
+}
+
 modeDlg.addEventListener('close', () => {
   const choice = modeDlg.returnValue;
   modeDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
@@ -1428,6 +1460,7 @@ const EMPTY_STATS = () => ({
   res: '-', fps: '-', bitrate: '-', dec: '-',
   vrtt: '-', jitter: '-', buf: '-', loss: '-',
   decMs: '-', procMs: '-', dispMs: '-',
+  freezes: '-', drop: '-', nack: '-', pli: '-',
 });
 let lastStats = EMPTY_STATS();
 let inputRtt = null;
@@ -1503,10 +1536,13 @@ function renderStats() {
   const rtt = Number.isFinite(inputRtt) ? inputRtt.toFixed(1) : '-';
   const path = currentInputPath();
   const avSync = t(avUnsync ? 'avSync_off' : 'avSync_on');
+  const netKey = `jbufNet_${netInfo?.type}`;
+  const net = i18n.has(netKey) ? t(netKey) : (netInfo?.type || '-');
   statsEl.textContent = [
     t('statsLine1', lastStats),
     t('statsLine2', lastStats),
     t('statsLine3', lastStats),
+    t('statsLine5', { ...lastStats, jbuf: jbufMs(), net }),
     t('statsLine4', { path, rtt, avSync }),
   ].join('\n');
 }
@@ -1572,6 +1608,11 @@ async function sampleStats() {
       decMs: Number.isFinite(decMs) ? decMs.toFixed(1) : '-',
       procMs: Number.isFinite(procMs) ? procMs.toFixed(1) : '-',
       dispMs: Number.isFinite(dispMs) ? dispMs.toFixed(1) : '-',
+      // 누적 횟수 (연결 후). 브라우저가 주지 않는 값은 '-'
+      freezes: v.freezeCount ?? '-',
+      drop: v.framesDropped ?? '-',
+      nack: v.nackCount ?? '-',
+      pli: v.pliCount ?? '-',
     };
     renderStats();
   } catch {}
