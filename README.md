@@ -136,7 +136,7 @@ The **Wake Switch** button shows whenever a seat has a saved Switch address but 
 
 - If the real controller you registered is on and connected at the same moment, the two can conflict. Wake the console while that controller is idle.
 - The server cannot tell sleep from other reasons a seat is disconnected (console powered off, out of range, pairing removed on the console). The button shows in all of those cases, and waking only works from sleep.
-- After the console wakes, the controller usually connects within 10 seconds.
+- After the console wakes, the controller usually connects within 10 seconds. For 60 seconds after a wake the server tries again as soon as a reconnect attempt fails.
 - The controller's address is never shown on the page, in logs, or in Diagnostics.
 
 If registration finds no signal or the button does nothing, see [Troubleshooting](docs/troubleshooting.md).
