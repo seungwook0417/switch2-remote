@@ -3,6 +3,7 @@
   "short_name": "Switch 2",
   "start_url": "./",
   "display": "fullscreen",
+  "display_override": ["standalone"],
   "orientation": "landscape",
   "background_color": "#000000",
   "theme_color": "#000000",

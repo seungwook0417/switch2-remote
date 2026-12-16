@@ -8,6 +8,8 @@ WebRTC 영상 스트리밍과 블루투스 컨트롤러 에뮬레이션으로 Ni
 
 <p align="center"><img src="docs/images/tablet.png" alt="태블릿 브라우저에서 화면 컨트롤러로 Switch 2 게임을 하는 모습" width="820"></p>
 
+> **커스텀 펌웨어 설치나 본체 개조가 필요 없습니다.** 정식 펌웨어 그대로의 Switch 2에서 동작합니다. 영상은 HDMI 출력을 캡처보드로 받고, 입력은 일반 블루투스 컨트롤러로 연결되므로 Switch에는 아무것도 설치하지 않습니다.
+
 - NXBT로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 블루투스로 직접 에뮬레이션 (별도 수신기 불필요), 어댑터 최대 4개까지 자리 전환 지원
 - 캡처보드의 1080p60 HDMI 영상(`nv12`·`yuyv422`·`mjpeg` 자동 감지)과 10 ms Opus USB 오디오를 Intel VAAPI H.264 + Opus로 인코딩해 mediamtx WHEP(WebRTC)로 전송, 저지연 인코딩과 소리 동기화 끄기 옵션 제공
 - 물리 게임패드(250 Hz 폴링), 크기·불투명도 조절 가능한 화면 컨트롤러, 키보드 입력을 WebRTC DataChannel(UDP) 우선·WebSocket 폴백으로 전송

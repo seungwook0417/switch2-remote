@@ -71,6 +71,7 @@
     { label: 'kbdCapture', keys: [['End', '']] },
     { label: 'kbdShake', keys: [['M', '']] },
     { label: 'kbdSlotCycle', keys: [['[', '←'], [']', '→']] },
+    { label: 'kbdFullscreen', keys: [['Shift+F', ''], ['Alt+Enter', '']] },
   ];
 
   function readEnabled() {
@@ -134,14 +135,22 @@
   window.resetKeyboardInput = reset;
 
   window.addEventListener('keydown', (e) => {
-    if (!enabled) return;
     if (isIgnored(e.target)) {
-      reset();
+      if (enabled) reset();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const code = resolveCode(e);
     if (!code) return;
+    // 전체 화면 토글: KeyF 는 DPAD_LEFT 와 충돌하므로 Shift+F · Alt+Enter 사용 (Switch 미전송, 키보드 입력 꺼짐에서도 동작)
+    if (!e.repeat && (
+      (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && code === 'Enter') ||
+      (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && code === 'KeyF')
+    )) {
+      if (window.toggleFullscreen?.()) e.preventDefault();
+      return;
+    }
+    if (!enabled) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const cycleDir = SLOT_CYCLE_MAP[code];
     if (cycleDir) {
       if (!e.repeat && window.cyclePrimarySlot?.(cycleDir)) e.preventDefault();
