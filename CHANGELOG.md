@@ -6,6 +6,10 @@
 - Play from outside your home without Tailscale: `ICE_URL` (with `ICE_USERNAME` and `ICE_PASSWORD` for TURN) sets one STUN or TURN server for both video and input, and `PUBLIC_HOST` advertises a port-forwarded address. Unset by default, which keeps direct connections only
 - TURN credentials reach the browser only through `/ice`, which requires the access token and refuses other sites
 
+### Sharing
+- Watch and seat links (Settings → Share Links, only when `TOKEN` is set): the admin, who opened the page with `TOKEN`, creates a link that only watches (video and sound, no input, takes no seat) or one that plays a single seat. Neither can change quality, low-latency encoding, auto quality, controller type, pairing, reconnect, or wake, and neither can read `/diag`. The server checks the role on every request; the page also hides what a link cannot use
+- Deleting a link disconnects everyone using it. Links are stored in `/config/links`. Without `TOKEN` nothing changes: everyone is an admin and there are no links
+
 ### Video and audio
 - Auto quality (Settings home, on by default): lowers the quality preset one step when video packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, and raises it again after 60 stable seconds, never above the preset you picked. With several viewers the worst connection decides. A short notice shows each change
 - Other viewers now reattach to the video right away when someone changes the quality preset, instead of after the 3-second stall check

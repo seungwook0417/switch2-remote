@@ -169,6 +169,7 @@ def _setup_env(tmp):
     server.LOWLAT_FILE = tmp / "lowlat"
     server.QUALITY_USER_FILE = tmp / "quality-user"
     server.AUTOQ_FILE = tmp / "autoq"
+    server.LINKS_FILE = tmp / "links"
     server.autoq_reset()
     os.environ.pop("PAIR", None)
     os.environ.pop("SLOTS", None)

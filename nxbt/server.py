@@ -10,13 +10,14 @@ import multiprocessing
 import os
 from pathlib import Path
 import re
+import secrets
 import struct
 import subprocess
 import sys
 import threading
 import time
 import traceback
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -102,6 +103,12 @@ AUTOQ_DOWN_SEC = 15.0    # 나쁨이 이만큼 이어지면 한 단계 내림
 AUTOQ_UP_SEC = 60.0      # 좋음이 이만큼 이어지면 한 단계 올림
 AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까지 기다리는 시간을 두 배씩 늘리는 한계
 
+# 친구에게 줄 링크(관전 · 자리 N): TOKEN 을 켠 설치에서만 쓰임. 관리자(TOKEN 으로 들어온 사람)만 만들고 지움
+LINKS_FILE = Path("/config/links")
+MAX_LINKS = 32
+ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
+ADMIN_KEYS = ("pair", "reconnect", "wake", "wake_reg", "mode", "quality", "lowlat", "autoq", "link_add", "link_del")
+
 # 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
 VERSION = "0.3.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
 SYS_V4L = Path("/sys/class/video4linux")
@@ -160,6 +167,9 @@ imu_samples: dict[tuple[int, int], tuple[list[float], float]] = {}  # (client_id
 imu_shakes: dict[tuple[int, int], float] = {}  # (client_id, slot_id) -> shake 활성 monotonic 시각
 net_reports: dict[int, tuple[bool, bool, float]] = {}  # client_id -> (손실 나쁨, 왕복 시간 나쁨, monotonic 시각)
 _autoq = {"bad_since": None, "good_since": None, "last_up": None, "up_wait": AUTOQ_UP_SEC}
+links: list[dict] = []  # [{"k": 토큰, "role": "watch"} | {"k": 토큰, "role": "seat", "slot": N}]
+client_auth: dict[int, tuple] = {}  # client_id -> (역할, 자리, 링크 토큰)
+link_whep: dict[str, list[str]] = {}  # 링크 토큰 -> 그 링크로 연 mediamtx 영상 세션 주소 (링크를 지울 때 끊음)
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
 client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
 client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataChannel ('input')
@@ -341,6 +351,62 @@ def ensure_cfg_slot(slot_id):
     while len(cfg["slots"]) <= slot_id:
         cfg["slots"].append({"mode": "pro", "pair": False})
     return cfg["slots"][slot_id]
+
+
+def load_links(path=None):
+    """저장된 링크 목록. 모양이 틀린 항목은 버림(자리 번호 범위는 입력 때 parse_slot 이 검사)."""
+    try:
+        raw = json.loads((LINKS_FILE if path is None else path).read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for ln in raw if isinstance(raw, list) else []:
+        if not isinstance(ln, dict) or not isinstance(ln.get("k"), str) or len(ln["k"]) < 16:
+            continue
+        slot = ln.get("slot")
+        if ln.get("role") == "watch":
+            out.append({"k": ln["k"], "role": "watch"})
+        elif ln.get("role") == "seat" and isinstance(slot, int) and not isinstance(slot, bool) and slot >= 0:
+            out.append({"k": ln["k"], "role": "seat", "slot": slot})
+    return out[:MAX_LINKS]
+
+
+def add_link(spec):
+    """관전("watch") 또는 자리 번호(int) 링크를 무작위 토큰으로 만들어 저장."""
+    if not TOKEN or len(links) >= MAX_LINKS:
+        raise ValueError("link")
+    if spec == "watch":
+        ln = {"k": secrets.token_urlsafe(16), "role": "watch"}
+    else:
+        ln = {"k": secrets.token_urlsafe(16), "role": "seat", "slot": parse_slot({"s": spec})}
+    links.append(ln)
+    save_cfg(links, LINKS_FILE)
+    return ln
+
+
+async def del_link(k):
+    """링크를 지우고 그 링크로 붙은 접속(입력 WS · 영상 세션)을 끊음."""
+    if not isinstance(k, str) or not any(ln["k"] == k for ln in links):
+        raise ValueError("link")
+    links[:] = [ln for ln in links if ln["k"] != k]
+    save_cfg(links, LINKS_FILE)
+    for sock, cid in list(clients.items()):
+        if client_auth.get(cid, ADMIN)[2] == k and not sock.closed:
+            try:
+                await sock.send_str(json.dumps({"denied": True}))  # 다시 붙지 않게
+                await sock.close()
+            except (ConnectionError, RuntimeError):
+                pass
+    await _kick_whep(link_whep.pop(k, []))
+
+
+async def _kick_whep(urls):
+    for url in urls:
+        try:
+            async with _get_whep_session().delete(url):
+                pass
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            pass  # 이미 끝난 세션
 
 
 def _read_choice(path, allowed, default):
@@ -915,6 +981,7 @@ def init(nx_inst=None, max_slots=None):
         detach_rumble_reader(old)
         detach_imu_writer(old)
     cfg = load_cfg()
+    links[:] = load_links()
     nx = nx_inst if nx_inst is not None else nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")
     limit = max_slots if max_slots is not None else max_slots_env()
     adapters = sorted(nx.get_available_adapters(), key=_adapter_sort_key)[:limit]
@@ -1252,9 +1319,12 @@ def push_slot_input(slot, now=None, neutral=None):
     return True
 
 
-def apply_client_input(client_id, data, now=None):
-    """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영 (선택 m/shake 포함)."""
+def apply_client_input(client_id, data, now=None, who=ADMIN):
+    """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영 (선택 m/shake 포함).
+    관전 링크는 입력 없음, 자리 링크는 그 자리에만."""
     sid = parse_slot(data)
+    if who[0] != "admin" and (who[0] != "seat" or sid != who[1]):
+        return False
     has_pad = ("b" in data or "l" in data or "r" in data)
     has_m = "m" in data
     has_shake = "shake" in data
@@ -1668,6 +1738,13 @@ def status_msg(client_id=None, now=None):
     }
     if client_id is not None:
         msg["you"] = client_id
+    who = client_auth.get(client_id)
+    if who:
+        msg["role"] = who[0]
+        if who[0] == "seat":
+            msg["own"] = who[1]
+        if who[0] == "admin" and TOKEN:  # 링크 관리는 TOKEN 을 켠 설치의 관리자만
+            msg["links"] = links
     return json.dumps(msg)
 
 
@@ -1787,7 +1864,7 @@ async def _close_pc(pc):
         pass
 
 
-async def handle_dc_offer(client_id, offer, sock):
+async def handle_dc_offer(client_id, offer, sock, who=ADMIN):
     """WS 위로 SDP offer/answer 를 교환해 입력 전용 WebRTC DataChannel 수립 (ICE_URL 이 없으면 호스트 ICE 후보만)."""
     if not HAS_AIORTC:
         if not sock.closed:
@@ -1842,7 +1919,7 @@ async def handle_dc_offer(client_id, offer, sock):
                         except Exception:
                             pass
                     return
-                apply_client_input(client_id, data)
+                apply_client_input(client_id, data, who=who)
             except (ValueError, TypeError, KeyError, OverflowError):
                 return
 
@@ -1904,9 +1981,23 @@ def ice_servers(env):
 ICE_SERVERS = ice_servers(os.environ)
 
 
+def auth(req):
+    """주소의 ?k= → (역할, 자리, 링크 토큰). TOKEN 이 없으면 모두 관리자, 맞는 것이 없으면 None.
+    (브라우저 WebSocket 은 헤더를 못 붙여 주소로 받음)"""
+    if not TOKEN:
+        return ADMIN
+    k = req.query.get("k", "").encode()
+    if hmac.compare_digest(k, TOKEN.encode()):
+        return ADMIN
+    for ln in links:
+        if hmac.compare_digest(k, ln["k"].encode()):
+            return (ln["role"], ln.get("slot"), ln["k"])
+    return None
+
+
 def token_ok(req):
-    """TOKEN 을 켰으면 /ws·/whep 주소의 ?k= 값이 같아야 함 (브라우저 WebSocket 은 헤더를 못 붙여 주소로 받음)."""
-    return not TOKEN or hmac.compare_digest(req.query.get("k", "").encode(), TOKEN.encode())
+    """TOKEN 을 켰으면 /ws·/whep·/ice 주소의 ?k= 가 TOKEN 이나 만들어 둔 링크의 토큰이어야 함."""
+    return auth(req) is not None
 
 
 def same_origin(req):
@@ -1926,13 +2017,16 @@ async def ws_handler(req):
     # WebRTC SDP offer 수용을 위해 max_msg_size=65536 (일반 메시지는 아래에서 4096B 제한)
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
     await sock.prepare(req)
-    if not token_ok(req):
+    who = auth(req)
+    if who is None:
         # 브라우저는 WebSocket 의 HTTP 상태 코드를 볼 수 없어서, 연 뒤 이유를 알려 주고 닫음 (다시 붙지 않게)
         await sock.send_str(json.dumps({"denied": True}))
         await sock.close()
         return sock
     _next_client_id += 1
     client_id = _next_client_id
+    client_auth[client_id] = who
+    role = who[0]
 
     async def report():
         while not sock.closed:
@@ -1955,7 +2049,10 @@ async def ws_handler(req):
                 if not isinstance(data, dict):
                     continue
                 if "dc_offer" in data:
-                    _spawn_bg(handle_dc_offer(client_id, data["dc_offer"], sock))
+                    if role == "watch":  # 입력 전용 채널: 관전은 쓸 일이 없음 (웹이 다시 시도하지 않게 알림)
+                        await sock.send_str(json.dumps({"dc_unavailable": True}))
+                    else:
+                        _spawn_bg(handle_dc_offer(client_id, data["dc_offer"], sock, who))
                     continue
                 if len(m.data) > 4096:
                     continue
@@ -1964,6 +2061,16 @@ async def ws_handler(req):
                     # 입력 RTT 측정: 유한 숫자만 회신 (bool 은 int 하위 타입이라 제외)
                     if _valid_ping_val(v) and not sock.closed:
                         await sock.send_str(json.dumps({"pong": v}))
+                    continue
+                if role != "admin" and any(key in data for key in ADMIN_KEYS):
+                    continue  # 설정 · 페어링 · 깨우기 · 링크 관리는 관리자만
+                if "link_add" in data or "link_del" in data:
+                    if "link_add" in data:
+                        add_link(data["link_add"])
+                    else:
+                        await del_link(data["link_del"])
+                    if not sock.closed:
+                        await sock.send_str(status_msg(client_id))
                     continue
                 if "pair" in data:
                     if data["pair"] is True:
@@ -2013,7 +2120,11 @@ async def ws_handler(req):
                     net_reports[client_id] = (*parse_net(data), time.monotonic())
                     continue
                 if "seat" in data:
+                    if role == "watch":  # 관전은 자리를 차지하지 않음
+                        continue
                     new_seats = parse_seat(data)
+                    if role == "seat":
+                        new_seats &= {who[1]}
                     changed = seats.get(client_id) != new_seats
                     seats[client_id] = new_seats
                     if changed:
@@ -2024,11 +2135,12 @@ async def ws_handler(req):
                                 except (ConnectionError, RuntimeError):
                                     pass
                     continue
-                apply_client_input(client_id, data)
+                apply_client_input(client_id, data, who=who)
             except (ValueError, TypeError, KeyError, OverflowError):
                 continue
     finally:
         clients.pop(sock, None)
+        client_auth.pop(client_id, None)
         seats.pop(client_id, None)
         net_reports.pop(client_id, None)
         reporter.cancel()
@@ -2078,13 +2190,20 @@ def _get_whep_session():
 async def whep(req):
     if not same_origin(req):
         return web.Response(status=403, text="cross-origin request refused")
-    if not token_ok(req):
+    who = auth(req)
+    if who is None:
         return web.Response(status=401, text="access token required")
     body = await req.read()
     try:
         s = _get_whep_session()
         async with s.post(WHEP, data=body,
                           headers={"Content-Type": "application/sdp"}) as r:
+            if who[2] and r.headers.get("Location"):  # 링크로 연 영상 세션: 링크를 지울 때 끊으려고 주소를 기억
+                url = urljoin(WHEP, r.headers["Location"])
+                if any(ln["k"] == who[2] for ln in links):
+                    link_whep[who[2]] = (link_whep.get(who[2], []) + [url])[-64:]
+                else:  # 응답을 기다리는 사이에 지워진 링크
+                    await _kick_whep([url])
             return web.Response(status=r.status, body=await r.read(),
                                 content_type=r.content_type)
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
@@ -2106,8 +2225,11 @@ async def fetch_mtx_path():
 async def diag(req):
     if not same_origin(req):
         return web.Response(status=403, text="cross-origin request refused")
-    if not token_ok(req):
+    who = auth(req)
+    if who is None:
         return web.Response(status=401, text="access token required")
+    if who[0] != "admin":
+        return web.Response(status=403, text="admin only")
     return web.Response(text=json.dumps(diag_report(await fetch_mtx_path())),
                         content_type="application/json", headers={"Cache-Control": "no-store"})
 

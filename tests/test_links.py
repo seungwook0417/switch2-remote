@@ -1,0 +1,162 @@
+"""관전 · 자리별 링크: 역할마다 서버가 허용·거부하는 것(입력 · 설정 · /whep · /ice · /diag)과 링크 만들기·지우기."""
+import asyncio
+import json
+
+import pytest
+
+from test_slots import FakeNxbt, _req, _run_ws, _setup_env, server
+
+PRESS = {"b": ["A"], "l": [0, 0], "r": [0, 0]}
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    _setup_env(tmp_path)
+    fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+    server.init(nx_inst=fake)
+    monkeypatch.setattr(server, "TOKEN", "s3cret")
+    monkeypatch.setattr(server.web, "Response", lambda **kw: kw)
+    watch, seat1 = server.add_link("watch"), server.add_link(1)
+    return fake, watch["k"], seat1["k"]
+
+
+def _status(sent):
+    return [m for m in sent if "slots" in m][-1]
+
+
+def test_links_need_admin_token_and_persist(env, monkeypatch):
+    _, watch, seat1 = env
+    assert len({watch, seat1}) == 2 and len(watch) >= 20
+    assert server.load_links() == server.links == [{"k": watch, "role": "watch"}, {"k": seat1, "role": "seat", "slot": 1}]
+    for bad in (2, -1, True, "seat", None):
+        with pytest.raises(ValueError):
+            server.add_link(bad)
+    # 관리자만 목록을 받고 만들 수 있음
+    st = _status(_run_ws([{"link_add": 0}], _req(k="s3cret")))
+    assert st["role"] == "admin" and [ln.get("slot") for ln in st["links"]] == [None, 1, 0]
+    for k in (watch, seat1):
+        st = _status(_run_ws([{"link_add": "watch"}, {"link_del": watch}], _req(k=k)))
+        assert "links" not in st and len(server.links) == 3
+    assert _status(_run_ws([], _req(k=seat1)))["own"] == 1
+    # TOKEN 이 없으면 모두 관리자이고 링크 기능은 꺼짐 (저장된 링크의 토큰도 뜻이 없음)
+    monkeypatch.setattr(server, "TOKEN", "")
+    st = _status(_run_ws([{"link_add": "watch"}], _req()))
+    assert st["role"] == "admin" and "links" not in st and len(server.links) == 3
+    assert server.auth(_req(k=watch)) == server.ADMIN
+
+
+def test_watch_link_has_no_input_no_seat_no_settings(env):
+    fake, watch, _ = env
+    server.slots[0].addrs = ["AA:BB:CC:DD:EE:FF"]
+    created = len(fake.created)
+    sent = _run_ws([PRESS, {**PRESS, "s": 1}, {"m": [0, 0, 1, 0, 0, 0]}, {"seat": [0, 1]}, {"dc_offer": {"type": "offer", "sdp": "v=0"}},
+                    {"quality": "720p30"}, {"lowlat": "off"}, {"autoq": "off"}, {"mode": "joycon_l"},
+                    {"pair": True}, {"reconnect": True}, {"wake": True}, {"wake_reg": True}], _req(k=watch))
+    st = _status(sent)
+    assert st["role"] == "watch" and "own" not in st
+    assert fake.sent == [] and not server.inputs and not server.imu_samples
+    assert all(s["claimed"]["claimers"] == 0 and s["users"] == 0 for s in st["slots"])
+    assert (st["quality"], st["lowlat"], st["autoq"]) == ("1080p60", "on", "on")
+    assert len(fake.created) == created and not server.slots[0].pair and server.slots[0].mode == "pro"
+    assert {"dc_unavailable": True} in sent  # 입력 채널은 열어 주지 않음
+    assert not any(isinstance(m.get("wake"), str) or "wake_reg" in m or "dc_answer" in m for m in sent)
+
+
+def test_seat_link_plays_only_its_seat(env):
+    fake, _, seat1 = env
+    created = len(fake.created)
+    sent = _run_ws([PRESS, {"seat": [0, 1]}, {"quality": "720p30"}, {"pair": True, "s": 1}, {"mode": "joycon_r", "s": 1}], _req(k=seat1))
+    assert fake.sent == [] and not server.inputs  # s 없음 = 자리 0: 남의 자리
+    assert _status(sent)["quality"] == "1080p60" and len(fake.created) == created
+    claimed = [m["slots"] for m in sent if "slots" in m and m["slots"][1]["claimed"]["you"]]
+    assert claimed and not claimed[-1][0]["claimed"]["you"]
+    _run_ws([{**PRESS, "s": 1}], _req(k=seat1))
+    assert {i for i, _ in fake.sent} == {server.slots[1].idx} and fake.sent[0][1]["A"] is True
+    # DataChannel 로 온 입력도 같은 검사를 거침
+    assert server.apply_client_input(9, {**PRESS, "s": 0}, who=("seat", 1, seat1)) is False
+    assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("seat", 1, seat1)) is True
+    assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("watch", None, "x")) is False
+
+
+def test_whep_ice_for_any_link_diag_admin_only(env, monkeypatch):
+    _, watch, seat1 = env
+    deleted = []
+
+    class _Resp:
+        status, content_type, headers = 201, "application/sdp", {"Location": "/switch/whep/sess-1"}
+
+        async def read(self):
+            return b"v=0"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    class _Sess:
+        def post(self, *a, **kw):
+            return _Resp()
+
+        def delete(self, url):
+            deleted.append(url)
+            return _Resp()
+
+    async def fake_fetch():
+        return {}
+
+    async def _body():
+        return b"v=0"
+
+    monkeypatch.setattr(server, "_get_whep_session", lambda: _Sess())
+    monkeypatch.setattr(server, "fetch_mtx_path", fake_fetch)
+    monkeypatch.setattr(server.web, "json_response", lambda data, **kw: {"status": 200}, raising=False)
+
+    def req(k):
+        r = _req(k=k)
+        r.read = _body
+        return r
+
+    for k, diag in ((watch, 403), (seat1, 403), ("s3cret", 200), ("wrong", 401)):
+        ok = 401 if k == "wrong" else 201
+        assert asyncio.run(server.whep(req(k)))["status"] == ok
+        assert asyncio.run(server.ice(req(k)))["status"] == (401 if k == "wrong" else 200)
+        assert asyncio.run(server.diag(req(k))).get("status", 200) == diag
+    assert server.link_whep == {watch: ["http://127.0.0.1:8889/switch/whep/sess-1"], seat1: ["http://127.0.0.1:8889/switch/whep/sess-1"]}
+
+    # 링크를 지우면: 그 링크의 영상 세션을 끊고, 토큰은 더는 통하지 않음
+    asyncio.run(server.del_link(watch))
+    assert deleted == ["http://127.0.0.1:8889/switch/whep/sess-1"] and watch not in server.link_whep
+    assert asyncio.run(server.whep(req(watch)))["status"] == 401
+    assert _run_ws([PRESS], _req(k=watch)) == [{"denied": True}]
+    assert server.load_links() == [{"k": seat1, "role": "seat", "slot": 1}]
+    with pytest.raises(ValueError):
+        asyncio.run(server.del_link(watch))
+
+
+def test_deleting_a_link_drops_its_connections(env):
+    """붙어 있는 관전 접속은 denied 를 받고 닫힘. 다른 링크·관리자 접속은 그대로."""
+    _, watch, seat1 = env
+    got = {}
+
+    class _WS:
+        def __init__(self):
+            self.closed, self.sent = False, []
+
+        async def send_str(self, data):
+            self.sent.append(json.loads(data))
+
+        async def close(self, **kw):
+            self.closed = True
+
+    for cid, who in ((1, ("watch", None, watch)), (2, ("seat", 1, seat1)), (3, server.ADMIN)):
+        got[cid] = _WS()
+        server.clients[got[cid]] = cid
+        server.client_auth[cid] = who
+    try:
+        asyncio.run(server.del_link(watch))
+        assert got[1].closed and got[1].sent == [{"denied": True}]
+        assert not got[2].closed and not got[3].closed and not got[2].sent
+    finally:
+        server.clients.clear()
+        server.client_auth.clear()

@@ -165,7 +165,8 @@ const syncToggleLabel = () => tpToggle.setAttribute('aria-label', t('touchpad'))
 syncToggleLabel();
 window.addEventListener('langchange', syncToggleLabel);
 window.updateTouchVisibility = (hasPad) => {
-  const show = pref ? pref === 'on' : coarse.matches && !hasPad;
+  // 관전 링크는 입력이 없으므로 화면 컨트롤러도 없음
+  const show = document.body.dataset.role !== 'watch' && (pref ? pref === 'on' : coarse.matches && !hasPad);
   if (show === shown) return;
   shown = show;
   document.body.classList.toggle('tp-on', show);

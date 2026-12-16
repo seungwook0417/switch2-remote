@@ -27,6 +27,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser, nothing to install on the client.
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, shows an unstable-network mark, and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: when the Switch sleeps, a Wake Switch button is the first thing on screen. Needs a one-time [registration](#wake-the-switch-2) with one of your Switch 2 controllers.
+- **Links for friends**: with an access token set, hand out a watch link (video and sound only) or a link that plays one seat only. Neither can change settings, and the server enforces it. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
 - **Stats overlay**: resolution, FPS, bitrate, delay at each step, packet loss, freezes, and input round-trip time.
 
 ## Screenshots
