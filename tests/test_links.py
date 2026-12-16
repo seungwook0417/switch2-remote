@@ -77,6 +77,17 @@ def test_seat_link_plays_only_its_seat(env):
     assert claimed and not claimed[-1][0]["claimed"]["you"]
     _run_ws([{**PRESS, "s": 1}], _req(k=seat1))
     assert {i for i, _ in fake.sent} == {server.slots[1].idx} and fake.sent[0][1]["A"] is True
+    # 허용 목록: 모르는 키나 관리자 키가 하나라도 섞인 메시지는 통째로 버림 (입력 키가 같이 있어도)
+    before = (len(fake.sent), len(fake.created), dict(server.inputs))
+    sent = _run_ws([{"future_admin_key": True}, {**PRESS, "s": 1, "future_admin_key": 1}, {**PRESS, "s": 1, "quality": "720p30"},
+                    {"seat": [1], "pair": True}, {"ping": 1, "lowlat": "off"}], _req(k=seat1))
+    st = _status(sent)
+    assert (len(fake.sent), len(fake.created), dict(server.inputs)) == before and not any("pong" in m for m in sent)
+    assert (st["quality"], st["lowlat"]) == ("1080p60", "on") and not st["slots"][1]["claimed"]["you"]
+    # 입력 스냅샷 키(b · l · r · m · shake · s · seq)와 ping 은 그대로 통과
+    n = len(fake.sent)
+    sent = _run_ws([{**PRESS, "s": 1, "seq": 5, "shake": False, "m": [0, 0, 1, 0, 0, 0]}, {"ping": 7}], _req(k=seat1))
+    assert len(fake.sent) > n and fake.sent[n][1]["A"] is True and {"pong": 7} in sent
     # DataChannel 로 온 입력도 같은 검사를 거침
     assert server.apply_client_input(9, {**PRESS, "s": 0}, who=("seat", 1, seat1)) is False
     assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("seat", 1, seat1)) is True

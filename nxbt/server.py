@@ -108,7 +108,9 @@ LINKS_FILE = Path("/config/links")
 MAX_LINKS = 32
 MAX_LINK_VIDEO = 16  # 링크 하나로 동시에 볼 수 있는 영상 세션 (다시 붙을 때마다 하나씩 늘어 오래된 것부터 끊김)
 ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
-ADMIN_KEYS = ("pair", "reconnect", "wake", "wake_reg", "mode", "quality", "lowlat", "autoq", "link_add", "link_del")
+# 링크(관전 · 자리)로 들어온 접속이 보낼 수 있는 WS 키: 이 밖의 키가 하나라도 있으면 그 메시지를 버림.
+# 허용 목록이라 관리자용 키를 새로 더해도 여기 넣지 않는 한 링크에는 닫혀 있음
+LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
 
 # 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
 VERSION = "0.3.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
@@ -2058,6 +2060,8 @@ async def ws_handler(req):
                 data = json.loads(m.data, parse_constant=_reject_const)
                 if not isinstance(data, dict):
                     continue
+                if role != "admin" and not LINK_KEYS.issuperset(data):
+                    continue  # 설정 · 페어링 · 깨우기 · 링크 관리 등 그 밖의 모든 것은 관리자만
                 if "dc_offer" in data:
                     if role == "watch":  # 입력 전용 채널: 관전은 쓸 일이 없음 (웹이 다시 시도하지 않게 알림)
                         await sock.send_str(json.dumps({"dc_unavailable": True}))
@@ -2072,8 +2076,6 @@ async def ws_handler(req):
                     if _valid_ping_val(v) and not sock.closed:
                         await sock.send_str(json.dumps({"pong": v}))
                     continue
-                if role != "admin" and any(key in data for key in ADMIN_KEYS):
-                    continue  # 설정 · 페어링 · 깨우기 · 링크 관리는 관리자만
                 if "link_add" in data or "link_del" in data:
                     if "link_add" in data:
                         add_link(data["link_add"])
