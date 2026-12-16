@@ -2444,7 +2444,7 @@ function renderFrame(tNow) {
     sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
     text = t('statusLine', { sw, video: videoText, path, pad: padText });
   }
-  if (statusEl.textContent !== text) statusEl.textContent = text;
+  if (statusEl.textContent !== text) { statusEl.textContent = text; wakeChrome(); }
   requestAnimationFrame(renderFrame);
 }
 
@@ -2562,6 +2562,16 @@ autoFullscreenOpt?.addEventListener('change', () => {
 });
 document.addEventListener('fullscreenchange', syncFullscreenUi);
 document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+
+// --- 도구 버튼·상태 줄 자동 숨김 (CSS 가 영상이 화면을 채우는 모양에서만 적용) ---
+function wakeChrome() {
+  document.body.classList.remove('chrome-idle');
+  clearTimeout(wakeChrome.timer); // 함수 속성: 이 줄보다 먼저 도는 renderFrame 에서 불려도 안전
+  wakeChrome.timer = setTimeout(() => document.body.classList.add('chrome-idle'), 3000);
+}
+// pointerdown 이 아니라 click: 숨은 버튼 자리를 탭했을 때 그 탭이 버튼까지 누르지 않게. 화면 컨트롤러 조작으로는 깨우지 않음
+document.addEventListener('click', (e) => { if (!e.target.closest?.('#tp button, #tp .stick, #tp .dpad')) wakeChrome(); });
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') wakeChrome(); });
 
 startBtn.addEventListener('click', async () => {
   video.muted = false;
