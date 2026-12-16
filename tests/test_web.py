@@ -215,7 +215,7 @@ def test_settings_home_and_pages(browser, base, size):
     assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
     rows = page.locator("#settingsHome [data-page]")
     for i in range(rows.count()):  # 묶음마다: 들어가면 그 묶음만 보이고 제목이 바뀌며, 뒤로 누르면 홈
-        name = rows.nth(i).inner_text().strip()
+        name = rows.nth(i).locator("span").first.inner_text()
         rows.nth(i).click()
         assert title.inner_text() == name and page.locator("#settingsDlg .page.on").count() == 1
         assert page.evaluate(SETTINGS_FIT) and not page.evaluate(VISIBLE, "qualitySel")
@@ -257,3 +257,48 @@ def test_every_i18n_key_in_page_exists(browser, base):
       return ['ko', 'en'].flatMap((l) => { i18n.setLang(l); return keys.filter((k) => !i18n.has(k) || t(k) === k).map((k) => l + ':' + k); }); })()""")
     ctx.close()
     assert missing == []
+
+
+SUMS = "Object.fromEntries([...document.querySelectorAll('#settingsHome [data-sum]')].map((e) => [e.dataset.sum, e.textContent]))"
+
+
+def test_settings_rows_show_current_values(browser, base):
+    """항목 줄 오른쪽 값: 처음 값, 바꾸면 바로, 언어를 바꿔도 따라감. 좁은 화면에서는 줄 밖으로 넘치지 않음."""
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": 882, "height": 344}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.click("#settingsBtn")
+    first = page.evaluate(SUMS)
+    page.click('[data-page="pageLatency"]')
+    page.select_option("#jbufSel", "40")
+    page.click("#settingsBack")
+    page.click('[data-page="pageKeyboard"]')
+    page.click("label[for=kbdOpt]")
+    page.click("#settingsBack")
+    changed = page.evaluate(SUMS)
+    page.click('[data-page="pageDisplay"]')
+    page.select_option("#langSel", "en")
+    page.click("#settingsBack")
+    en = page.evaluate(SUMS)
+    page.evaluate("document.querySelector('[data-sum=langSel]').textContent = 'x'.repeat(200)")
+    fits = page.evaluate("""[...document.querySelectorAll('#settingsHome .nav-row')].every((r) => r.scrollWidth <= r.clientWidth
+      && r.getBoundingClientRect().height < 60)""") and page.evaluate(SETTINGS_FIT)
+    ctx.close()
+    assert first == {"deviceSeatSel": "미선택", "mode": "", "motionOpt": "꺼짐", "kbdOpt": "켜짐", "jbufSel": "자동", "langSel": "한국어"}
+    assert changed["jbufSel"] == "40ms" and changed["kbdOpt"] == "꺼짐"
+    assert en["kbdOpt"] == "Off" and en["motionOpt"] == "Off" and en["langSel"] == "English"
+    assert fits
+
+
+def test_every_toggle_is_a_switch(browser, base):
+    """켜기/끄기 칸은 모두 스위치(체크박스 의미 유지 + role=switch), 키보드로 바꾸면 저장까지."""
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
+    roles = page.evaluate("[...document.querySelectorAll('#settingsDlg input[type=checkbox]')].map((e) => e.hasAttribute('switch') && e.role === 'switch')")
+    page.click("#settingsBtn")
+    page.keyboard.press("Tab")  # 닫기 → 화질 프리셋 → 통계
+    page.keyboard.press("Tab")
+    ring = page.evaluate("document.activeElement === statsOpt && statsOpt.matches(':focus-visible') && getComputedStyle(statsOpt).outlineStyle !== 'none' && statsOpt.offsetWidth >= 40")
+    page.keyboard.press("Space")
+    on = page.evaluate("statsOpt.checked")
+    ctx.close()
+    assert len(roles) == 9 and all(roles) and ring and on

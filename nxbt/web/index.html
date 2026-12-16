@@ -222,8 +222,9 @@
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .action-btn:disabled, .slot-card-actions button:disabled { opacity: .45; cursor: default; }
   .nav-row { display: flex; align-items: center; gap: 8px; text-align: start; }
-  .nav-row > :first-child { flex: 1; min-inline-size: 0; }
-  .nav-row-val { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nav-row > :first-child { flex: 1 1 auto; }
+  /* 값이 길면 이름보다 값이 먼저 줄어 말줄임 */
+  .nav-row-val { flex: 0 9999 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nav-row svg { flex: none; color: #999; }
   .dlg-head-back { justify-content: flex-start; }
   #tpLayoutDlg, #deadzoneDlg { display: none; flex-direction: column; gap: 10px; }
@@ -242,7 +243,7 @@
   /* 가로로 넓은 화면(폰 가로 · 폴드 펼침): 홈을 두 단으로 놓아 스크롤을 줄임 */
   @media (min-width: 720px) {
     #settingsDlg { max-width: min(720px, calc(100vw - 24px)); }
-    #settingsHome { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+    #settingsHome { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field:has(input:disabled) { opacity: .5; cursor: not-allowed; }
@@ -443,7 +444,7 @@
       </div>
       <label class="toggle-field" for="statsOpt">
         <span data-i18n="statsToggle">통계 오버레이</span>
-        <input id="statsOpt" type="checkbox">
+        <input id="statsOpt" type="checkbox" switch>
       </label>
       <div class="switch-block">
         <label class="toggle-field" for="videoOffOpt">
@@ -457,14 +458,17 @@
     <nav class="nav-list" data-i18n-aria="secMore" aria-label="설정 항목">
       <button type="button" class="action-btn nav-row" data-page="slotsFieldset" id="navSlots" hidden>
         <span data-i18n="secSlots">자리</span>
+        <span class="nav-row-val" data-sum="deviceSeatSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button type="button" class="action-btn nav-row" data-page="pageController">
         <span data-i18n="secController">컨트롤러</span>
+        <span class="nav-row-val" data-sum="mode"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button type="button" class="action-btn nav-row" data-page="pageMotion">
         <span data-i18n="secMotion">모션</span>
+        <span class="nav-row-val" data-sum="motionOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button id="tpLayoutBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
@@ -474,14 +478,17 @@
       </button>
       <button type="button" class="action-btn nav-row" data-page="pageKeyboard">
         <span data-i18n="secKeyboard">키보드</span>
+        <span class="nav-row-val" data-sum="kbdOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button type="button" class="action-btn nav-row" data-page="pageLatency">
         <span data-i18n="secLatency">지연 · 끊김</span>
+        <span class="nav-row-val" data-sum="jbufSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <button type="button" class="action-btn nav-row" data-page="pageDisplay">
         <span data-i18n="secDisplay">화면 · 언어</span>
+        <span class="nav-row-val" data-sum="langSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
     </nav>
@@ -516,7 +523,7 @@
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
     <label class="toggle-field" for="swapAbOpt">
       <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
-      <input id="swapAbOpt" type="checkbox">
+      <input id="swapAbOpt" type="checkbox" switch>
     </label>
     <!-- 슬라이더는 목록 스크롤 중 잘못 건드리기 쉬워 하위 화면(deadzoneDlg)에 둠 -->
     <button id="deadzoneBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
@@ -546,7 +553,7 @@
     <legend data-i18n="secKeyboard">키보드</legend>
     <label class="toggle-field" for="kbdOpt">
       <span data-i18n="kbdToggle">키보드 입력</span>
-      <input id="kbdOpt" type="checkbox" checked>
+      <input id="kbdOpt" type="checkbox" switch checked>
     </label>
     <!-- 주로 폰·태블릿에서 쓰므로 PC 키 표는 접어 둠 -->
     <details class="keymap-wrap">
@@ -595,7 +602,7 @@
     </label>
     <label class="toggle-field" for="rumbleVisOpt">
       <span data-i18n="rumbleVisual">진동 시각 피드백</span>
-      <input id="rumbleVisOpt" type="checkbox">
+      <input id="rumbleVisOpt" type="checkbox" switch>
     </label>
     <div class="field">
       <label for="langSel" data-i18n="language">언어</label>
