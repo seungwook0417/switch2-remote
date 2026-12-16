@@ -7,7 +7,7 @@
 services:
   # 입력 브리지 + PWA + WHEP 프록시. 기본 0.0.0.0:8080 (HOST=127.0.0.1 이면 앞단 프록시 전용)
   nxbt:
-    image: ghcr.io/seungwook0417/switch2-remote/nxbt:0.3.0
+    image: ghcr.io/seungwook0417/switch2-remote/nxbt:0.4.0
     # HCI 소켓은 호스트 네트워크 네임스페이스에 있음
     network_mode: host
     privileged: true
@@ -43,7 +43,7 @@ services:
 
   # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
   encoder:
-    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.3.0
+    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.4.0
     network_mode: host
     devices:
       - ${VIDEO_DEVICE:-/dev/video0}

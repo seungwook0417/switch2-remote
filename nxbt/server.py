@@ -115,7 +115,7 @@ ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
 
 # 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
-VERSION = "0.3.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
+VERSION = "0.4.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
 SYS_V4L = Path("/sys/class/video4linux")
 SYS_RFKILL = Path("/sys/class/rfkill")
 ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연"

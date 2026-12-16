@@ -59,7 +59,7 @@ Prebuilt images are published to the GitHub Container Registry (x86-64), so ther
 1. Download the compose file into an empty folder.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.3.0/compose.image.yml
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
    ```
 
 2. Check the environment (Bluetooth, capture card, VAAPI). Run this while the services are stopped, because it needs the same devices.
@@ -80,10 +80,8 @@ Prebuilt images are published to the GitHub Container Registry (x86-64), so ther
 
 5. Open `http://<server-ip>:8080` in a browser and press **Start**. Add the page to your home screen to launch it like a fullscreen app.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. To update, download the compose file of the new version and run `docker compose up -d` again; the image tag is pinned to the release (`0.3.0`).
+To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. To update, download the compose file of the new version and run `docker compose up -d` again; the image tag is pinned to the release (`0.4.0`).
 
-> [!NOTE]
-> The `0.3.0` images do not include everything described here. Wake Switch, Diagnostics, button remapping, auto quality, Share Links, and the `ICE_URL` / `PUBLIC_HOST` settings for access from outside your home are in [CHANGELOG.md](CHANGELOG.md) under Unreleased. Build from source to get them before the next release.
 
 ### Build from source
 
