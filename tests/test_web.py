@@ -530,3 +530,35 @@ def test_wake_button_shows_first_when_asleep_and_registers(browser, base):
     assert page.text_content("#wakeRegHint").startswith("Registered.")
     assert page.evaluate(SETTINGS_FIT)
     ctx.close()
+
+
+@pytest.mark.parametrize("size", [(390, 844), (844, 390)])
+def test_wake_help_opens_and_closes_by_click_and_keyboard(browser, base, size):
+    """설정 → 컨트롤러의 ! 버튼이 깨우기 등록 방법(그림 · 단계)을 열고 닫음. 키보드로도 되고, 닫으면 초점이 ! 버튼으로 돌아오며 등록은 시작하지 않음."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": size[0], "height": size[1]}, locale="en-US")
+    page.wait_for_timeout(300)
+    page.click("#settingsBtn")
+    page.click("[data-page=pageController]")
+    assert page.get_attribute("#wakeHelpBtn", "aria-label") == "How to register Switch Wake"
+    box = page.locator("#wakeHelpBtn").bounding_box()
+    assert box["width"] >= 44 and box["height"] >= 44
+    assert page.evaluate(SETTINGS_FIT)
+    page.evaluate("window.__sent.length = 0")
+
+    page.click("#wakeHelpBtn")
+    assert page.is_visible("#wakeHelpDlg") and page.is_visible("#wakeHelpDlg svg")
+    assert page.locator("#wakeHelpDlg ol > li").count() == 3
+    assert all(t.strip() for t in page.locator("#wakeHelpDlg [data-i18n]").all_text_contents())
+    assert page.evaluate("""() => { const d = document.getElementById('wakeHelpDlg'), r = d.getBoundingClientRect();
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; }""")
+    page.click("#wakeHelpClose")
+    assert not page.is_visible("#wakeHelpDlg") and page.is_visible("#wakeRegBtn")
+
+    page.focus("#wakeHelpBtn")
+    page.keyboard.press("Enter")
+    assert page.is_visible("#wakeHelpDlg") and page.evaluate("document.activeElement.id") == "wakeHelpClose"
+    page.keyboard.press("Escape")
+    assert not page.is_visible("#wakeHelpDlg") and page.is_visible("#wakeRegBtn"), "설명만 닫히고 설정은 그대로"
+    assert page.evaluate("document.activeElement.id") == "wakeHelpBtn"
+    assert page.evaluate("window.__sent") == [], "설명을 여닫는 것만으로는 등록을 시작하지 않음"
+    ctx.close()

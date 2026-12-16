@@ -162,7 +162,7 @@
               cursor: pointer; touch-action: manipulation; }
   .seat-dlg-foot .link-btn { align-self: center; }
   /* --- 자리 바꾸는 방법 도움말 대화상자 --- */
-  #seatHelpDlg { --pad-body: #1f2228; --pad-stroke: rgb(255 255 255 / .36); --pad-muted: rgb(255 255 255 / .12);
+  #seatHelpDlg, #wakeHelpDlg { --pad-body: #1f2228; --pad-stroke: rgb(255 255 255 / .36); --pad-muted: rgb(255 255 255 / .12);
                  --pad-muted-stroke: rgb(255 255 255 / .28); --pad-accent: #4af;
                  --pad-accent-fill: rgb(68 170 255 / .3); --pad-badge-bg: #4af; --pad-badge-fg: #07131f; }
   .help-sec { margin: 0 0 14px; }
@@ -270,6 +270,8 @@
   .toggle-field input:disabled { cursor: not-allowed; }
   .toggle-field input[type="checkbox"] { inline-size: 20px; block-size: 20px; margin: 0; accent-color: #4af; cursor: pointer; }
   .switch-block { display: flex; flex-direction: column; gap: 2px; }
+  .wake-reg-row { display: flex; align-items: center; gap: 4px; }
+  .wake-reg-row > .nav-row { flex: 1 1 auto; min-inline-size: 0; }
   .toggle-field input[type="checkbox"][switch] { inline-size: auto; block-size: auto; accent-color: #4af; margin: 0; cursor: pointer; }
   .no-switch .toggle-field input[type="checkbox"][switch] {
     appearance: none; -webkit-appearance: none; flex: none; position: relative;
@@ -555,10 +557,17 @@
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
     <div class="switch-block">
-      <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
-        <span data-i18n="wakeReg">스위치 깨우기 등록</span>
-        <span id="wakeRegVal" class="nav-row-val"></span>
-      </button>
+      <div class="wake-reg-row">
+        <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
+          <span data-i18n="wakeReg">스위치 깨우기 등록</span>
+          <span id="wakeRegVal" class="nav-row-val"></span>
+        </button>
+        <button id="wakeHelpBtn" type="button" class="seat-help-btn" aria-haspopup="dialog" data-i18n-aria="wakeHelpTitle" aria-label="스위치 깨우기 등록 방법">
+          <span class="seat-help-ring" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
+          </span>
+        </button>
+      </div>
       <p id="wakeRegHint" class="slot-hint" aria-live="polite" data-i18n="wakeRegHint">절전 중인 Switch 2를 이 화면에서 깨우려면 한 번 등록합니다. 스위치를 절전으로 둔 뒤 이 버튼을 누르고, 30초 안에 Joy-Con 2나 Switch 2 Pro 컨트롤러의 HOME 버튼을 누르세요.</p>
     </div>
     <label class="toggle-field" for="swapAbOpt">
@@ -676,6 +685,72 @@
       <button id="seatDlgHelpBtn" type="button" class="link-btn" data-i18n="seatPickerHelp">패드로 자리 바꾸는 방법</button>
     </div>
   </form>
+</dialog>
+<dialog id="wakeHelpDlg" closedby="any" aria-labelledby="wakeHelpTitle">
+  <div class="dlg-head">
+    <h1 id="wakeHelpTitle" data-i18n="wakeHelpTitle">스위치 깨우기 등록 방법</h1>
+    <button id="wakeHelpClose" type="button" class="dlg-close" autofocus data-i18n-aria="close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <section class="help-sec">
+    <p data-i18n="wakeHelpWhat"></p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="wakeHelpNeedHeading"></h2>
+    <ul class="help-list">
+      <li data-i18n="wakeHelpNeed1"></li>
+      <li data-i18n="wakeHelpNeed2"></li>
+    </ul>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="wakeHelpStepsHeading"></h2>
+    <div class="pad-panel-body">
+      <svg class="pad-svg" viewBox="0 0 320 108" role="img" aria-labelledby="wakeHelpSvgTitle">
+        <title id="wakeHelpSvgTitle" data-i18n="wakeHelpSvgTitle"></title>
+        <!-- 1: 절전 중인 본체 -->
+        <rect class="pad-shell" x="14" y="38" width="82" height="48" rx="6"/>
+        <rect class="pad-btn" x="22" y="44" width="66" height="36" rx="2"/>
+        <text class="pad-lbl" x="55" y="66" text-anchor="middle" opacity=".7">z z z</text>
+        <circle class="pad-badge-bg" cx="22" cy="22" r="9"/><text class="pad-badge-txt" x="22" y="22">1</text>
+        <path class="pad-leader" d="M101 62h9m-4-4l4 4-4 4"/>
+        <!-- 2: 설정의 등록 버튼 누르기 -->
+        <rect class="pad-hi" x="118" y="50" width="84" height="24" rx="6"/>
+        <path class="pad-icon-muted" d="M127 62h34"/>
+        <circle class="pad-hi-inner" cx="186" cy="62" r="4.5"/><circle class="pad-leader" cx="186" cy="62" r="8.5"/>
+        <circle class="pad-badge-bg" cx="126" cy="22" r="9"/><text class="pad-badge-txt" x="126" y="22">2</text>
+        <path class="pad-leader" d="M208 62h18m-4-4l4 4-4 4"/>
+        <text class="pad-lbl" x="217" y="52" text-anchor="middle">30s</text>
+        <!-- 3: 컨트롤러의 HOME 버튼 -->
+        <rect class="pad-shell" x="236" y="30" width="34" height="70" rx="12"/>
+        <circle class="pad-btn" cx="253" cy="47" r="6"/>
+        <circle class="pad-btn" cx="253" cy="61" r="2.5"/><circle class="pad-btn" cx="253" cy="73" r="2.5"/>
+        <circle class="pad-btn" cx="247" cy="67" r="2.5"/><circle class="pad-btn" cx="259" cy="67" r="2.5"/>
+        <circle class="pad-hi" cx="253" cy="88" r="6.5"/>
+        <path class="pad-icon" d="M249.8 88.4l3.2-3 3.2 3M251 88v2.8h4V88"/>
+        <path class="pad-leader" d="M261 88h10"/>
+        <text class="pad-lbl" x="274" y="88" dominant-baseline="central">HOME</text>
+        <circle class="pad-badge-bg" cx="244" cy="16" r="9"/><text class="pad-badge-txt" x="244" y="16">3</text>
+      </svg>
+      <ol class="help-list">
+        <li data-i18n="wakeHelpStep1"></li>
+        <li data-i18n="wakeHelpStep2"></li>
+        <li data-i18n="wakeHelpStep3"></li>
+      </ol>
+    </div>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="wakeHelpUseHeading"></h2>
+    <p data-i18n="wakeHelpUse"></p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="wakeHelpTroubleHeading"></h2>
+    <ul class="help-list">
+      <li data-i18n="wakeHelpTrouble1"></li>
+      <li data-i18n="wakeHelpTrouble2"></li>
+      <li data-i18n="wakeHelpTrouble3"></li>
+    </ul>
+  </section>
 </dialog>
 <dialog id="seatHelpDlg" closedby="any" aria-labelledby="seatHelpTitle">
   <div class="dlg-head">

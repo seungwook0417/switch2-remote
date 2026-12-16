@@ -20,6 +20,7 @@
 
 ### Controller
 - Wake a sleeping Switch 2 from the page: a Wake Switch button shows first when the Switch looks asleep, sends the wake signal of one of your Switch 2 controllers, and reconnects right away. Register once under Settings → Controller → Register Switch Wake. Needs a Bluetooth adapter with extended advertising
+- Register Switch Wake has a **!** button that opens a how-to: what you need, the three steps with a drawing, how to use it afterwards, and what to check when it fails. The README has a full Wake the Switch 2 section
 - While the Switch stays unreachable (for example asleep), the reconnect retry now backs off from 45 seconds up to 5 minutes instead of recreating the controller every 45 seconds, which could stall the Bluetooth daemon and restart the bridge every few minutes. Opening the page retries right away, and the interval returns to 45 seconds once connected
 - A failed controller recreation now logs its traceback
 

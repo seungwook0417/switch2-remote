@@ -45,7 +45,7 @@ Open settings from the gear button at the top right. The first screen (home) hol
 | Slots | Device default seat / Reset / Source routing / Per-seat status | Shown only when 2 or more Bluetooth adapters are present. Sets the device's default seat, resets the first-visit seat prompt, routes each input source to a seat, switches per-seat controller type / re-pair, and links to the seat-switching guide |
 | Controller | Controller type | Switch between Pro Controller, Joy-Con L (sideways), and Joy-Con R (sideways). Saved in the `bt` volume; restarts that seat in pairing wait mode (moves into Slots when 2+ adapters are present) |
 | Controller | Re-pair | Restarts the seat in pairing wait mode while keeping the current controller type (web alternative to `PAIR=1`) |
-| Controller | Register Switch Wake | Shows Registered or Not registered. Starts the one-time registration for [Wake the Switch 2](#wake-the-switch-2) |
+| Controller | Register Switch Wake | Shows Registered or Not registered. Starts the one-time registration for [Wake the Switch 2](../README.md#wake-the-switch-2). The **!** button next to it opens the how-to: what you need, the steps with a drawing, and what to check when it fails |
 | Controller | Swap A/B layout (includes X/Y) | Switches physical gamepad face buttons from positional (`B/A/Y/X`, default off) to label-based (`A/B/X/Y`). Saved per browser |
 | Controller | Stick deadzone | Opens a slider screen for the gamepad analog stick deadzone, `0%` to `25%` (default `8%`). Saved per browser |
 | Motion | Tilt device to control (Motion) | Sends phone/tablet accelerometer and gyroscope data as Pro Controller motion (default off, requires HTTPS) |
@@ -65,23 +65,7 @@ Open settings from the gear button at the top right. The first screen (home) hol
 
 ## Wake the Switch 2
 
-When a seat has a saved Switch address but is not connected, the server treats the Switch as asleep or off, and the page shows a **Wake Switch** button in the middle of the screen. Press it to wake the console. The server then reconnects the controller right away, and the button disappears once it is connected.
-
-How it works: a Switch 2 wakes on a Bluetooth LE signal from a controller registered on it. The emulated Switch 1 controller cannot send that signal, so the server repeats the signal of one of your own Switch 2 controllers for 2 seconds.
-
-Register once:
-
-1. Put the Switch 2 to sleep.
-2. Open **Settings → Controller → Register Switch Wake**.
-3. Within 30 seconds, press the HOME Button on a Joy-Con 2 or Switch 2 Pro Controller that is registered on that console. This wakes the console, and the server saves the signal in the `/config` volume.
-
-Requirements and limits:
-
-- The server's Bluetooth adapter must support extended advertising (Bluetooth 5.0 or later).
-- The server cannot tell sleep from other reasons a seat is disconnected (console off, out of range, pairing removed on the console). The button shows in all of those cases, and waking only helps in the first.
-- If the real controller you registered is on and connected at the same moment, the two can conflict. Use the button while that controller is idle.
-- The controller's address is never shown on the page, in logs, or in Diagnostics.
-- Does not apply to the first Nintendo Switch.
+When the Switch 2 is asleep, the page shows a **Wake Switch** button in the middle of the screen. It needs a one-time registration under **Settings → Controller → Register Switch Wake**; the **!** button next to that row shows the steps with a drawing. How it works, what you need, the steps, and the limits are in the README: [Wake the Switch 2](../README.md#wake-the-switch-2).
 
 ## Keyboard Mapping
 
