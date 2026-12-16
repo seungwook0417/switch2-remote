@@ -101,3 +101,14 @@ def test_wake_lock_requested_again_after_return(browser, base):
     count = page.evaluate("window.__wl")
     ctx.close()
     assert count == 2
+
+
+def test_silent_websocket_is_replaced(browser, base):
+    """서버가 4초 넘게 아무것도 보내지 않는 WebSocket 은 버리고 새로 연결해야 함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(2500)
+    early = page.evaluate("window.__wsCount")
+    page.wait_for_timeout(4500)
+    late = page.evaluate("window.__wsCount")
+    ctx.close()
+    assert early == 1 and late == 2

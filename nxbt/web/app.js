@@ -1850,9 +1850,30 @@ function applySlotsInfo(nextSlots) {
   maybePromptSeat();
 }
 
+let wsHeardAt = 0;
+function onWsClosed() {
+  lastSentSeatJson = null;
+  switchState = 'bridge_closed';
+  inputRtt = null;
+  closeInputDc();
+  renderStats();
+  stopAllRumble();
+  setTimeout(connectWs, 1000);
+}
+// 서버는 1초마다 상태를 보냄: 4초 넘게 조용하면 죽은 연결(망 전환 등)로 보고 버린 뒤 새로 연결.
+// 죽은 소켓은 close() 해도 onclose 가 한참 뒤에 오므로 기다리지 않고 바로 정리
+setInterval(() => {
+  if (document.hidden || ws?.readyState !== WebSocket.OPEN || performance.now() - wsHeardAt <= 4000) return;
+  const dead = ws;
+  dead.onopen = dead.onmessage = dead.onclose = null;
+  try { dead.close(); } catch {}
+  onWsClosed();
+}, 1000);
+
 function connectWs() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => {
+    wsHeardAt = performance.now();
     lastSentSeatJson = null;
     inputSeq = 0;
     dcUnavailable = false;
@@ -1861,6 +1882,7 @@ function connectWs() {
     syncSeatClaim(true);
   };
   ws.onmessage = (e) => {
+    wsHeardAt = performance.now();
     const m = JSON.parse(e.data);
     handlePong(m);
     if (m.dc_unavailable) {
@@ -1893,15 +1915,7 @@ function connectWs() {
     }
     handleRumbleMessage(m);
   };
-  ws.onclose = () => {
-    lastSentSeatJson = null;
-    switchState = 'bridge_closed';
-    inputRtt = null;
-    closeInputDc();
-    renderStats();
-    stopAllRumble();
-    setTimeout(connectWs, 1000);
-  };
+  ws.onclose = onWsClosed;
 }
 
 let padEvents = 0;
@@ -2486,6 +2500,7 @@ document.addEventListener('visibilitychange', () => {
     prevStats = null;
     stopRvfc();
   } else {
+    wsHeardAt = performance.now(); // 숨겨진 동안 멈춘 타이머 때문에 살아 있는 연결을 버리지 않게
     // 재생 중 앱 전환에서 돌아왔을 때 영상이 붙어 있지 않으면 기다리지 않고 바로 다시 연결
     if (document.body.classList.contains('playing') && pc?.connectionState !== 'connected') restartVideo(0);
     // 화면 꺼짐 방지는 페이지가 숨겨질 때 브라우저가 풀어 버리므로 돌아오면 다시 요청
