@@ -163,6 +163,27 @@ def test_token_from_address_is_stored_and_sent(browser, base):
     ctx.close()
 
 
+def test_ice_servers_come_from_checked_endpoint(browser, base):
+    """영상·입력 연결 둘 다 /ice(토큰을 붙여 요청)에서 받은 목록을 씀. 목록이 없으면(기본) 빈 목록 = 호스트 후보만."""
+    turn = [{"urls": "turn:turn.example.org:3478", "username": "u", "credential": "p"}]
+    record = FAKE_NET + """window.__cfgs = [];
+window.RTCPeerConnection = class extends FakePC { constructor(cfg) { super(); window.__cfgs.push(cfg); } };"""
+    for served, url in ((turn, base + "?k=tok"), (None, base)):
+        ctx = browser.new_context(viewport={"width": 1280, "height": 720})
+        ctx.add_init_script(INIT + record)
+        page = ctx.new_page()
+        asked = []
+        page.on("request", lambda rq: asked.append(rq.url) if "/ice" in rq.url else None)
+        if served:
+            page.route("**/ice*", lambda route: route.fulfill(json=served))
+        page.goto(url)
+        page.wait_for_timeout(1500)
+        cfgs = page.evaluate("window.__cfgs")
+        ctx.close()
+        assert asked and asked[0].endswith("/ice?k=tok" if served else "/ice")
+        assert len(cfgs) >= 2 and all(c == {"iceServers": served or []} for c in cfgs)
+
+
 def test_controller_only_mode_never_opens_video(browser, base):
     """컨트롤러 전용: 시작·앱 복귀·재연결 감시(restartVideo)가 불려도 /whep 요청이 없어야 함. 끄면 다시 연결."""
     ctx = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)

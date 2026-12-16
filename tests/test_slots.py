@@ -931,6 +931,37 @@ def test_pump_exits_after_persistent_failure():
         assert err.getvalue().count("Traceback") == 1
 
 
+def test_ice_servers_setting():
+    """ICE_URL·ICE_USERNAME·ICE_PASSWORD → 브라우저 RTCIceServer 목록. 비어 있으면 [] (호스트 후보만, 기존 동작)."""
+    assert server.ICE_SERVERS == [] and server.ice_servers({}) == [] and server.ice_servers({"ICE_URL": " "}) == []
+    assert server.ice_servers({"ICE_URL": "stun:stun.example.org:3478"}) == [{"urls": "stun:stun.example.org:3478"}]
+    assert server.ice_servers({"ICE_URL": "turn:turn.example.org:3478", "ICE_USERNAME": "u", "ICE_PASSWORD": "p"}) == [
+        {"urls": "turn:turn.example.org:3478", "username": "u", "credential": "p"}]
+    # 주소 형식이 아니거나 TURN 인데 자격 증명이 빠지면 무시, STUN 에는 자격 증명을 붙이지 않음
+    assert server.ice_servers({"ICE_URL": "turn.example.org"}) == []
+    assert server.ice_servers({"ICE_URL": "turns:t.example.org", "ICE_PASSWORD": "p"}) == []
+    assert server.ice_servers({"ICE_URL": "turn:t.example.org", "ICE_USERNAME": "u"}) == []
+    assert server.ice_servers({"ICE_URL": "stun:s.example.org", "ICE_USERNAME": "u", "ICE_PASSWORD": "p"}) == [{"urls": "stun:s.example.org"}]
+
+
+def test_ice_endpoint_needs_token_and_same_origin():
+    """/ice 는 TURN 자격 증명을 담으므로 토큰·Origin 검사를 통과한 요청에만 목록을 내려줌."""
+    turn = [{"urls": "turn:turn.example.org:3478", "username": "u", "credential": "p"}]
+    sent = []
+    orig = server.web.Response, getattr(server.web, "json_response", None), server.TOKEN, server.ICE_SERVERS
+    server.web.Response = lambda **kw: sent.append(kw["status"]) or kw
+    server.web.json_response = lambda data, **kw: sent.append(data) or data
+    try:
+        asyncio.run(server.ice(_req()))  # 기본: 설정 없음 → 빈 목록
+        server.TOKEN, server.ICE_SERVERS = "s3cret", turn
+        for req in (_req(), _req(k="wrong"), _req("http://evil.example", k="s3cret"),
+                    _req("http://192.0.2.10:8080", k="s3cret")):
+            asyncio.run(server.ice(req))
+        assert sent == [[], 401, 401, 403, turn]
+    finally:
+        server.web.Response, server.web.json_response, server.TOKEN, server.ICE_SERVERS = orig
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
@@ -943,6 +974,8 @@ TESTS = [
     test_cross_origin_refused,
     test_pair_cancel_and_manual_reconnect,
     test_access_token,
+    test_ice_servers_setting,
+    test_ice_endpoint_needs_token_and_same_origin,
     test_rumble_pipeline_and_transport,
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,

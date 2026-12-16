@@ -115,7 +115,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > [!WARNING]
 > 기본 설정에는 로그인이 없습니다. `8080` 포트에 접근할 수 있는 누구나 화면을 보고 입력을 보낼 수 있습니다. 신뢰할 수 있는 LAN이나 개인 tailnet 안에서만 쓰고, 포트를 인터넷에 노출하지 마세요. [접속 토큰](docs/configuration.ko.md#접속-토큰-선택)을 켜면 토큰을 아는 기기만 접속할 수 있습니다.
 
-리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다.
+리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)의 포트포워딩·TURN을 참고하세요.
 
 ## 문제 해결
 

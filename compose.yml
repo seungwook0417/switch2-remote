@@ -9,7 +9,7 @@ services:
     network_mode: host
     privileged: true
     command: serve
-    environment: [PAIR, SLOTS, HOST, PORT, TOKEN]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
+    environment: [PAIR, SLOTS, HOST, PORT, TOKEN, ICE_URL, ICE_USERNAME, ICE_PASSWORD]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
       - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정
@@ -23,6 +23,13 @@ services:
       MTX_WEBRTCADDRESS: 127.0.0.1:8889   # 시그널링은 nxbt 브리지가 /whep 로 프록시
       MTX_WEBRTCLOCALUDPADDRESS: :8189    # 미디어 UDP (Tailscale 경유)
       MTX_UDPMAXPAYLOADSIZE: "1200"       # Tailscale MTU 1280 대응 (WebRTC RTP 페이로드 상한 1164B)
+      # 집 밖 접속(선택, docs/configuration.md): 비어 있으면 호스트 후보만 = 기본 동작
+      MTX_WEBRTCADDITIONALHOSTS: ${PUBLIC_HOST:-}       # 포트포워딩한 공인 IP·DDNS 이름
+      # mediamtx 는 목록을 _0_ 번호 키로만 받음. 목록 키 자체가 빈 값이면 "빈 목록"이라 아래 빈 키들을 무시함
+      MTX_WEBRTCICESERVERS2: ${ICE_URL:+on}
+      MTX_WEBRTCICESERVERS2_0_URL: ${ICE_URL:-}        # stun:·turn:·turns: 주소 하나 (nxbt 입력 채널과 같은 값)
+      MTX_WEBRTCICESERVERS2_0_USERNAME: ${ICE_USERNAME:-}
+      MTX_WEBRTCICESERVERS2_0_PASSWORD: ${ICE_PASSWORD:-}
       MTX_RTMP: "no"
       MTX_HLS: "no"
       MTX_SRT: "no"

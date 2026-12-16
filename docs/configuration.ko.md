@@ -13,6 +13,9 @@
 | `HOST` | `nxbt` | `0.0.0.0` | 브리지 바인드 주소. 로컬 리버스 프록시나 Tailscale만 쓰려면 `127.0.0.1` |
 | `PORT` | `nxbt` | `8080` | PWA, WebSocket(`/ws`), WHEP 프록시(`/whep`) 포트 |
 | `TOKEN` | `nxbt` | (없음) | 접속 토큰. 정하면 `?k=<토큰>`이 맞는 기기만 영상을 보고 조작할 수 있음. [보안 주의](#보안-주의) 참고 |
+| `ICE_URL` | `nxbt`, `mediamtx` | (없음) | 집 밖에서 접속할 때 쓸 STUN 또는 TURN 서버 하나(`stun:`·`turn:`·`turns:` 주소). 없으면 지금처럼 직접 연결만 함. [집 밖에서 접속](#집-밖에서-접속) 참고 |
+| `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (없음) | `ICE_URL`이 TURN 서버일 때의 사용자 이름과 비밀번호 |
+| `PUBLIC_HOST` | `mediamtx` | (없음) | `8189/udp`를 호스트로 포트포워딩할 때 공유기의 공인 IP 주소나 DNS 이름 |
 | `PAIR` | `nxbt` | (없음) | `1`로 설정하면 저장된 Switch 주소를 무시하고 페어링 대기 |
 | `SLOTS` | `nxbt` | `4` | 최대 자리 수 (블루투스 어댑터당 1자리) |
 
@@ -20,7 +23,7 @@
 
 - **`bt` 볼륨** (`nxbt`의 `/var/lib/bluetooth`): 자동 재접속용 BlueZ Switch 주소 캐시와 컨트롤러 종류·페어링 상태(`switch2-remote.json`)를 저장합니다.
 - **`config` 볼륨** (`nxbt`와 `encoder`가 공유하는 `/config`): 화질 프리셋(`/config/quality`: `1080p60`·`1080p60-low`·`720p60`·`720p30`), 저지연 인코딩(`/config/lowlat`: `on`·`off`), 자동 감지된 캡처 포맷 캐시(`/config/capture_format_detected`)를 저장합니다. `/config/quality`나 `/config/lowlat`이 바뀌면 `encoder/run.sh`가 감지해 `ffmpeg`를 재시작합니다.
-- **네트워크 포트**: `8080/tcp`(웹 UI·`/ws` 시그널링/폴백·`/whep` 프록시), `8189/udp`(`mediamtx` WebRTC 미디어), 호스트 임시 UDP 포트(`nxbt` `aiortc` 입력·진동 DataChannel, 호스트 ICE 후보만 사용). RTSP(`127.0.0.1:8554`)와 mediamtx WHEP(`127.0.0.1:8889`)는 루프백에만 열립니다. 입력이 `WS`로 폴백하지 않고 `UDP`로 동작하려면 LAN 또는 Tailscale 방화벽에서 클라이언트–호스트 간 UDP를 허용해야 합니다.
+- **네트워크 포트**: `8080/tcp`(웹 UI·`/ws` 시그널링/폴백·`/whep` 프록시), `8189/udp`(`mediamtx` WebRTC 미디어), 호스트 임시 UDP 포트(`nxbt` `aiortc` 입력·진동 DataChannel, `ICE_URL`을 정하지 않으면 호스트 ICE 후보만 사용). RTSP(`127.0.0.1:8554`)와 mediamtx WHEP(`127.0.0.1:8889`)는 루프백에만 열립니다. 입력이 `WS`로 폴백하지 않고 `UDP`로 동작하려면 LAN 또는 Tailscale 방화벽에서 클라이언트–호스트 간 UDP를 허용해야 합니다.
 
 ## Intel GPU가 없을 때
 
@@ -46,7 +49,36 @@ Intel VAAPI 대신 CPU로 인코딩하려면(미검증, CPU 사용량과 지연 
   sudo tailscale serve --bg http://127.0.0.1:8080
   ```
 
-- **리버스 프록시** (Caddy, nginx 등): HTTPS(`/ws` WebSocket 업그레이드 포함)를 `http://127.0.0.1:8080`으로 프록시하고 WebRTC 미디어용 `8189/udp`와 `aiortc` 입력 DataChannel용 호스트 UDP를 허용합니다(UDP가 막히면 입력이 `/ws`로 폴백). LAN 외부에서 접근 가능하다면 프록시에 인증을 반드시 적용하세요. 브리지는 다른 사이트의 페이지가 보낸 `/ws`·`/whep` 요청을 거절하므로(요청의 `Origin`이 `Host`와 다르면 403), 프록시가 원래 `Host`를 그대로 넘기거나 `X-Forwarded-Host`를 붙여야 합니다(nginx: `proxy_set_header Host $host;`).
+- **리버스 프록시** (Caddy, nginx 등): HTTPS(`/ws` WebSocket 업그레이드 포함)를 `http://127.0.0.1:8080`으로 프록시하고 WebRTC 미디어용 `8189/udp`와 `aiortc` 입력 DataChannel용 호스트 UDP를 허용합니다(UDP가 막히면 입력이 `/ws`로 폴백). LAN 외부에서 접근 가능하다면 프록시에 인증을 반드시 적용하세요. 브리지는 다른 사이트의 페이지가 보낸 `/ws`·`/whep`·`/ice` 요청을 거절하므로(요청의 `Origin`이 `Host`와 다르면 403), 프록시가 원래 `Host`를 그대로 넘기거나 `X-Forwarded-Host`를 붙여야 합니다(nginx: `proxy_set_header Host $host;`).
+
+## 집 밖에서 접속
+
+기본 설정에서는 브라우저가 호스트의 주소로 직접 연결하므로, 영상과 UDP 입력은 LAN이나 VPN 안에서만 됩니다. 밖에서 쓰는 방법은 세 가지입니다.
+
+1. **Tailscale (권장)**: 호스트와 각 기기에 Tailscale을 설치하고 [HTTPS](#https-선택)대로 설정합니다. 포트포워딩도, 아래 설정도 필요 없습니다.
+2. **포트포워딩**: 공유기가 공인 IP 주소를 받는 경우(통신사 공유 NAT가 아닌 경우)에 됩니다.
+   - 페이지는 리버스 프록시로 HTTPS를 붙여 열고([HTTPS](#https-선택)) [접속 토큰](#접속-토큰-선택)을 켭니다.
+   - 공유기에서 `8189/udp`를 호스트로 포워딩하고 `PUBLIC_HOST`에 공유기의 공인 IP 주소나 DNS 이름을 적습니다. 영상과 소리가 이 길로 갑니다.
+   - 입력도 UDP로 보내려면 `ICE_URL`에 STUN 서버를 적습니다(예: `ICE_URL=stun:stun.l.google.com:19302`). 적지 않거나 폰 쪽 망이 막으면 입력은 WebSocket으로 넘어가 그대로 동작합니다.
+3. **TURN 중계**: 위 방법이 안 되는 망(통신사 공유 NAT, 엄격한 방화벽)에서 씁니다. 모든 트래픽이 중계 서버를 거치므로 집에서 가까운 곳에 두세요. 공인 주소가 있는 장비에서 [coturn](https://github.com/coturn/coturn)을 쓰는 예(`3478` UDP·TCP와 `49160-49200/udp`를 열어 둠):
+
+   ```sh
+   docker run -d --network host coturn/coturn -n --lt-cred-mech --fingerprint \
+     --realm=<turn-host> --user=<user>:<password> --external-ip=<public-ip> \
+     --min-port=49160 --max-port=49200
+   ```
+
+   그다음 `.env`에 아래를 적고 다시 배포합니다. 페이지에는 2번처럼 HTTPS와 접속 토큰이 필요합니다.
+
+   ```sh
+   ICE_URL=turn:<turn-host>:3478
+   ICE_USERNAME=<user>
+   ICE_PASSWORD=<password>
+   ```
+
+같은 `ICE_URL`을 브라우저, `mediamtx`(영상), 브리지(입력)가 함께 씁니다. 브라우저는 TURN 비밀번호를 포함한 이 값을 `/ice`에서 받고, `/ice`는 접속 토큰과 Origin 검사를 통과한 요청에만 답합니다. TURN 비밀번호를 정했다면 `TOKEN`도 반드시 정하세요. 토큰이 없으면 페이지를 열 수 있는 누구나 비밀번호를 읽을 수 있습니다.
+
+Cloudflare Realtime TURN은 지원하지 않습니다. 자격 증명이 만료되어 API로 다시 발급받아야 하는데, `ICE_URL`은 고정된 자격 증명 하나이고 `mediamtx`는 시작할 때만 읽기 때문입니다.
 
 ## 보안 주의
 
@@ -68,6 +100,6 @@ Intel VAAPI 대신 CPU로 인코딩하려면(미검증, CPU 사용량과 지연 
 2. 각 기기에서 주소 끝에 토큰을 붙여 한 번 엽니다: `http://<server-ip>:8080/?k=<토큰>`. 브라우저가 토큰을 저장하고 주소 표시줄에서는 지우므로, 그 뒤에는 원래 주소나 홈 화면에 추가한 앱으로 열어도 됩니다(홈 화면에 추가하기 전에 같은 브라우저에서 한 번 열어 두세요).
 3. 토큰이 없거나 틀리면 왼쪽 위 상태 줄에 `접속 토큰이 필요합니다`가 나옵니다. 토큰을 바꾸면 기기마다 새 주소로 다시 한 번 엽니다.
 
-토큰은 주소에 실려 가므로 일반 `http://`에서는 같은 망의 다른 기기가 엿볼 수 있습니다. 망 밖에서 쓴다면 HTTPS와 함께 쓰세요. 토큰은 `/ws`·`/whep`만 막고 정적 페이지는 그대로 열립니다.
+토큰은 주소에 실려 가므로 일반 `http://`에서는 같은 망의 다른 기기가 엿볼 수 있습니다. 망 밖에서 쓴다면 HTTPS와 함께 쓰세요. 토큰은 `/ws`·`/whep`·`/ice`만 막고 정적 페이지는 그대로 열립니다.
 
 참고로 `nxbt` 컨테이너는 호스트 블루투스 HCI 소켓에 직접 접근하기 위해 `network_mode: host`와 `privileged: true`로 실행됩니다.

@@ -24,7 +24,7 @@ flowchart LR
 | `nxbt` | [NXBT](https://github.com/Brikwerk/nxbt)와 자체 `dbus`·`bluetoothd`로 컨트롤러를 에뮬레이션하고, `aiohttp`로 PWA·`/ws` 시그널링/폴백 브리지·`/whep` 프록시를 제공하며, `aiortc`로 WebRTC DataChannel(UDP) 입력·진동 전달 수행 | `8080/tcp` (기본값), 호스트 임시 UDP 포트 (`aiortc` DataChannel), `bt`·`config` 볼륨 |
 
 > [!NOTE]
-> `mediamtx`는 영상·오디오에 고정 포트 `8189/udp`를 사용하며, `nxbt`(`network_mode: host`, 외부 STUN 없이 호스트 ICE 후보만 사용하는 `aiortc`)는 입력·진동 DataChannel에 OS가 할당하는 임시 UDP 포트를 바인딩합니다. 호스트 방화벽이 이 인바운드 UDP 포트를 막으면 입력은 자동으로 WebSocket(`/ws`)으로 폴백합니다.
+> `mediamtx`는 영상·오디오에 고정 포트 `8189/udp`를 사용하며, `nxbt`(`network_mode: host`, `ICE_URL`을 정하지 않으면 외부 STUN 없이 호스트 ICE 후보만 사용하는 `aiortc`)는 입력·진동 DataChannel에 OS가 할당하는 임시 UDP 포트를 바인딩합니다. 호스트 방화벽이 이 인바운드 UDP 포트를 막으면 입력은 자동으로 WebSocket(`/ws`)으로 폴백합니다.
 
 ### NXBT 컨테이너 패치
 

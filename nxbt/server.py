@@ -26,11 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # 다른 폴더에서 
 import hd_rumble  # noqa: E402
 
 try:
-    from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+    from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
     HAS_AIORTC = True
     _AIORTC_ERR = None
 except Exception as _err:
-    RTCConfiguration = RTCPeerConnection = RTCSessionDescription = None
+    RTCConfiguration = RTCIceServer = RTCPeerConnection = RTCSessionDescription = None
     HAS_AIORTC = False
     _AIORTC_ERR = _err
 
@@ -1370,7 +1370,7 @@ async def _close_pc(pc):
 
 
 async def handle_dc_offer(client_id, offer, sock):
-    """WS 위로 SDP offer/answer 를 교환해 입력 전용 WebRTC DataChannel(호스트 ICE 후보만) 수립."""
+    """WS 위로 SDP offer/answer 를 교환해 입력 전용 WebRTC DataChannel 수립 (ICE_URL 이 없으면 호스트 ICE 후보만)."""
     if not HAS_AIORTC:
         if not sock.closed:
             try:
@@ -1390,8 +1390,8 @@ async def handle_dc_offer(client_id, offer, sock):
     if prev_pc is not None:
         _spawn_bg(_close_pc(prev_pc))
 
-    # 외부 STUN 금지: iceServers=[] 로 호스트 후보만 수집
-    pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+    # 기본은 외부 서버 없이 호스트 후보만 수집. ICE_URL 을 정했을 때만 STUN/TURN 사용
+    pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(**s) for s in ICE_SERVERS]))
     client_pcs[client_id] = pc
 
     @pc.on("datachannel")
@@ -1463,6 +1463,27 @@ async def handle_dc_offer(client_id, offer, sock):
 
 
 TOKEN = os.environ.get("TOKEN", "")  # 접속 토큰(선택): 비어 있으면 검사 없음
+
+
+def ice_servers(env):
+    """ICE_URL(stun:·turn:·turns: 주소 하나)·ICE_USERNAME·ICE_PASSWORD → 브라우저 RTCIceServer 목록.
+    비어 있으면 [] = 호스트 후보만. compose 가 같은 값을 mediamtx(webrtcICEServers2)에도 넘김."""
+    url = env.get("ICE_URL", "").strip()
+    if not url:
+        return []
+    if not url.startswith(("stun:", "turn:", "turns:")):
+        print(f"ICE_URL 무시 (stun:·turn:·turns: 로 시작해야 함): {url}", flush=True)
+        return []
+    if url.startswith("stun:"):
+        return [{"urls": url}]
+    if not env.get("ICE_USERNAME") or not env.get("ICE_PASSWORD"):
+        # 자격 증명 없는 TURN 은 브라우저가 연결 자체를 거부함
+        print("ICE_URL 무시 (TURN 은 ICE_USERNAME·ICE_PASSWORD 가 필요함)", flush=True)
+        return []
+    return [{"urls": url, "username": env["ICE_USERNAME"], "credential": env["ICE_PASSWORD"]}]
+
+
+ICE_SERVERS = ice_servers(os.environ)
 
 
 def token_ok(req):
@@ -1601,6 +1622,15 @@ async def ws_handler(req):
     return sock
 
 
+async def ice(req):
+    """브라우저가 쓸 ICE 서버 목록. TURN 자격 증명이 들어 있어 /ws·/whep 와 같은 검사를 통과해야 내려줌."""
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
+    if not token_ok(req):
+        return web.Response(status=401, text="access token required")
+    return web.json_response(ICE_SERVERS, headers={"Cache-Control": "no-store"})
+
+
 def _get_whep_session():
     global _whep_session
     if _whep_session is None or _whep_session.closed:
@@ -1669,6 +1699,7 @@ def make_app():
     app = web.Application()
     app.router.add_get("/ws", ws_handler)
     app.router.add_post("/whep", whep)
+    app.router.add_get("/ice", ice)
     app.router.add_get("/{name:.*}", static)
     app.on_startup.append(start_pump)
     app.on_shutdown.append(stop_pcs)
