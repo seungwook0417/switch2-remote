@@ -155,6 +155,7 @@
   .help-sec:last-of-type { margin-bottom: 10px; }
   .help-sec h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #aaa; }
   .help-sec p { margin: 0; font-size: 13px; color: #e5e5e5; text-wrap: pretty; }
+  .help-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #e5e5e5; text-wrap: pretty; }
   .pad-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
               padding: 4px; margin-bottom: 10px; border: 1px solid #333; border-radius: 10px; background: #1a1a1a; }
   .pad-tabs button[role="tab"] { position: relative; min-block-size: 44px; min-inline-size: 44px; padding: 6px 8px;
@@ -213,6 +214,8 @@
   .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
+  .toggle-field:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+  .toggle-field input:disabled { cursor: not-allowed; }
   .toggle-field input[type="checkbox"] { inline-size: 20px; block-size: 20px; margin: 0; accent-color: #4af; cursor: pointer; }
   .switch-block { display: flex; flex-direction: column; gap: 2px; }
   .toggle-field input[type="checkbox"][switch] { inline-size: auto; block-size: auto; accent-color: #4af; margin: 0; cursor: pointer; }
@@ -297,6 +300,7 @@
                font: 600 calc(var(--u) * 4) / 1 system-ui, sans-serif; }
   #tp .sl button, #tp .sr button { width: calc(var(--u) * 15); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 3); }
   #tp .mid button { width: calc(var(--u) * 8); height: calc(var(--u) * 8); font-size: calc(var(--u) * 3.6); }
+  #tp .mid .tp-shake { width: auto; min-width: calc(var(--u) * 11); padding: 0 calc(var(--u) * 2.2); border-radius: calc(var(--u) * 4); font-size: calc(var(--u) * 3.1); white-space: nowrap; }
   #tp button.on, #tp .dpad.u > .u, #tp .dpad.d > .d, #tp .dpad.l > .l, #tp .dpad.r > .r { background: rgb(255 255 255 / .45); }
   #tp .stick { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; display: grid; place-items: center;
                border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .07); }
@@ -389,6 +393,23 @@
       </div>
       <input id="deadzoneOpt" type="range" min="0" max="25" step="1" value="8" aria-valuetext="8%">
     </div>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="secMotion">모션</legend>
+    <div class="switch-block">
+      <label class="toggle-field" for="motionOpt">
+        <span data-i18n="motionToggle">기기 기울여 조작 (모션)</span>
+        <input id="motionOpt" type="checkbox" switch aria-describedby="motionHint">
+      </label>
+      <p id="motionHint" class="slot-hint" data-i18n="motionHint">폰·태블릿의 가속도·자이로 센서로 Pro 컨트롤러 모션을 보냅니다.</p>
+    </div>
+    <p id="motionIosNote" class="slot-hint" data-i18n="motionIosNote" hidden>iOS는 브라우저 화면 회전 고정을 지원하지 않습니다. 제어 센터에서 화면 회전 잠금을 켜고 사용하세요.</p>
+    <p id="motionStatus" class="slot-hint" role="status" aria-live="polite" hidden></p>
+    <button id="motionZeroBtn" type="button" class="action-btn" data-i18n="motionZero" hidden>영점 맞추기</button>
+    <button id="motionHelpBtn" type="button" class="link-btn">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
+      <span data-i18n="motionHelpLink">흔들기 · 모션 방법</span>
+    </button>
   </fieldset>
   <fieldset>
     <legend data-i18n="secTouch">화면 컨트롤러</legend>
@@ -643,6 +664,36 @@
   </section>
   <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>
 </dialog>
+<dialog id="motionHelpDlg" closedby="any" aria-labelledby="motionHelpTitle">
+  <div class="dlg-head">
+    <h1 id="motionHelpTitle" data-i18n="motionHelpTitle">흔들기 · 모션 방법</h1>
+    <button id="motionHelpClose" type="button" class="dlg-close" autofocus data-i18n-aria="close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <section class="help-sec">
+    <h2 data-i18n="motionHelpPadHeading">게임패드</h2>
+    <ul class="help-list">
+      <li data-i18n="motionHelpPadTouchpad">DualSense: 터치패드를 누르고 있는 동안 흔들기 (브라우저가 터치패드 클릭을 인식할 때)</li>
+      <li data-i18n="motionHelpPadCombo">모든 패드 (안드로이드 폴백): − (Create / View)를 누른 채 R3 (오른쪽 스틱 누르기)</li>
+    </ul>
+    <p class="help-note" data-i18n="seatHelpNoPass">이 조합 입력은 Switch로 전달되지 않습니다.</p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="motionHelpTouchHeading">화면 컨트롤러</h2>
+    <p data-i18n="motionHelpTouchDesc">위쪽 가운데 흔들기 버튼을 누르고 있는 동안 흔들기가 입력됩니다.</p>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="motionHelpKbdHeading">키보드</h2>
+    <div class="help-kbd-row">
+      <kbd>M</kbd><span>=</span><span data-i18n="motionHelpKbdDesc">누르고 있는 동안 흔들기</span>
+    </div>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="motionHelpTiltHeading">기기 기울여 조작 (모션)</h2>
+    <p data-i18n="motionHelpTiltDesc">설정 → 모션에서 켜면 폰·태블릿을 직접 기울이거나 흔들어 조작할 수 있습니다(HTTPS 필요). 편한 각도로 잡은 뒤 영점 맞추기를 누르세요.</p>
+  </section>
+</dialog>
 <dialog id="modeDlg" aria-labelledby="modeTitle" aria-describedby="modeMsg">
   <form method="dialog">
     <h1 id="modeTitle"></h1>
@@ -659,6 +710,7 @@
   <div class="mid">
     <button type="button" tabindex="-1" data-btn="MINUS">−</button>
     <button type="button" tabindex="-1" data-btn="CAPTURE">●</button>
+    <button type="button" tabindex="-1" class="tp-shake" data-action="shake" data-i18n="tpShake">흔들기</button>
     <button type="button" tabindex="-1" data-btn="HOME">⌂</button>
     <button type="button" tabindex="-1" data-btn="PLUS">+</button>
   </div>

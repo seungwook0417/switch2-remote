@@ -1,7 +1,7 @@
 // 화면 컨트롤러: 상태를 window.touchInput 에 갱신하고 이벤트 시점에 즉시 전송을 트리거함.
 const tp = document.getElementById('tp');
 const tpToggle = document.getElementById('tpToggle');
-const ti = (window.touchInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
+const ti = (window.touchInput = { buttons: new Set(), l: [0, 0], r: [0, 0], shake: false });
 const resets = [];
 let resetting = false;
 const emitTouchChange = () => { if (!resetting) window.notifyInputChange?.(); };
@@ -27,6 +27,28 @@ tp.querySelectorAll('[data-btn]').forEach((el) => {
     const removed = ti.buttons.delete(name);
     el.classList.remove('on');
     if (removed) emitTouchChange();
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  resets.push(up);
+});
+
+// 흔들기 버튼: 누르고 있는 동안 서버가 흔들기 모션을 합성
+tp.querySelectorAll('[data-action="shake"]').forEach((el) => {
+  el.addEventListener('pointerdown', (e) => {
+    el.setPointerCapture(e.pointerId);
+    const had = ti.shake;
+    ti.shake = true;
+    el.classList.add('on');
+    if (!had) emitTouchChange();
+    buzz();
+  });
+  const up = () => {
+    const had = ti.shake;
+    ti.shake = false;
+    el.classList.remove('on');
+    if (had) emitTouchChange();
   };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
@@ -117,11 +139,12 @@ tp.querySelectorAll('[data-stick]').forEach((base) => {
 
 // 포커스·화면 이탈 시 누른 채 고정되는 것 방지
 const resetTouch = () => {
-  const hadAny = ti.buttons.size > 0 || ti.l[0] !== 0 || ti.l[1] !== 0 || ti.r[0] !== 0 || ti.r[1] !== 0;
+  const hadAny = ti.buttons.size > 0 || ti.shake || ti.l[0] !== 0 || ti.l[1] !== 0 || ti.r[0] !== 0 || ti.r[1] !== 0;
   resetting = true;
   try {
     resets.forEach((fn) => fn());
     ti.buttons.clear();
+    ti.shake = false;
     ti.l = [0, 0];
     ti.r = [0, 0];
   } finally {

@@ -1,6 +1,6 @@
 // 키보드 입력: 상태를 window.keyboardInput 에 갱신하고 이벤트 시점에 즉시 전송을 트리거함.
 (() => {
-  const ki = (window.keyboardInput = { buttons: new Set(), l: [0, 0], r: [0, 0] });
+  const ki = (window.keyboardInput = { buttons: new Set(), l: [0, 0], r: [0, 0], shake: false });
 
   const STICK_CODES = new Set([
     'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -28,7 +28,9 @@
     Home: 'HOME',
     End: 'CAPTURE',
   };
-  const USED_CODES = new Set([...STICK_CODES, ...Object.keys(BUTTON_MAP)]);
+  // 흔들기(모션) 키: G 는 방향키 아래(DPAD_DOWN)에 이미 배정되어 있어 회귀 방지를 위해 미사용 키 M 사용
+  const SHAKE_CODE = 'KeyM';
+  const USED_CODES = new Set([...STICK_CODES, ...Object.keys(BUTTON_MAP), SHAKE_CODE]);
   // 자리 빠른 전환 단축키 (기존 컨트롤러 키와 겹치지 않음, Switch 로 전송하지 않음)
   const SLOT_CYCLE_MAP = { BracketLeft: -1, BracketRight: 1 };
 
@@ -45,6 +47,7 @@
     c: 'KeyC', v: 'KeyV',
     '=': 'Equal', '-': 'Minus',
     Home: 'Home', End: 'End',
+    m: 'KeyM',
     '[': 'BracketLeft', ']': 'BracketRight',
   };
 
@@ -66,6 +69,7 @@
     { label: 'kbdMinus', keys: [['-', '']] },
     { label: 'kbdHome', keys: [['Home', '']] },
     { label: 'kbdCapture', keys: [['End', '']] },
+    { label: 'kbdShake', keys: [['M', '']] },
     { label: 'kbdSlotCycle', keys: [['[', '←'], [']', '→']] },
   ];
 
@@ -112,15 +116,17 @@
     }
     ki.l = calcStick('KeyW', 'KeyS', 'KeyA', 'KeyD');
     ki.r = calcStick('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
+    ki.shake = pressed.has(SHAKE_CODE);
     window.notifyInputChange?.();
   }
 
   function reset() {
-    if (pressed.size === 0 && ki.buttons.size === 0 && ki.l[0] === 0 && ki.l[1] === 0 && ki.r[0] === 0 && ki.r[1] === 0) {
+    if (pressed.size === 0 && ki.buttons.size === 0 && !ki.shake && ki.l[0] === 0 && ki.l[1] === 0 && ki.r[0] === 0 && ki.r[1] === 0) {
       return;
     }
     pressed.clear();
     ki.buttons.clear();
+    ki.shake = false;
     ki.l = [0, 0];
     ki.r = [0, 0];
     window.notifyInputChange?.();
