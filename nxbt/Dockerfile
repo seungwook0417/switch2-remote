@@ -18,7 +18,15 @@ RUN pip install --no-cache-dir dbus-python psutil blessed aiohttp aiortc \
  # nxbt 는 Switch 가 보내는 진동(rumble) 8바이트를 버림: 바뀔 때만 공유 상태에 기록 (매 패킷 IPC 방지)
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/server.py \
  && sed -i 's/^                reply = itr.recv(50)$/&\n                rb = bytes(reply[3:11]).hex() if len(reply) > 10 and reply[1] in (0x01, 0x10) else None\n                if rb and rb != getattr(self, "_rb", None): self._rb = rb; self.state["rumble"] = rb/' $f \
- && grep -q 'self.state\["rumble"\] = rb' $f && python -m py_compile $f
+ && grep -q 'self.state\["rumble"\] = rb' $f \
+ # nxbt 는 입력이 안 바뀌면 입력 리포트를 132틱(약 0.5초)에 한 번만 보냄. Switch 는 입력 리포트를 받은 직후에만
+ # 출력(진동) 리포트를 보내므로 진동이 전달되지 않음: 실제 컨트롤러처럼 4틱(약 16ms, 60Hz)마다 보냄
+ && sed -i 's/elif self.tick >= 132:/elif self.tick >= 4:/' $f \
+ && grep -q 'elif self.tick >= 4:' $f && python -m py_compile $f \
+ # nxbt 는 진동 켜기(0x48)에 기기 정보용 ACK 0x82 로 답함(복붙 오류): joycontrol 처럼 데이터 없는 ACK 0x80 으로
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/protocol.py \
+ && sed -i '/def enable_vibration/,/= 0x48/ s/self.report\[14\] = 0x82/self.report[14] = 0x80/' $f \
+ && sed -n '/def enable_vibration/,/= 0x48/p' $f | grep -q 'self.report\[14\] = 0x80' && python -m py_compile $f
 
 COPY systemctl /usr/local/bin/systemctl
 COPY entrypoint.sh check.sh pair_test.py server.py /app/
