@@ -215,6 +215,7 @@
   }
   .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .action-btn:disabled, .slot-card-actions button:disabled { opacity: .45; cursor: default; }
   .nav-row { display: flex; align-items: center; gap: 8px; text-align: start; }
   .nav-row > :first-child { flex: 1; min-inline-size: 0; }
   .nav-row-val { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -434,6 +435,7 @@
       </select>
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+    <button id="reconnectBtn" type="button" class="action-btn" data-i18n="reconnectNow" disabled>지금 다시 연결</button>
     <label class="toggle-field" for="swapAbOpt">
       <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
       <input id="swapAbOpt" type="checkbox">

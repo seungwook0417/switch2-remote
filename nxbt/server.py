@@ -99,6 +99,7 @@ class Slot:
     idx: int | None
     last_seen: float
     probed: float = float("-inf")
+    prev_addrs: list[str] = field(default_factory=list)  # 페어링 대기로 바꾸기 전의 재접속 주소 (페어링 취소용)
     recreating: bool = False
     failed: bool = False
     last_rumble: list[float] = field(default_factory=lambda: [0, 0, 0, 0])
@@ -843,7 +844,11 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             scfg["mode"] = new_mode
             scfg["pair"] = new_pair
             save_cfg()
-            new_addrs = [] if new_pair else (known_addresses(slot.hci, slot.mac) or list(slot.addrs))
+            if new_pair and slot.addrs:
+                slot.prev_addrs = list(slot.addrs)
+            new_addrs = [] if new_pair else (
+                known_addresses(slot.hci, slot.mac) or list(slot.addrs) or list(slot.prev_addrs)
+            )
             detach_rumble_reader(slot)
             detach_imu_writer(slot)
             try:
@@ -1509,6 +1514,14 @@ async def ws_handler(req):
                     if data["pair"] is True:
                         sid = parse_slot(data)
                         schedule_recreate(slots[sid], request_pair, sid)
+                    elif data["pair"] is False:  # 페어링 취소: 이전 재접속 주소로 되돌려 다시 연결
+                        sid = parse_slot(data)
+                        schedule_recreate(slots[sid], recreate_slot, slots[sid], pair=False, reason="pair-cancel")
+                    continue
+                if "reconnect" in data:  # 45초 재시도를 기다리지 않고 지금 다시 연결
+                    if data["reconnect"] is True:
+                        sid = parse_slot(data)
+                        schedule_recreate(slots[sid], recreate_slot, slots[sid], pair=False, reason="manual")
                     continue
                 if "mode" in data:
                     new_mode = data["mode"]

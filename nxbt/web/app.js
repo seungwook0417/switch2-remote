@@ -289,6 +289,7 @@ const padPanels = seatHelpDlg ? [...seatHelpDlg.querySelectorAll('[role="tabpane
 const singleModeField = document.getElementById('singleModeField');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
+const reconnectBtn = document.getElementById('reconnectBtn');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
@@ -1071,6 +1072,21 @@ function openSlotPairConfirm(slotId) {
 modeSel.addEventListener('change', () => openSlotModeConfirm(0, modeSel.value));
 pairBtn.addEventListener('click', () => openSlotPairConfirm(0));
 
+// 지금 다시 연결 / 페어링 취소: 한 버튼이 자리 상태에 따라 바뀜. 연결된 자리는 끊을 이유가 없어 비활성
+function syncReconnectBtn(btn, info) {
+  const key = info?.pairing ? 'pairCancel' : 'reconnectNow';
+  if (btn.dataset.i18n !== key) { btn.dataset.i18n = key; btn.textContent = t(key); }
+  btn.disabled = !info || info.state === 'connected' || info.state === 'initializing';
+}
+function sendReconnect(sid) {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  const msg = slotsInfo[sid]?.pairing ? { pair: false } : { reconnect: true };
+  ws.send(JSON.stringify(isMultiSlot() ? { ...msg, s: sid } : msg));
+  if (settingsDlg.open) settingsDlg.close(); // 다시 페어링과 같게: 닫고 결과(상태 줄)를 보게
+  showSlotToast(t('reconnecting'));
+}
+reconnectBtn.addEventListener('click', () => sendReconnect(0));
+
 // 설정 패널 '자리' fieldset: 2자리 이상일 때만 표시, 1자리일 때는 기존 단일 컨트롤러 UI 유지
 let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
@@ -1213,6 +1229,8 @@ function updateSlotCardsInPlace() {
     if (sel && !modeDlg.open && document.activeElement !== sel && info.mode) {
       sel.value = info.mode;
     }
+    const rc = card.querySelector('button[data-reconnect]');
+    if (rc) syncReconnectBtn(rc, info);
   }
 }
 
@@ -1268,7 +1286,12 @@ function renderSlotCards(force = false) {
     btn.setAttribute('aria-label', t('slotRepairAria', { slot: slotName(i) }));
     btn.addEventListener('click', () => openSlotPairConfirm(i));
 
-    actions.append(sel, btn);
+    const rc = document.createElement('button');
+    rc.type = 'button';
+    rc.dataset.reconnect = String(i);
+    rc.addEventListener('click', () => sendReconnect(i));
+
+    actions.append(sel, btn, rc);
     card.append(head, actions);
     frag.appendChild(card);
   }
@@ -1290,6 +1313,8 @@ function renderSlotsPanel(force = false) {
   if (slotsFieldset) slotsFieldset.hidden = !multi;
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
+  reconnectBtn.hidden = multi;
+  if (!multi) syncReconnectBtn(reconnectBtn, slotsInfo[0]);
   if (!multi) {
     lastDeviceSeatSig = '';
     lastSourcesSig = '';
