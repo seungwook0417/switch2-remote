@@ -492,6 +492,101 @@ def test_ws_handler_immediate_and_lowlat():
         assert fake.sent[1][0] == slots[0].idx and fake.sent[1][1]["A"] is False
 
 
+def test_rumble_pipeline_and_transport():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        # FakeNxbt 는 rumble_pipe 미지원 → 파이프 없이 폴링 폴백
+        assert slots[0].rumble_conn is None and slots[0].rumble_fd is None
+        assert server.hd_rumble is not None
+
+        dc_msgs = []
+        ws1_msgs = []
+        ws2_msgs = []
+
+        class _FakeDC:
+            readyState = "open"
+
+            def send(self, s):
+                dc_msgs.append(json.loads(s))
+
+        class _FakeSock:
+            def __init__(self, sink):
+                self.closed = False
+                self._sink = sink
+
+            async def send_str(self, s):
+                self._sink.append(json.loads(s))
+
+        sock1 = _FakeSock(ws1_msgs)
+        sock2 = _FakeSock(ws2_msgs)
+        server.clients.clear()
+        server.client_dcs.clear()
+        server.clients[sock1] = 1
+        server.clients[sock2] = 2
+        server.client_dcs[1] = _FakeDC()  # client 1: DC 열림, client 2: WS 전용
+
+        async def _scenario():
+            s0, s1 = slots[0], slots[1]
+
+            # 1) 중립 패킷만 반복 도착 시 전송 없음
+            neutral = bytes.fromhex("0001404000014040")
+            assert server.process_rumble_packets(s0, [neutral], now=10.0) is None
+            assert dc_msgs == [] and ws1_msgs == [] and ws2_msgs == []
+
+            # 2) 1샘플 강진동(좌 안전최대 0xC8 @ 160/320Hz, 우 중립) → client 1 은 DC 만, client 2 는 WS
+            strong_l = bytes.fromhex("00c9407200014040")
+            server.process_rumble_packets(s0, [strong_l], now=10.1)
+            await asyncio.sleep(0)
+            assert len(dc_msgs) == 1 and len(ws1_msgs) == 0 and len(ws2_msgs) == 1
+            m1 = dc_msgs[-1]
+            assert m1["s"] == 0 and m1["rseq"] == 1
+            assert m1["rumble"] == [1.0, 0.0]
+            # Eden 감쇠: low 160Hz → 0.95, high 320Hz → 0.83
+            assert m1["lh"] == [0.95, 0.83]
+            assert ws2_msgs[-1] == m1
+
+            # 3) 같은 값 60ms 미만 재전송 억제, 60ms 경과 시 유지 재전송
+            assert server.dispatch_rumble(s0, s0.last_rumble, now=10.14) is None
+            server.dispatch_rumble(s0, s0.last_rumble, now=10.17)
+            await asyncio.sleep(0)
+            assert len(dc_msgs) == 2 and dc_msgs[-1]["rseq"] == 2
+            assert len(ws1_msgs) == 0  # 유지 전송도 DC 열렸으면 WS 생략
+
+            # 4) 0 정지는 즉시 + DC 와 WS 모두 동일 rseq 로 전송
+            server.process_rumble_packets(s0, [neutral], now=10.18)
+            await asyncio.sleep(0)
+            assert len(dc_msgs) == 3 and len(ws1_msgs) == 1 and len(ws2_msgs) == 3
+            assert dc_msgs[-1]["rumble"] == [0.0, 0.0] and dc_msgs[-1]["lh"] == [0.0, 0.0]
+            assert dc_msgs[-1]["rseq"] == 3 and ws1_msgs[-1]["rseq"] == 3
+
+            # 5) 3샘플 transient [Sub 1.0 → Ignore → Default 0.0]: 피크 즉시 전송 + 15ms 후 0 꼬리 정착
+            # three5bit: lo0=1(Sub 0.0→1.0), hi0=24, lo1=24, hi1=24, lo2=0(Default→0.0), hi2=0
+            u3 = (3 << 30) | (1 << 25) | (24 << 20) | (24 << 15) | (24 << 10) | (0 << 5) | 0
+            pkt3 = u3.to_bytes(4, "little") + bytes.fromhex("00000000")
+            server.process_rumble_packets(s1, [pkt3], now=10.2)
+            await asyncio.sleep(0)
+            assert dc_msgs[-1]["s"] == 1 and dc_msgs[-1]["rumble"] == [1.0, 0.0]
+            assert s1.rumble_tail is not None and s1.rumble_tail[0] == [0.0, 0.0, 0.0, 0.0]
+            # 꼬리 정착 실행 → 0 정지(DC + WS)
+            server._settle_rumble_tail(s1)
+            await asyncio.sleep(0)
+            assert dc_msgs[-1]["s"] == 1 and dc_msgs[-1]["rumble"] == [0.0, 0.0]
+            assert ws1_msgs[-1]["s"] == 1 and ws1_msgs[-1]["rumble"] == [0.0, 0.0]
+
+            # 6) 디코더 폴백(rumble_dec=None) 도 기존 단순 파서로 동작
+            s0.rumble_dec = None
+            peak_fb, tail_fb = server.decode_rumble_packets(s0, [strong_l])
+            assert peak_fb == [1.0, 0.0, 1.0, 1.0] and tail_fb is None
+
+        try:
+            asyncio.run(_scenario())
+        finally:
+            server.clients.clear()
+            server.client_dcs.clear()
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
@@ -501,6 +596,7 @@ TESTS = [
     test_immediate_input_and_seq,
     test_lowlat_setting_and_dc_fallback,
     test_ws_handler_immediate_and_lowlat,
+    test_rumble_pipeline_and_transport,
 ]
 
 

@@ -2,8 +2,11 @@
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
 from dataclasses import dataclass, field
+import importlib.util
+import inspect
 import json
 import math
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -14,6 +17,17 @@ import time
 import aiohttp
 from aiohttp import web
 import nxbt
+
+try:
+    import hd_rumble
+except ImportError:
+    _hr_path = Path(__file__).resolve().parent / "hd_rumble.py"
+    _hr_spec = importlib.util.spec_from_file_location("hd_rumble", _hr_path) if _hr_path.is_file() else None
+    if _hr_spec and _hr_spec.loader:
+        hd_rumble = importlib.util.module_from_spec(_hr_spec)
+        _hr_spec.loader.exec_module(hd_rumble)
+    else:
+        hd_rumble = None
 
 try:
     from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
@@ -38,6 +52,10 @@ HZ = 120            # nxbt 패킷은 1사이클만 유효: Pro 컨트롤러 주�
 STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트워크 끊김 시 버튼 눌린 채 고정 방지)
 USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
+RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
+RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
+RUMBLE_FALLBACK_POLL_SEC = 0.005  # 파이프 미사용 시 200Hz 폴링 폴백
+RUMBLE_PIPE_WATCH_SEC = 0.01    # 파이프 활성 시 keepalive·끊김 감시 주기
 
 # 컨트롤러 종류는 볼륨에 저장. 종류를 바꾸면 Switch 에 새로 등록해야 하므로 다음 시작은 페어링 대기
 MODES = {"pro": nxbt.PRO_CONTROLLER, "joycon_l": nxbt.JOYCON_L, "joycon_r": nxbt.JOYCON_R}
@@ -56,6 +74,10 @@ DEFAULT_LOWLAT = "on"
 LOWLAT_FILE = Path("/config/lowlat")
 
 
+def _new_rumble_decoder():
+    return hd_rumble.DualHdRumbleDecoder() if hd_rumble is not None else None
+
+
 @dataclass
 class Slot:
     """블루투스 어댑터 1개에 대응하는 컨트롤러 자리 상태."""
@@ -70,7 +92,16 @@ class Slot:
     last_seen: float
     probed: float = float("-inf")
     recreating: bool = False
-    last_rumble: list[float] = field(default_factory=lambda: [0, 0])
+    last_rumble: list[float] = field(default_factory=lambda: [0, 0, 0, 0])
+    rumble_conn: object = field(default=None, repr=False)
+    rumble_fd: int | None = field(default=None, repr=False)
+    rumble_buf: bytearray = field(default_factory=bytearray, repr=False)
+    rumble_dec: object = field(default_factory=_new_rumble_decoder, repr=False)
+    rumble_seq: int = 0
+    rumble_sent_at: float = 0.0
+    rumble_tail: tuple[list[float], float] | None = field(default=None, repr=False)
+    rumble_tail_handle: object = field(default=None, repr=False)
+    last_raw_rumble: str | None = field(default=None, repr=False)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -84,6 +115,8 @@ inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -
 input_seqs: dict[tuple[int, int], int] = {}  # (client_id, slot_id) -> 마지막 반영 순번(seq)
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
 client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
+client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataChannel ('input')
+_event_loop: asyncio.AbstractEventLoop | None = None
 
 
 def _is_mac(val):
@@ -334,6 +367,20 @@ assert rumble_amp("0001404000014040") == [0, 0]  # 중립
 assert rumble_amp("00c9407200014040") == [1.0, 0]
 
 
+def rumble_bands(hexstr):
+    """같은 8바이트 → [저주파 세기, 고주파 세기] 0..1 (양쪽 중 큰 값).
+    패드 dual-rumble 의 강한 모터 = 저주파(묵직함), 약한 모터 = 고주파(잘게 떨림)에 대응."""
+    b = bytes.fromhex(hexstr)
+    lf = max(min(1.0, max((x[3] - 0x40) / 50, 0)) for x in (b[:4], b[4:8]))
+    hf = max(min(1.0, (x[1] & 0xFE) / 200) for x in (b[:4], b[4:8]))
+    return [round(lf, 2), round(hf, 2)]
+
+
+assert rumble_bands("0001404000014040") == [0, 0]
+assert rumble_bands("00c9407200014040") == [1.0, 1.0]
+assert rumble_bands("0001405900c84040") == [0.5, 1.0]  # 왼쪽 저주파 반, 오른쪽 고주파 최대
+
+
 def clamp(v):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         raise ValueError(v)
@@ -491,9 +538,73 @@ def _check():
 _check()
 
 
+def _supports_rumble_pipe(nx_obj=None):
+    """POSIX + 패치된 nxbt(create_controller 에 rumble_pipe 인자 지원) 여부."""
+    obj = nx if nx_obj is None else nx_obj
+    if os.name != "posix" or obj is None:
+        return False
+    try:
+        return "rumble_pipe" in inspect.signature(obj.create_controller).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _create_controller(controller_type, *, adapter_path, reconnect_address):
+    """가능하면 단방향 multiprocessing.Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백."""
+    r_conn = w_conn = None
+    if _supports_rumble_pipe():
+        try:
+            r_conn, w_conn = multiprocessing.Pipe(duplex=False)
+            os.set_blocking(r_conn.fileno(), False)
+            os.set_blocking(w_conn.fileno(), False)
+        except Exception as e:
+            print(f"rumble pipe 생성 실패(폴링 폴백): {e}", flush=True)
+            for c in (r_conn, w_conn):
+                if c is not None:
+                    try:
+                        c.close()
+                    except Exception:
+                        pass
+            r_conn = w_conn = None
+    if w_conn is not None:
+        try:
+            idx = nx.create_controller(
+                controller_type,
+                adapter_path=adapter_path,
+                reconnect_address=reconnect_address,
+                rumble_pipe=w_conn,
+            )
+            return idx, r_conn
+        except TypeError:
+            try:
+                r_conn.close()
+            except Exception:
+                pass
+            r_conn = None
+        except Exception:
+            try:
+                r_conn.close()
+            except Exception:
+                pass
+            raise
+        finally:
+            try:
+                w_conn.close()
+            except Exception:
+                pass
+    idx = nx.create_controller(
+        controller_type,
+        adapter_path=adapter_path,
+        reconnect_address=reconnect_address,
+    )
+    return idx, None
+
+
 def init(nx_inst=None, max_slots=None):
     """단일 Nxbt 인스턴스에서 사용 가능한 어댑터마다 자리를 하나씩 생성."""
     global nx, cfg, slots
+    for old in slots:
+        detach_rumble_reader(old)
     cfg = load_cfg()
     nx = nx_inst if nx_inst is not None else nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")
     limit = max_slots if max_slots is not None else max_slots_env()
@@ -511,7 +622,7 @@ def init(nx_inst=None, max_slots=None):
         mac = adapter_mac(hci)
         pair_wait = force_pair or bool(scfg.get("pair"))
         addrs = [] if pair_wait else known_addresses(hci, mac)
-        idx = nx.create_controller(
+        idx, rumble_conn = _create_controller(
             MODES[scfg["mode"]],
             adapter_path=adapter_path,
             reconnect_address=addrs or None,
@@ -526,6 +637,7 @@ def init(nx_inst=None, max_slots=None):
             addrs=addrs,
             idx=idx,
             last_seen=time.monotonic(),
+            rumble_conn=rumble_conn,
         )
         slots.append(slot)
         print(
@@ -551,10 +663,11 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             scfg["pair"] = new_pair
             save_cfg()
             new_addrs = [] if new_pair else (known_addresses(slot.hci, slot.mac) or list(slot.addrs))
+            detach_rumble_reader(slot)
             try:
                 if slot.idx is not None:
                     nx.remove_controller(slot.idx)
-                slot.idx = nx.create_controller(
+                slot.idx, slot.rumble_conn = _create_controller(
                     MODES[new_mode],
                     adapter_path=slot.adapter_path,
                     reconnect_address=new_addrs or None,
@@ -563,6 +676,8 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
                 print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
                 os._exit(1)
                 return None
+            if slot.rumble_conn is not None and _event_loop is not None and not _event_loop.is_closed():
+                _event_loop.call_soon_threadsafe(attach_rumble_reader, slot, _event_loop)
             slot.addrs = new_addrs
             slot.last_seen = time.monotonic()
             slot.probed = float("-inf")
@@ -680,24 +795,271 @@ async def pump():
         await asyncio.sleep(1 / HZ)
 
 
-async def rumble_watch():
-    # Switch 는 진동을 수십 Hz 로 보냄: 50Hz 로 자리별 읽어 바뀔 때만 모든 클라이언트에 전달
+def _cancel_tail_timer(slot):
+    h = slot.rumble_tail_handle
+    slot.rumble_tail_handle = None
+    slot.rumble_tail = None
+    if h is not None:
+        try:
+            h.cancel()
+        except Exception:
+            pass
+
+
+def _detach_conn_on_loop(loop, conn, fd):
+    if fd is not None and loop is not None:
+        try:
+            loop.remove_reader(fd)
+        except Exception:
+            pass
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def detach_rumble_reader(slot):
+    """슬롯의 진동 파이프 리더·디코더 상태를 정리 (스레드·루프 모두 안전)."""
+    conn = slot.rumble_conn
+    fd = slot.rumble_fd
+    slot.rumble_conn = None
+    slot.rumble_fd = None
+    slot.rumble_buf.clear()
+    slot.last_raw_rumble = None
+    if slot.rumble_dec is not None:
+        slot.rumble_dec.reset()
+    loop = _event_loop
+    if loop is not None and not loop.is_closed():
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            _cancel_tail_timer(slot)
+            _detach_conn_on_loop(loop, conn, fd)
+        else:
+            loop.call_soon_threadsafe(_cancel_tail_timer, slot)
+            loop.call_soon_threadsafe(_detach_conn_on_loop, loop, conn, fd)
+    else:
+        _cancel_tail_timer(slot)
+        _detach_conn_on_loop(None, conn, fd)
+
+
+def attach_rumble_reader(slot, loop=None):
+    """이벤트 루프에 단방향 진동 파이프 읽기 콜백 등록 (실패 시 200Hz 폴링 폴백)."""
+    target = loop or _event_loop
+    conn = slot.rumble_conn
+    if target is None or conn is None or slot.rumble_fd is not None:
+        return False
+    try:
+        fd = conn.fileno()
+        os.set_blocking(fd, False)
+        target.add_reader(fd, _on_rumble_readable, slot, conn, fd)
+        slot.rumble_fd = fd
+        return True
+    except Exception as e:
+        print(f"slot {slot.slot_id} rumble pipe reader 등록 실패(폴링 폴백): {e}", flush=True)
+        slot.rumble_conn = None
+        slot.rumble_fd = None
+        try:
+            conn.close()
+        except Exception:
+            pass
+        return False
+
+
+def decode_rumble_packets(slot, packets):
+    """8바이트 진동 리포트 목록을 자리별 HD 디코더로 순차 디코딩.
+    반환: (peak_quad, tail_quad_or_None) 또는 None (새 샘플 없음).
+    quad = [left_amp, right_amp, strong, weak] (0..1)."""
+    if not packets:
+        return None
+    if slot.rumble_dec is None or hd_rumble is None:
+        hexstr = packets[-1].hex()
+        return (rumble_amp(hexstr) + rumble_bands(hexstr), None)
+    try:
+        all_pairs = []
+        last_pkt_pairs = None
+        for raw8 in packets:
+            pairs = slot.rumble_dec.decode(raw8)
+            if pairs:
+                all_pairs.extend(pairs)
+                last_pkt_pairs = pairs
+        if not all_pairs:
+            return None
+        tail_amp, tail_lh = hd_rumble.peak_samples([all_pairs[-1]])
+        tail_quad = tail_amp + tail_lh
+        # 마지막 패킷 자체가 0 정지이고 현재 진동 중이면 15ms 피크 유지 없이 즉시 정지
+        if last_pkt_pairs is not None and any(slot.last_rumble):
+            last_amp, last_lh = hd_rumble.peak_samples(last_pkt_pairs)
+            if not any(last_amp) and not any(last_lh):
+                return ([0.0, 0.0, 0.0, 0.0], None)
+        # 15ms 안의 최대 3샘플 중 피크를 사용
+        peak_amp, peak_lh = hd_rumble.peak_samples(all_pairs[-3:])
+        peak_quad = peak_amp + peak_lh
+        return (peak_quad, tail_quad if tail_quad != peak_quad else None)
+    except Exception:
+        hexstr = packets[-1].hex()
+        return (rumble_amp(hexstr) + rumble_bands(hexstr), None)
+
+
+async def _send_ws_many(socks, msg):
+    for sock in socks:
+        try:
+            await sock.send_str(msg)
+        except (ConnectionError, RuntimeError):
+            pass  # 끊기는 중인 소켓: ws_handler 가 정리함
+
+
+def dispatch_rumble(slot, quad, now=None, *, force=False):
+    """값이 바뀌거나 진동 중 60ms 경과 또는 0 정지 시 전송.
+    열린 입력 DataChannel(UDP)이 있으면 rseq 붙여 DC 로 전송, 0 정지는 WS 로도 동시 전송."""
+    ts = time.monotonic() if now is None else now
+    is_stop = not any(quad)
+    was_active = any(slot.last_rumble)
+    changed = quad != slot.last_rumble
+    keepalive = (not is_stop) and (ts - slot.rumble_sent_at >= RUMBLE_KEEPALIVE_SEC)
+    if not force and not changed and not keepalive:
+        return None
+    if is_stop and not was_active and not force:
+        return None
+    slot.last_rumble = list(quad)
+    slot.rumble_sent_at = ts
+    slot.rumble_seq += 1
+    # rumble = [왼쪽, 오른쪽] (화면 흔들림), lh = [저주파, 고주파] (패드·폰 진동)
+    msg = json.dumps({
+        "rumble": quad[:2],
+        "lh": quad[2:],
+        "s": slot.slot_id,
+        "rseq": slot.rumble_seq,
+    })
+    ws_targets = []
+    for sock, cid in list(clients.items()):
+        sent_dc = False
+        dc = client_dcs.get(cid)
+        if dc is not None and getattr(dc, "readyState", None) == "open":
+            try:
+                dc.send(msg)
+                sent_dc = True
+            except Exception:
+                pass
+        if is_stop or not sent_dc:
+            ws_targets.append(sock)
+    if ws_targets:
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_send_ws_many(ws_targets, msg))
+        except RuntimeError:
+            pass
+    return msg
+
+
+def _settle_rumble_tail(slot):
+    slot.rumble_tail_handle = None
+    tail = slot.rumble_tail
+    slot.rumble_tail = None
+    if tail is None or slot.recreating or slot_state(slot) != "connected":
+        return
+    dispatch_rumble(slot, tail[0])
+
+
+def _schedule_rumble_tail(slot, tail_quad, now):
+    _cancel_tail_timer(slot)
+    if tail_quad is None:
+        return
+    slot.rumble_tail = (tail_quad, now + RUMBLE_PEAK_WINDOW_SEC)
+    loop = _event_loop
+    if loop is not None and not loop.is_closed():
+        try:
+            slot.rumble_tail_handle = loop.call_later(RUMBLE_PEAK_WINDOW_SEC, _settle_rumble_tail, slot)
+        except Exception:
+            slot.rumble_tail_handle = None
+
+
+def process_rumble_packets(slot, packets, now=None):
+    """수신된 8바이트 진동 패킷 목록을 디코딩해 즉시 전송하고 필요 시 15ms 꼬리 정착 예약."""
+    if not packets or slot.recreating or slot_state(slot) != "connected":
+        return None
+    ts = time.monotonic() if now is None else now
+    res = decode_rumble_packets(slot, packets)
+    if res is None:
+        return None
+    peak_quad, tail_quad = res
+    _schedule_rumble_tail(slot, tail_quad, ts)
+    return dispatch_rumble(slot, peak_quad, now=ts)
+
+
+def _on_rumble_readable(slot, conn, fd):
+    if slot.rumble_conn is not conn:
+        _detach_conn_on_loop(_event_loop, None, fd)
+        return
+    chunks = []
+    eof = False
     while True:
+        try:
+            data = os.read(fd, 512)
+        except BlockingIOError:
+            break
+        except OSError:
+            eof = True
+            break
+        if not data:
+            eof = True
+            break
+        slot.rumble_buf.extend(data)
+    while len(slot.rumble_buf) >= 8:
+        chunks.append(bytes(slot.rumble_buf[:8]))
+        del slot.rumble_buf[:8]
+    if chunks:
+        process_rumble_packets(slot, chunks)
+    if eof:
+        slot.rumble_conn = None
+        slot.rumble_fd = None
+        slot.rumble_buf.clear()
+        _detach_conn_on_loop(_event_loop, conn, fd)
+
+
+async def rumble_watch():
+    # 파이프 활성 시: 끊김 정지·60ms 유지 전송 감시; 파이프 없는 자리는 state["rumble"] 200Hz 폴링 폴백
+    while True:
+        now = time.monotonic()
+        has_fallback = False
+        any_active = False
         for slot in slots:
             if slot.recreating or slot_state(slot) != "connected":
-                amp = [0, 0]  # 끊긴 뒤 마지막 진동이 남지 않게 한 번 멈춤 전송
-            else:
+                _cancel_tail_timer(slot)
+                slot.last_raw_rumble = None
+                if slot.rumble_dec is not None:
+                    slot.rumble_dec.reset()
+                if any(slot.last_rumble):
+                    dispatch_rumble(slot, [0, 0, 0, 0], now=now)
+                continue
+            if slot.rumble_fd is None:
+                has_fallback = True
                 raw = nx.state.get(slot.idx, {}).get("rumble")
-                amp = rumble_amp(raw) if raw else None
-            if amp is not None and amp != slot.last_rumble:
-                slot.last_rumble = amp
-                msg = json.dumps({"rumble": amp, "s": slot.slot_id})
-                for sock in list(clients):
+                if raw and raw != slot.last_raw_rumble:
+                    slot.last_raw_rumble = raw
                     try:
-                        await sock.send_str(msg)
-                    except (ConnectionError, RuntimeError):
-                        pass  # 끊기는 중인 소켓: ws_handler 가 정리함
-        await asyncio.sleep(0.02)
+                        raw8 = bytes.fromhex(raw)
+                    except ValueError:
+                        raw8 = b""
+                    if len(raw8) == 8:
+                        process_rumble_packets(slot, [raw8], now=now)
+            if slot.rumble_tail is not None and slot.rumble_tail_handle is None and now >= slot.rumble_tail[1]:
+                tail_quad, _ = slot.rumble_tail
+                slot.rumble_tail = None
+                dispatch_rumble(slot, tail_quad, now=now)
+            if any(slot.last_rumble):
+                any_active = True
+                if now - slot.rumble_sent_at >= RUMBLE_KEEPALIVE_SEC:
+                    dispatch_rumble(slot, slot.last_rumble, now=now)
+        if has_fallback:
+            await asyncio.sleep(RUMBLE_FALLBACK_POLL_SEC)
+        elif any_active:
+            await asyncio.sleep(RUMBLE_PIPE_WATCH_SEC)
+        else:
+            await asyncio.sleep(0.02)
 
 
 async def class_guard():
@@ -788,6 +1150,7 @@ async def handle_dc_offer(client_id, offer, sock):
         return
 
     prev_pc = client_pcs.pop(client_id, None)
+    client_dcs.pop(client_id, None)
     if prev_pc is not None:
         asyncio.create_task(_close_pc(prev_pc))
 
@@ -799,6 +1162,13 @@ async def handle_dc_offer(client_id, offer, sock):
     def on_datachannel(channel):
         if channel.label != "input":
             return
+        if client_pcs.get(client_id) is pc:
+            client_dcs[client_id] = channel
+
+        @channel.on("close")
+        def on_close():
+            if client_dcs.get(client_id) is channel:
+                client_dcs.pop(client_id, None)
 
         @channel.on("message")
         def on_message(message):
@@ -827,6 +1197,7 @@ async def handle_dc_offer(client_id, offer, sock):
         if pc.connectionState in ("failed", "closed"):
             if client_pcs.get(client_id) is pc:
                 client_pcs.pop(client_id, None)
+                client_dcs.pop(client_id, None)
             await _close_pc(pc)
 
     try:
@@ -846,6 +1217,7 @@ async def handle_dc_offer(client_id, offer, sock):
         print(f"DC 시그널링 실패(client {client_id}): {e}", flush=True)
         if client_pcs.get(client_id) is pc:
             client_pcs.pop(client_id, None)
+            client_dcs.pop(client_id, None)
         await _close_pc(pc)
         if not sock.closed:
             try:
@@ -934,6 +1306,7 @@ async def ws_handler(req):
         seats.pop(client_id, None)
         reporter.cancel()
         pc = client_pcs.pop(client_id, None)
+        client_dcs.pop(client_id, None)
         if pc is not None:
             asyncio.create_task(_close_pc(pc))
         # 종료된 클라이언트의 입력·순번만 제거해 다른 사용자의 입력은 유지하고 즉시 반영
@@ -965,16 +1338,25 @@ async def static(req):
 
 
 async def start_pump(app):
+    global _event_loop
+    _event_loop = asyncio.get_running_loop()
+    for slot in slots:
+        attach_rumble_reader(slot, _event_loop)
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
     app["class"] = asyncio.create_task(class_guard())
 
 
 async def stop_pcs(app):
+    global _event_loop
+    for slot in slots:
+        detach_rumble_reader(slot)
     pcs = list(client_pcs.values())
     client_pcs.clear()
+    client_dcs.clear()
     if pcs:
         await asyncio.gather(*(_close_pc(pc) for pc in pcs), return_exceptions=True)
+    _event_loop = None
 
 
 def make_app():

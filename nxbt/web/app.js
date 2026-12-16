@@ -439,7 +439,8 @@ function getSourceSlot(key) {
 }
 
 function refreshRumbleForAllPads(pads = getPads()) {
-  for (const gp of pads) applyRumbleToPad(gp, getSourceSlot(gpKey(gp)));
+  const now = performance.now();
+  for (const gp of pads) applyRumbleToPad(gp, getSourceSlot(gpKey(gp)), now, { force: true });
   syncVisualRumble(pads);
 }
 
@@ -452,7 +453,7 @@ function setSourceSlot(key, nextSlot, { save = true, toast = false } = {}) {
   if (prev !== target) {
     const pads = getPads();
     const gp = pads.find((g) => gpKey(g) === key);
-    if (gp) applyRumbleToPad(gp, target);
+    if (gp) applyRumbleToPad(gp, target, performance.now(), { force: true });
     syncVisualRumble(pads);
     updateSeatBarInPlace(pads);
     wakeSeatBar();
@@ -470,7 +471,7 @@ function clearSourceSlot(key) {
   if (prev !== next) {
     const pads = getPads();
     const gp = pads.find((g) => gpKey(g) === key);
-    if (gp) applyRumbleToPad(gp, next);
+    if (gp) applyRumbleToPad(gp, next, performance.now(), { force: true });
     syncVisualRumble(pads);
     updateSeatBarInPlace(pads);
   }
@@ -1344,6 +1345,7 @@ async function startInputDc() {
     try {
       const m = JSON.parse(e.data);
       handlePong(m);
+      handleRumbleMessage(m);
     } catch {}
   };
   dc.onclose = onDrop;
@@ -1588,8 +1590,12 @@ const axis = (v) => (!Number.isFinite(v) || Math.abs(v) < deadzone ? 0 : Math.ro
 const withHomeCombo = (b) =>
   b.includes('MINUS') && b.includes('PLUS') ? [...b.filter((x) => x !== 'MINUS' && x !== 'PLUS'), 'HOME'] : b;
 
-// 자리별 진동: 해당 자리로 입력 중인 게임패드/소스에 대해서만 재생 (켜져 있는 동안 400ms 마다 유지)
-const slotRumble = new Map(); // slotId -> { amp: [l, r], at: number }
+// 자리별 진동: 해당 자리로 입력 중인 게임패드/소스에 대해서만 재생 (켜져 있는 동안 60ms 마다 유지)
+const slotRumble = new Map(); // slotId -> { amp: [l, r], lh: [strong, weak], at: number, rseq: number | null }
+const PAD_RUMBLE_DURATION_MS = 100;
+const RUMBLE_KEEPALIVE_MS = 60;
+const PAD_RUMBLE_THROTTLE_MS = 16;
+const padRumbleState = new Map(); // gpKey -> { at: number, timer: number | null }
 let rumbleVisPref = readStorage('rumbleVisual'); // '1' | '0' | null(자동)
 if (rumbleVisPref !== '1' && rumbleVisPref !== '0') rumbleVisPref = null;
 let rumbleFxTimer = null;
@@ -1645,16 +1651,64 @@ rumbleVisOpt.addEventListener('change', () => {
   if (!rumbleVisOpt.checked) clearVisualRumble();
 });
 
-function applyRumbleToPad(gp, sid) {
+// ERM 보정 곡선: Eden/Yuzu src/input_common/drivers/sdl_driver.cpp SDLDriver::SetVibration (L1004-L1033)
+// Xbox ERM 모터는 저진폭 보정 (a + a^0.35)/2 적용, PlayStation/Nintendo 는 선형 유지
+function mapPadAmplitude(a, kind) {
+  const v = Math.max(0, Math.min(1, Number(a) || 0));
+  if (v <= 0) return 0;
+  return kind === 'xbox' ? (v + Math.pow(v, 0.35)) * 0.5 : v;
+}
+console.assert(mapPadAmplitude(0, 'xbox') === 0 && mapPadAmplitude(1, 'xbox') === 1, 'mapPadAmplitude xbox ends');
+console.assert(Math.abs(mapPadAmplitude(0.5, 'xbox') - (0.5 + Math.pow(0.5, 0.35)) / 2) < 1e-6, 'mapPadAmplitude xbox curve');
+console.assert(mapPadAmplitude(0.5, 'playstation') === 0.5 && mapPadAmplitude(0.5, 'nintendo') === 0.5, 'mapPadAmplitude linear');
+
+function clearPadRumbleTimer(key) {
+  const st = padRumbleState.get(key);
+  if (st?.timer) {
+    clearTimeout(st.timer);
+    st.timer = null;
+  }
+}
+
+function applyRumbleToPad(gp, sid, now = performance.now(), { force = false } = {}) {
   const act = gp.vibrationActuator;
   if (!act) return;
-  const [l, r] = slotRumble.get(sid)?.amp ?? [0, 0];
-  // 왼쪽 = 강한(저주파) 모터, 오른쪽 = 약한(고주파) 모터
-  if (l > 0 || r > 0) {
-    act.playEffect('dual-rumble', { duration: 600, strongMagnitude: l, weakMagnitude: r }).catch(() => {});
-  } else {
+  const key = gpKey(gp);
+  const [rawLf, rawHf] = slotRumble.get(sid)?.lh ?? [0, 0];
+  const kind = detectPadKind(gp.id);
+  const lf = mapPadAmplitude(rawLf, kind);
+  const hf = mapPadAmplitude(rawHf, kind);
+  // 0 정지는 스로틀 없이 즉시 reset
+  if (lf <= 0 && hf <= 0) {
+    clearPadRumbleTimer(key);
+    padRumbleState.delete(key);
     act.reset?.().catch(() => {});
+    return;
   }
+  let st = padRumbleState.get(key);
+  if (!st) {
+    st = { at: -Infinity, timer: null };
+    padRumbleState.set(key, st);
+  }
+  // 비영 갱신 16ms 스로틀 (마지막 값은 스로틀 종료 시 한 번 반영)
+  const elapsed = now - st.at;
+  if (!force && elapsed < PAD_RUMBLE_THROTTLE_MS) {
+    if (!st.timer) {
+      st.timer = setTimeout(() => {
+        st.timer = null;
+        const cur = getPads().find((g) => gpKey(g) === key);
+        if (cur) applyRumbleToPad(cur, getSourceSlot(key), performance.now(), { force: true });
+      }, Math.max(1, Math.ceil(PAD_RUMBLE_THROTTLE_MS - elapsed)));
+    }
+    return;
+  }
+  if (st.timer) {
+    clearTimeout(st.timer);
+    st.timer = null;
+  }
+  st.at = now;
+  // 강한 모터 = 저주파(묵직한 충격), 약한 모터 = 고주파(잘게 떨림): HD 진동의 두 대역을 근사
+  act.playEffect('dual-rumble', { duration: PAD_RUMBLE_DURATION_MS, strongMagnitude: lf, weakMagnitude: hf }).catch(() => {});
 }
 
 function syncVisualRumble(pads = getPads()) {
@@ -1675,28 +1729,57 @@ function syncVisualRumble(pads = getPads()) {
   triggerVisualRumble(maxL, maxR);
 }
 
-function playSlotRumble(sid, pads = getPads()) {
+function playSlotRumble(sid, pads = getPads(), now = performance.now()) {
   const entry = slotRumble.get(sid);
-  const [l, r] = entry ? entry.amp : [0, 0];
-  if (entry) entry.at = performance.now();
+  const [lf, hf] = entry ? entry.lh : [0, 0];
+  if (entry) entry.at = now;
   const targetPads = pads.filter((g) => getSourceSlot(gpKey(g)) === sid);
-  targetPads.forEach((g) => applyRumbleToPad(g, sid));
+  targetPads.forEach((g) => applyRumbleToPad(g, sid, now));
   if (getSourceSlot(KBD_TOUCH_KEY) === sid && document.body.classList.contains('tp-on') && !targetPads.some((g) => Boolean(g.vibrationActuator))) {
-    navigator.vibrate?.(Math.max(l, r) > 0.2 ? 600 : 0); // 폰 진동은 세기 조절이 안 됨: 약한 진동은 버림
+    navigator.vibrate?.(phoneRumblePattern(lf, hf));
   }
   syncVisualRumble(pads);
 }
 
+// 폰 진동은 세기 조절 불가: strength>=0.5 연속 100ms, 0.15~0.5 단발 20ms, 미만은 무시/정지
+function phoneRumblePattern(lf, hf) {
+  const s = Math.min(1, Math.max(Number(lf) || 0, Number(hf) || 0));
+  if (s >= 0.5) return 100;
+  if (s >= 0.15) return 20;
+  return 0;
+}
+console.assert(phoneRumblePattern(0, 0) === 0 && phoneRumblePattern(0.14, 0) === 0, 'phoneRumblePattern low');
+console.assert(phoneRumblePattern(0.15, 0) === 20 && phoneRumblePattern(0.49, 0) === 20, 'phoneRumblePattern mid');
+console.assert(phoneRumblePattern(0.5, 0) === 100 && phoneRumblePattern(0, 0.8) === 100, 'phoneRumblePattern high');
+
+function handleRumbleMessage(m) {
+  if (!m || !Array.isArray(m.rumble)) return;
+  const sid = Number.isInteger(m.s) && m.s >= 0 ? m.s : 0;
+  const rseq = Number.isInteger(m.rseq) && m.rseq >= 0 ? m.rseq : null;
+  const prev = slotRumble.get(sid);
+  // UDP DataChannel 역전·중복 및 0 정지 WS 동시 전송 중복 무시
+  if (rseq !== null && prev && prev.rseq !== null && rseq <= prev.rseq) return;
+  const amp = [Number(m.rumble[0]) || 0, Number(m.rumble[1]) || 0];
+  // 예전 서버(lh 없음)는 왼쪽·오른쪽을 그대로 강·약 모터에
+  const lh = Array.isArray(m.lh) ? [Number(m.lh[0]) || 0, Number(m.lh[1]) || 0] : amp;
+  const now = performance.now();
+  slotRumble.set(sid, { amp, lh, at: now, rseq });
+  playSlotRumble(sid, getPads(), now);
+}
+
 function stopSlotRumble(sid) {
   const entry = slotRumble.get(sid);
-  if (entry && (entry.amp[0] > 0 || entry.amp[1] > 0)) {
+  if (entry && (entry.amp[0] > 0 || entry.amp[1] > 0 || entry.lh[0] > 0 || entry.lh[1] > 0)) {
     entry.amp = [0, 0];
+    entry.lh = [0, 0];
     playSlotRumble(sid);
   }
 }
 
 function stopAllRumble() {
   for (const sid of slotRumble.keys()) stopSlotRumble(sid);
+  for (const key of padRumbleState.keys()) clearPadRumbleTimer(key);
+  padRumbleState.clear();
   slotRumble.clear();
   clearVisualRumble();
 }
@@ -1755,11 +1838,7 @@ function connectWs() {
       lowlat = m.lowlat;
       if (lowlatOpt) lowlatOpt.checked = lowlat === 'on';
     }
-    if (Array.isArray(m.rumble)) {
-      const sid = Number.isInteger(m.s) && m.s >= 0 ? m.s : 0;
-      slotRumble.set(sid, { amp: [Number(m.rumble[0]) || 0, Number(m.rumble[1]) || 0], at: performance.now() });
-      playSlotRumble(sid);
-    }
+    handleRumbleMessage(m);
   };
   ws.onclose = () => {
     lastSentSeatJson = null;
@@ -1786,6 +1865,13 @@ window.addEventListener('gamepadconnected', () => {
 });
 window.addEventListener('gamepaddisconnected', () => {
   const pads = getPads();
+  const liveKeys = new Set(pads.map(gpKey));
+  for (const key of padRumbleState.keys()) {
+    if (!liveKeys.has(key)) {
+      clearPadRumbleTimer(key);
+      padRumbleState.delete(key);
+    }
+  }
   syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
@@ -1973,7 +2059,9 @@ function renderFrame(tNow) {
   const gp = primaryPad(pads);
   syncInputLoop(pads.length > 0);
   for (const [sid, entry] of slotRumble) {
-    if ((entry.amp[0] > 0 || entry.amp[1] > 0) && tNow - entry.at > 400) playSlotRumble(sid, pads);
+    if ((entry.amp[0] > 0 || entry.amp[1] > 0 || entry.lh[0] > 0 || entry.lh[1] > 0) && tNow - entry.at >= RUMBLE_KEEPALIVE_MS) {
+      playSlotRumble(sid, pads, tNow);
+    }
   }
   window.updateTouchVisibility?.(pads.length > 0);
 
