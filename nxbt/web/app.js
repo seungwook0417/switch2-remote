@@ -246,6 +246,14 @@ const pairBtn = document.getElementById('pairBtn');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
+const motionOpt = document.getElementById('motionOpt');
+const motionHint = document.getElementById('motionHint');
+const motionIosNote = document.getElementById('motionIosNote');
+const motionStatus = document.getElementById('motionStatus');
+const motionZeroBtn = document.getElementById('motionZeroBtn');
+const motionHelpBtn = document.getElementById('motionHelpBtn');
+const motionHelpDlg = document.getElementById('motionHelpDlg');
+const motionHelpClose = document.getElementById('motionHelpClose');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
 const avUnsyncOpt = document.getElementById('avUnsyncOpt');
@@ -273,6 +281,7 @@ settingsBtn.addEventListener('click', () => {
   if (quality) qualitySel.value = quality;
   if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
   if (avUnsyncOpt) avUnsyncOpt.checked = avUnsync;
+  syncMotionUi();
   syncRumbleVisOpt();
   renderSlotsPanel(true);
   settingsDlg.showModal();
@@ -789,6 +798,13 @@ settingsSeatHelpBtn?.addEventListener('click', openSeatHelp);
 seatDlgHelpBtn?.addEventListener('click', openSeatHelp);
 seatHelpClose?.addEventListener('click', () => seatHelpDlg?.close());
 seatHelpDlg?.addEventListener('close', () => wakeSeatBar());
+motionHelpBtn?.addEventListener('click', () => {
+  if (!motionHelpDlg || motionHelpDlg.open) return;
+  window.resetKeyboardInput?.();
+  window.resetTouchInput?.();
+  motionHelpDlg.showModal();
+});
+motionHelpClose?.addEventListener('click', () => motionHelpDlg?.close());
 for (const tab of padTabs) {
   tab.addEventListener('click', () => selectPadTab(tab.dataset.padTab));
 }
@@ -1312,6 +1328,7 @@ function closeInputDc() {
   inputPc = null;
   if (dc) { try { dc.close(); } catch {} }
   if (dpc) { try { dpc.close(); } catch {} }
+  syncMotionSendLoop();
   renderStats();
 }
 
@@ -1338,6 +1355,7 @@ async function startInputDc() {
   };
   dc.onopen = () => {
     if (inputDc !== dc) return;
+    syncMotionSendLoop();
     if (statsOn) sendInputPing();
     renderStats();
   };
@@ -1554,6 +1572,7 @@ window.addEventListener('langchange', () => {
   renderStats();
   renderSlotsPanel(true);
   renderSeatBar(true);
+  syncMotionUi();
   if (seatDlg?.open) renderSeatPicker(true);
 });
 
@@ -1872,6 +1891,9 @@ window.addEventListener('gamepaddisconnected', () => {
       padRumbleState.delete(key);
     }
   }
+  for (const key of gpComboState.keys()) {
+    if (!liveKeys.has(key)) gpComboState.delete(key);
+  }
   syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
   renderSlotSources(false, pads);
@@ -1880,7 +1902,7 @@ window.addEventListener('gamepaddisconnected', () => {
   syncSeatClaim(false, pads);
 });
 
-const lastSlotInput = new Map(); // slotId -> { sig, bKey, sentAt, keepaliveAt, neutral }
+const lastSlotInput = new Map(); // slotId -> { sig, bKey, shake, sentAt, keepaliveAt, neutral }
 const nonZero = (s) => s[0] !== 0 || s[1] !== 0;
 const pickAbs = (a, b) => (Math.abs(b) > Math.abs(a) ? b : a);
 const STICK_MIN_INTERVAL_MS = 4;
@@ -1888,10 +1910,289 @@ let inputLoopTimer = null;
 let inputLoopMs = 0;
 let pendingStickTimer = null;
 
+// --- 기기 모션(IMU) 모드: DeviceMotionEvent → 화면 회전 보정 → Pro 컨트롤러 축 매핑 → 별도 60Hz(DC)/30Hz(WS) 전송 ---
+// 축 정의 (기기를 평평히 놓고 화면 위쪽을 컨트롤러 앞쪽=L/R·USB-C 방향이라 가정):
+//   화면 기준(회전 보정 후): sx = 화면 오른쪽, sy = 화면 위(앞쪽), sz = 화면 수직 위쪽(정지 시 +1G)
+//   Pro 컨트롤러 IMU (SDL_hidapi_switch.c / nxbt protocol.py 실측 기준):
+//     ax = 앞쪽(USB-C/트리거) = +sy,  ay = 왼쪽(십자키/왼그립) = -sx,  az = 위쪽(정지 +1G) = +sz
+//     gx = 앞축 회전(우측 롤+) = +gsy, gy = 왼축 회전(앞숙임+) = -gsx, gz = 위축 회전(좌회전+) = +gsz
+const G_ACCEL = 9.80665;
+const IMU_REST_SAMPLE = [0, 0, 1, 0, 0, 0];
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(navigator.userAgent);
+const canUseMotion = () => Boolean(window.isSecureContext) && typeof DeviceMotionEvent !== 'undefined';
+
+let motionOn = false;
+let motionZero = null; // { vx, vy, k, flip, bgx, bgy, bgz }
+let rawMotionSample = null;
+let latestMotionSample = null;
+let latestMotionAt = 0;
+let motionSendTimer = null;
+let motionSendMs = 0;
+let motionStatusKey = '';
+
+function getScreenAngle() {
+  const raw = typeof screen?.orientation?.angle === 'number'
+    ? screen.orientation.angle
+    : (typeof window.orientation === 'number' ? window.orientation : 0);
+  return (((Math.round(raw / 90) * 90) % 360) + 360) % 360;
+}
+
+function rotateForScreen(x, y, angle) {
+  if (angle === 90) return [-y, x];
+  if (angle === 180) return [-x, -y];
+  if (angle === 270) return [y, -x];
+  return [x, y];
+}
+
+function clampMotionVal(v, lim) {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(-lim, Math.min(lim, v));
+}
+
+function deviceMotionToPro(acc, rot, angle, accSign = 1) {
+  const hasAcc = Boolean(acc) && (Number.isFinite(acc.x) || Number.isFinite(acc.y) || Number.isFinite(acc.z));
+  const hasRot = Boolean(rot) && (Number.isFinite(rot.alpha) || Number.isFinite(rot.beta) || Number.isFinite(rot.gamma));
+  if (!hasAcc && !hasRot) return null;
+  const axRaw = hasAcc ? (Number.isFinite(acc.x) ? acc.x * accSign : 0) / G_ACCEL : 0;
+  const ayRaw = hasAcc ? (Number.isFinite(acc.y) ? acc.y * accSign : 0) / G_ACCEL : 0;
+  const azRaw = hasAcc ? (Number.isFinite(acc.z) ? acc.z * accSign : G_ACCEL) / G_ACCEL : 1;
+  const [sx, sy] = rotateForScreen(axRaw, ayRaw, angle);
+  const sz = azRaw;
+  // W3C rotationRate: beta=기기 X축(deg/s), gamma=기기 Y축(deg/s), alpha=기기 Z축(deg/s)
+  const gxRaw = hasRot && Number.isFinite(rot.beta) ? rot.beta : 0;
+  const gyRaw = hasRot && Number.isFinite(rot.gamma) ? rot.gamma : 0;
+  const gzRaw = hasRot && Number.isFinite(rot.alpha) ? rot.alpha : 0;
+  const [gsx, gsy] = rotateForScreen(gxRaw, gyRaw, angle);
+  const gsz = gzRaw;
+  return [
+    clampMotionVal(sy, 8),
+    clampMotionVal(-sx, 8),
+    clampMotionVal(sz, 8),
+    clampMotionVal(gsy, 2000),
+    clampMotionVal(-gsx, 2000),
+    clampMotionVal(gsz, 2000),
+  ];
+}
+
+// 영점 맞추기: 현재 중력 벡터 u 를 (0, 0, +1)로 보내는 최단 회전(Rodrigues) + 정지 자이로 오프셋
+function makeZeroCal(sample) {
+  const [ax, ay, az, gx, gy, gz] = sample;
+  const mag = Math.hypot(ax, ay, az);
+  if (mag < 0.2) return null;
+  const ux = ax / mag, uy = ay / mag, uz = az / mag;
+  if (uz <= -0.9999) return { vx: 0, vy: 0, k: 0, flip: true, bgx: gx, bgy: gy, bgz: gz };
+  // v = u × (0, 0, 1) = (uy, -ux, 0), c = u · (0, 0, 1) = uz
+  return { vx: uy, vy: -ux, k: 1 / (1 + uz), flip: false, bgx: gx, bgy: gy, bgz: gz };
+}
+
+function rotateByCal(x, y, z, cal) {
+  if (cal.flip) return [x, -y, -z];
+  const { vx, vy, k } = cal;
+  // v × p (vz=0): (vy*z, -vx*z, vx*y - vy*x)
+  const c1x = vy * z;
+  const c1y = -vx * z;
+  const c1z = vx * y - vy * x;
+  // v × (v × p): (vy*c1z, -vx*c1z, vx*c1y - vy*c1x)
+  const c2x = vy * c1z;
+  const c2y = -vx * c1z;
+  const c2z = vx * c1y - vy * c1x;
+  return [x + c1x + k * c2x, y + c1y + k * c2y, z + c1z + k * c2z];
+}
+
+function applyZeroCal(sample, cal) {
+  if (!cal) return sample;
+  const [ax, ay, az] = rotateByCal(sample[0], sample[1], sample[2], cal);
+  const [gx, gy, gz] = rotateByCal(sample[3] - cal.bgx, sample[4] - cal.bgy, sample[5] - cal.bgz, cal);
+  return [
+    clampMotionVal(ax, 8),
+    clampMotionVal(ay, 8),
+    clampMotionVal(az, 8),
+    clampMotionVal(gx, 2000),
+    clampMotionVal(gy, 2000),
+    clampMotionVal(gz, 2000),
+  ];
+}
+
+function roundMotionSample(s) {
+  return [
+    Math.round(s[0] * 10000) / 10000,
+    Math.round(s[1] * 10000) / 10000,
+    Math.round(s[2] * 10000) / 10000,
+    Math.round(s[3] * 100) / 100,
+    Math.round(s[4] * 100) / 100,
+    Math.round(s[5] * 100) / 100,
+  ];
+}
+
+function setMotionStatus(key) {
+  motionStatusKey = key || '';
+  if (!motionStatus) return;
+  motionStatus.hidden = !motionStatusKey;
+  motionStatus.textContent = motionStatusKey ? t(motionStatusKey) : '';
+}
+
+function syncMotionUi() {
+  if (!motionOpt) return;
+  const secure = Boolean(window.isSecureContext);
+  const supported = typeof DeviceMotionEvent !== 'undefined';
+  const avail = secure && supported;
+  motionOpt.disabled = !avail;
+  if (!avail && motionOn) stopMotion({ sendRest: false });
+  motionOpt.checked = avail && motionOn;
+  if (motionHint) {
+    const hKey = !secure ? 'motionNeedHttps' : !supported ? 'motionUnsupported' : 'motionHint';
+    motionHint.textContent = t(hKey);
+  }
+  if (motionIosNote) motionIosNote.hidden = !(motionOn && isIOS);
+  if (motionZeroBtn) motionZeroBtn.hidden = !motionOn;
+  if (motionStatus) {
+    motionStatus.hidden = !motionStatusKey;
+    motionStatus.textContent = motionStatusKey ? t(motionStatusKey) : '';
+  }
+}
+
+function lockAndroidLandscape() {
+  if (!isAndroid || !motionOn) return;
+  try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
+}
+
+function sendMotionFrame(sample = latestMotionSample, { force = false } = {}) {
+  if (!sample) return;
+  if (!force && performance.now() - latestMotionAt > 300) return;
+  const dcOpen = isDcOpen();
+  const wsOpen = ws?.readyState === WebSocket.OPEN;
+  if (!dcOpen && !wsOpen) return;
+  const sid = getSourceSlot(barSourceKey());
+  const payload = isMultiSlot() ? { m: sample, s: sid } : { m: sample };
+  const wire = JSON.stringify(payload);
+  // m 은 DC 열려 있으면 DC 에만 전송(60Hz), DC 없으면 WS(30Hz)
+  if (dcOpen) {
+    try {
+      inputDc.send(wire);
+      if (!force) return;
+    } catch {
+      if (!force) return;
+    }
+  }
+  if (wsOpen) ws.send(wire);
+}
+
+function stopMotionSendLoop() {
+  clearInterval(motionSendTimer);
+  motionSendTimer = null;
+  motionSendMs = 0;
+}
+
+function syncMotionSendLoop() {
+  if (!motionOn || document.hidden) {
+    stopMotionSendLoop();
+    return;
+  }
+  const targetMs = isDcOpen() ? 16 : 33; // DC: ~60Hz, WS 폴백: ~30Hz
+  if (motionSendTimer && motionSendMs === targetMs) return;
+  clearInterval(motionSendTimer);
+  motionSendMs = targetMs;
+  motionSendTimer = setInterval(() => sendMotionFrame(), targetMs);
+}
+
+function handleDeviceMotion(e) {
+  if (!motionOn || document.hidden) return;
+  const now = performance.now();
+  // 센서 이벤트가 60Hz 초과로 들어와도 16ms 이하 간격은 간략 스킵
+  if (now - latestMotionAt < 14) return;
+  // iOS Safari 의 accelerationIncludingGravity 는 Android/W3C 와 부호가 반대
+  const pro = deviceMotionToPro(e.accelerationIncludingGravity, e.rotationRate, getScreenAngle(), isIOS ? -1 : 1);
+  if (!pro) return;
+  rawMotionSample = pro;
+  latestMotionSample = roundMotionSample(applyZeroCal(pro, motionZero));
+  latestMotionAt = now;
+}
+
+function startMotion() {
+  if (motionOn || !canUseMotion()) return;
+  motionOn = true;
+  motionZero = null;
+  rawMotionSample = null;
+  latestMotionSample = null;
+  latestMotionAt = 0;
+  setMotionStatus('');
+  window.addEventListener('devicemotion', handleDeviceMotion);
+  lockAndroidLandscape();
+  syncMotionSendLoop();
+  syncMotionUi();
+}
+
+function stopMotion({ sendRest = true } = {}) {
+  const was = motionOn;
+  motionOn = false;
+  window.removeEventListener('devicemotion', handleDeviceMotion);
+  stopMotionSendLoop();
+  motionZero = null;
+  rawMotionSample = null;
+  latestMotionSample = null;
+  latestMotionAt = 0;
+  if (isAndroid) {
+    try { screen.orientation?.unlock?.(); } catch {}
+  }
+  if (was && sendRest) sendMotionFrame(IMU_REST_SAMPLE, { force: true });
+  setMotionStatus('');
+  syncMotionUi();
+}
+
+motionOpt?.addEventListener('change', async () => {
+  if (!motionOpt.checked) {
+    stopMotion();
+    return;
+  }
+  if (!canUseMotion()) {
+    motionOpt.checked = false;
+    syncMotionUi();
+    return;
+  }
+  // iOS 13+: 반드시 사용자 제스처 핸들러 안에서 동기적으로 requestPermission 호출
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    try {
+      const res = await DeviceMotionEvent.requestPermission();
+      if (res !== 'granted') {
+        motionOpt.checked = false;
+        setMotionStatus('motionDenied');
+        syncMotionUi();
+        return;
+      }
+    } catch {
+      motionOpt.checked = false;
+      setMotionStatus('motionDenied');
+      syncMotionUi();
+      return;
+    }
+  }
+  startMotion();
+});
+
+motionZeroBtn?.addEventListener('click', () => {
+  if (!motionOn) return;
+  if (!rawMotionSample) {
+    setMotionStatus('motionZeroNoSample');
+    return;
+  }
+  const cal = makeZeroCal(rawMotionSample);
+  if (!cal) {
+    setMotionStatus('motionZeroNoSample');
+    return;
+  }
+  motionZero = cal;
+  latestMotionSample = roundMotionSample(applyZeroCal(rawMotionSample, motionZero));
+  latestMotionAt = performance.now();
+  sendMotionFrame(latestMotionSample, { force: true });
+  setMotionStatus('motionZeroDone');
+});
+
 function getBucket(buckets, sid) {
   let b = buckets.get(sid);
   if (!b) {
-    b = { buttons: new Set(), tl: [0, 0], tr: [0, 0], kl: [0, 0], kr: [0, 0], pl: [0, 0], pr: [0, 0] };
+    b = { buttons: new Set(), tl: [0, 0], tr: [0, 0], kl: [0, 0], kr: [0, 0], pl: [0, 0], pr: [0, 0], shake: false };
     buckets.set(sid, b);
   }
   return b;
@@ -1927,26 +2228,29 @@ function scheduleTrailingInput() {
 function flushInput(tNow = performance.now()) {
   if (document.hidden) return;
   const pads = getPads();
-  const ti = window.touchInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
-  const ki = window.keyboardInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0] };
-  const touching = ti.buttons.size > 0 || nonZero(ti.l) || nonZero(ti.r);
-  const keying = ki.buttons.size > 0 || nonZero(ki.l) || nonZero(ki.r);
+  const ti = window.touchInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0], shake: false };
+  const ki = window.keyboardInput ?? { buttons: new Set(), l: [0, 0], r: [0, 0], shake: false };
+  const touching = ti.buttons.size > 0 || Boolean(ti.shake) || nonZero(ti.l) || nonZero(ti.r);
+  const keying = ki.buttons.size > 0 || Boolean(ki.shake) || nonZero(ki.l) || nonZero(ki.r);
 
   const buckets = new Map();
   const activeMap = swapFace ? MAP_SWAPPED : MAP;
   const multi = isMultiSlot();
 
-  // 연결된 게임패드마다 자기 자리 버킷에 적재 (SELECT/− + L3 + L/R 조합은 자리 전환 후 Switch 전송에서 제외)
+  // 연결된 게임패드마다 자기 자리 버킷에 적재
+  // - 자리 순환 조합(multi): SELECT/−(8) + L3(10) + L(4)/R(5) → Switch 미전송
+  // - 흔들기 트리거: buttons[17](DualSense 터치패드 클릭, 존재 시) 또는 −(8) + R3(11) 조합(Switch 미전송)
   for (const pad of pads) {
     const key = gpKey(pad);
     const btns = new Set(activeMap.filter((_, i) => pad.buttons[i]?.pressed));
+    let st = gpComboState.get(key);
+    if (!st) { st = { prevL: false, prevR: false, suppress: false, shakeSuppress: false }; gpComboState.set(key, st); }
+    const hasMinus = Boolean(pad.buttons[8]?.pressed);
+    const hasLS = Boolean(pad.buttons[10]?.pressed);
+    const hasRS = Boolean(pad.buttons[11]?.pressed);
+    const hasL = Boolean(pad.buttons[4]?.pressed);
+    const hasR = Boolean(pad.buttons[5]?.pressed);
     if (multi) {
-      let st = gpComboState.get(key);
-      if (!st) { st = { prevL: false, prevR: false, suppress: false }; gpComboState.set(key, st); }
-      const hasMinus = btns.has('MINUS');
-      const hasLS = btns.has('LS');
-      const hasL = btns.has('L');
-      const hasR = btns.has('R');
       if (hasMinus && hasLS) {
         if (hasL && !st.prevL) { cycleSourceSlot(key, -1); st.suppress = true; }
         if (hasR && !st.prevR) { cycleSourceSlot(key, 1); st.suppress = true; }
@@ -1958,11 +2262,25 @@ function flushInput(tNow = performance.now()) {
       st.prevL = hasL;
       st.prevR = hasR;
     }
+    let padShake = false;
+    if (pad.buttons.length > 17 && pad.buttons[17]?.pressed) {
+      padShake = true;
+      btns.delete('CAPTURE');
+    }
+    if (hasMinus && hasRS && !hasLS) {
+      padShake = true;
+      st.shakeSuppress = true;
+      btns.delete('MINUS'); btns.delete('RS');
+    } else if (st.shakeSuppress) {
+      if (!hasMinus && !hasRS) st.shakeSuppress = false;
+      else { btns.delete('MINUS'); btns.delete('RS'); }
+    }
     const gl = [axis(pad.axes[0]), -axis(pad.axes[1])]; // Gamepad API 는 아래가 +, Switch 는 위가 +
     const gr = [axis(pad.axes[2]), -axis(pad.axes[3])];
-    if (btns.size > 0 || nonZero(gl) || nonZero(gr)) lastActiveSource = key;
+    if (btns.size > 0 || padShake || nonZero(gl) || nonZero(gr)) lastActiveSource = key;
     const bucket = getBucket(buckets, getSourceSlot(key));
     btns.forEach((x) => bucket.buttons.add(x));
+    if (padShake) bucket.shake = true;
     bucket.pl = [pickAbs(bucket.pl[0], gl[0]), pickAbs(bucket.pl[1], gl[1])];
     bucket.pr = [pickAbs(bucket.pr[0], gr[0]), pickAbs(bucket.pr[1], gr[1])];
   }
@@ -1973,6 +2291,7 @@ function flushInput(tNow = performance.now()) {
     const bucket = getBucket(buckets, getSourceSlot(KBD_TOUCH_KEY));
     ti.buttons.forEach((x) => bucket.buttons.add(x));
     ki.buttons.forEach((x) => bucket.buttons.add(x));
+    if (ti.shake || ki.shake) bucket.shake = true;
     bucket.tl = ti.l;
     bucket.tr = ti.r;
     bucket.kl = ki.l;
@@ -1985,13 +2304,15 @@ function flushInput(tNow = performance.now()) {
       const l = nonZero(bucket.tl) ? bucket.tl : nonZero(bucket.kl) ? bucket.kl : bucket.pl;
       const r = nonZero(bucket.tr) ? bucket.tr : nonZero(bucket.kr) ? bucket.kr : bucket.pr;
       const b = withHomeCombo([...bucket.buttons]).sort();
-      const isNeu = b.length === 0 && !nonZero(l) && !nonZero(r);
+      const shake = bucket.shake;
+      const isNeu = b.length === 0 && !nonZero(l) && !nonZero(r) && !shake;
       const baseObj = multi ? { b, l, r, s: sid } : { b, l, r };
+      if (shake) baseObj.shake = true;
       const sig = JSON.stringify(baseObj);
       const bKey = b.join(',');
       const prev = lastSlotInput.get(sid);
       const changed = !prev || sig !== prev.sig;
-      const urgent = !prev || bKey !== prev.bKey || isNeu !== prev.neutral;
+      const urgent = !prev || bKey !== prev.bKey || shake !== prev.shake || isNeu !== prev.neutral;
       if (changed) {
         if (urgent || tNow - prev.sentAt >= STICK_MIN_INTERVAL_MS) {
           // 중립 복귀 또는 100ms 주기 도달 시 DC 유실 대비 WS 동시 전송(동일 seq 로 서버가 중복 무시)
@@ -2002,7 +2323,7 @@ function flushInput(tNow = performance.now()) {
           const via = sendInputPacket(baseObj, { alsoWs });
           if (via) {
             const kaAt = (via === 'ws' || via === 'both') ? tNow : (prev ? prev.keepaliveAt : tNow);
-            lastSlotInput.set(sid, { sig, bKey, sentAt: tNow, keepaliveAt: kaAt, neutral: isNeu });
+            lastSlotInput.set(sid, { sig, bKey, shake, sentAt: tNow, keepaliveAt: kaAt, neutral: isNeu });
           }
         } else {
           scheduleTrailingInput();
@@ -2022,7 +2343,7 @@ function flushInput(tNow = performance.now()) {
         const sig = JSON.stringify(baseObj);
         const via = sendInputPacket(baseObj, { alsoWs: true });
         if (via) {
-          lastSlotInput.set(sid, { sig, bKey: '', sentAt: tNow, keepaliveAt: tNow, neutral: true });
+          lastSlotInput.set(sid, { sig, bKey: '', shake: false, sentAt: tNow, keepaliveAt: tNow, neutral: true });
         }
       }
     }
@@ -2121,7 +2442,7 @@ const sendNeutral = () => {
       const sig = JSON.stringify(baseObj);
       const via = sendInputPacket(baseObj, { alsoWs: true });
       if (via) {
-        lastSlotInput.set(sid, { sig, bKey: '', sentAt: now, keepaliveAt: now, neutral: true });
+        lastSlotInput.set(sid, { sig, bKey: '', shake: false, sentAt: now, keepaliveAt: now, neutral: true });
       }
     }
   }
@@ -2129,12 +2450,15 @@ const sendNeutral = () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopInputLoop();
+    stopMotionSendLoop();
     sendNeutral();
+    if (motionOn) sendMotionFrame(IMU_REST_SAMPLE, { force: true });
     clearVisualRumble();
     prevStats = null;
     stopRvfc();
   } else {
     syncInputLoop();
+    syncMotionSendLoop();
     if (statsOn) startRvfc();
   }
 });
@@ -2148,12 +2472,14 @@ startBtn.addEventListener('click', async () => {
   document.body.classList.add('playing');
   wakeSeatBar();
   await document.documentElement.requestFullscreen?.().catch(() => {});
+  lockAndroidLandscape();
   await navigator.wakeLock?.request('screen').catch(() => {});
   maybePromptSeat();
   syncSeatClaim();
 });
 
 applyDeadzone(deadzonePct, false);
+syncMotionUi();
 syncRumbleVisOpt();
 setStatsEnabled(statsOn, false);
 if (demoSlotsCount > 0) applySlotsInfo(makeDemoSlots(demoSlotsCount));
@@ -2220,6 +2546,20 @@ console.assert(detectPadKind('') === 'generic', 'detectPadKind: empty');
   const out3 = unsyncAudioMsid(collideSdp);
   console.assert(out3.includes('a=msid:av-unsync-audio v0\r\n'), 'unsyncAudioMsid: colliding video msid untouched');
   console.assert(out3.slice(out3.indexOf('m=audio')).includes('a=msid:av-unsync-audio-1 a0\r\n'), 'unsyncAudioMsid: colliding audio msid disambiguated');
+})();
+// 모션 좌표 회전·영점 보정 자기검사
+(() => {
+  const flat = deviceMotionToPro({ x: 0, y: 0, z: G_ACCEL }, { alpha: 0, beta: 0, gamma: 0 }, 0, 1);
+  console.assert(flat && Math.abs(flat[0]) < 1e-6 && Math.abs(flat[1]) < 1e-6 && Math.abs(flat[2] - 1) < 1e-6, 'motion: flat rest');
+  const flatIos = deviceMotionToPro({ x: 0, y: 0, z: -G_ACCEL }, { alpha: 0, beta: 0, gamma: 0 }, 0, -1);
+  console.assert(flatIos && Math.abs(flatIos[2] - 1) < 1e-6, 'motion: iOS flat rest');
+  const rot90 = rotateForScreen(1, 0, 90);
+  console.assert(rot90[0] === 0 && rot90[1] === 1, 'motion: rotateForScreen 90');
+  const tilted = [Math.SQRT1_2, 0, Math.SQRT1_2, 1.5, -2.0, 0.5];
+  const cal = makeZeroCal(tilted);
+  const leveled = applyZeroCal(tilted, cal);
+  console.assert(Math.abs(leveled[0]) < 1e-5 && Math.abs(leveled[1]) < 1e-5 && Math.abs(leveled[2] - 1) < 1e-5, 'motion: zero cal gravity');
+  console.assert(Math.abs(leveled[3]) < 1e-5 && Math.abs(leveled[4]) < 1e-5 && Math.abs(leveled[5]) < 1e-5, 'motion: zero cal gyro');
 })();
 
 startVideo();

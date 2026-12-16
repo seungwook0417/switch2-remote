@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import types
@@ -587,6 +588,144 @@ def test_rumble_pipeline_and_transport():
             server.client_dcs.clear()
 
 
+def test_imu_parse_clamp_and_pack():
+    # 정상 파싱 및 센서 범위(±8G, ±2000dps) 클램프
+    assert server.parse_imu([0, -0.5, 1.0, 10.5, -20, 0]) == [0.0, -0.5, 1.0, 10.5, -20.0, 0.0]
+    assert server.parse_imu([12.5, -9.0, 8.0, 2500.0, -3000, 100]) == [8.0, -8.0, 8.0, 2000.0, -2000.0, 100.0]
+
+    # 잘못된 m 타입·길이·비유한값 거부
+    for bad in (
+        None, 123, "0,0,1,0,0,0", {}, [], [0, 0, 1], [0] * 7,
+        [True, 0, 1, 0, 0, 0], [0, False, 1, 0, 0, 0],
+        [float("nan"), 0, 1, 0, 0, 0], [0, float("inf"), 1, 0, 0, 0],
+        [0, 0, 1, 0, float("-inf"), 0], [0, 0, "1", 0, 0, 0],
+    ):
+        try:
+            server.parse_imu(bad)
+            assert False, f"잘못된 m 허용됨: {bad!r}"
+        except ValueError:
+            pass
+
+    # shake 불리언 검증
+    assert server.parse_shake(True) is True and server.parse_shake(False) is False
+    for bad in (1, 0, "true", None, []):
+        try:
+            server.parse_shake(bad)
+            assert False, f"잘못된 shake 허용됨: {bad!r}"
+        except ValueError:
+            pass
+
+    # 정지 기본값 패킹: 평평히 놓인 Pro 컨트롤러(az=+1G → 4096, 나머지 0) × 3프레임 = 36바이트
+    assert len(server.IMU_REST_BYTES) == 36
+    assert struct.unpack("<18h", server.IMU_REST_BYTES) == (0, 0, 4096, 0, 0, 0) * 3
+
+    # 스케일·클램프·리틀엔디안 패킹 검증: 가속 4096/G, 자이로 13371/936 LSB/dps
+    f0 = (1.0, -1.0, 8.0, 936.0, -936.0, 0.0)
+    f1 = (-8.0, 0.5, 0.0, 2000.0, -2000.0, 93.6)
+    f2 = (0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    raw = server.pack_imu_frames((f0, f1, f2))
+    assert len(raw) == 36
+    u = struct.unpack("<18h", raw)
+    assert u[0:6] == (4096, -4096, 32767, 13371, -13371, 0)
+    g2000 = int(round(2000.0 * 13371.0 / 936.0))
+    assert u[6:12] == (-32768, 2048, 0, g2000, -g2000, int(round(93.6 * 13371.0 / 936.0)))
+    assert u[12:18] == (0, 0, 4096, 0, 0, 0)
+
+
+def test_imu_merge_timeout_and_shake_waveform():
+    # 합성 흔들기 파형: 5ms 간격 3프레임, X ±2.5G 6Hz 사인 + 자이로 소량, 센서 범위 내
+    max_ax = -99.0
+    min_ax = 99.0
+    max_abs_gyro = 0.0
+    for i in range(24):
+        t = i / (server.SHAKE_HZ * 24)
+        frames = server.synth_shake_frames(t)
+        assert len(frames) == 3
+        assert frames[0] != frames[1] and frames[1] != frames[2]
+        packed = server.pack_imu_frames(frames)
+        assert len(packed) == 36
+        for ax, ay, az, gx, gy, gz in frames:
+            assert -server.SHAKE_ACCEL_G - 1e-9 <= ax <= server.SHAKE_ACCEL_G + 1e-9
+            assert ay == 0.0 and az == 1.0
+            assert abs(gx) <= server.IMU_GYRO_MAX_DPS and abs(gy) <= server.SHAKE_GYRO_DPS + 1e-9 and gz == 0.0
+            max_ax = max(max_ax, ax)
+            min_ax = min(min_ax, ax)
+            max_abs_gyro = max(max_abs_gyro, abs(gy))
+    assert max_ax > 2.4 and min_ax < -2.4 and max_abs_gyro > 100.0
+
+    # 병합 규칙: shake 하나라도 유효하면 shake 우선, 아니면 가장 최근 m, 300ms 만료 시 정지
+    now = 50.0
+    s_old = [0.1, 0.0, 1.0, 0.0, 0.0, 0.0]
+    s_new = [0.5, -0.2, 0.9, 10.0, 0.0, 0.0]
+    assert server.merge_imu([], [], now) == ("rest", server.IMU_REST)
+    assert server.merge_imu([(s_old, now - 0.1), (s_new, now - 0.02)], [], now) == ("m", s_new)
+    assert server.merge_imu([(s_old, now - 0.31), (s_new, now - 0.301)], [], now) == ("rest", server.IMU_REST)
+    # shake 가 하나라도 유효하면 더 최근 m 보다 우선
+    assert server.merge_imu([(s_new, now - 0.01)], [now - 0.2], now) == ("shake", None)
+    # shake 만료(300ms) 시 유효한 최신 m 으로 복귀
+    assert server.merge_imu([(s_new, now - 0.05)], [now - 0.31], now) == ("m", s_new)
+
+
+def test_imu_slot_apply_and_pipe():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        assert slots[0].last_imu_bytes is None and slots[0].imu_fd is None
+
+        # os.pipe 로 non-blocking 36바이트 쓰기 경로 검증 (Windows/Linux 공통)
+        r_fd, w_fd = os.pipe()
+        slots[0].imu_fd = w_fd
+        try:
+            # 1) m 전용 메시지는 버튼 입력·seq 를 건드리지 않고 즉시 36바이트 기록
+            assert server.apply_client_input(1, {"m": [0.5, -0.25, 1.0, 936.0, 0.0, 0.0]}, now=10.0) is True
+            assert fake.sent == [] and server.input_seqs == {}
+            assert slots[0].last_imu_kind == "m" and slots[1].last_imu_bytes is None
+            got1 = os.read(r_fd, 36)
+            assert len(got1) == 36
+            assert struct.unpack("<18h", got1)[0:6] == (2048, -1024, 4096, 13371, 0, 0)
+
+            # 2) 다른 클라이언트가 shake:true 전송 → 버튼과 흔들기 모두 즉시 반영(기존 m 보다 우선)
+            assert server.apply_client_input(
+                2, {"b": ["A"], "l": [0, 0], "r": [0, 0], "shake": True, "seq": 1}, now=10.05
+            ) is True
+            assert len(fake.sent) == 1 and fake.sent[-1][1]["A"] is True
+            assert slots[0].last_imu_kind == "shake"
+            got2 = os.read(r_fd, 36)
+            assert len(got2) == 36 and got2 != got1
+
+            # 오래된 seq=1 패킷은 shake 도 해제하지 않음
+            assert server.apply_client_input(
+                2, {"b": [], "l": [0, 0], "r": [0, 0], "seq": 1}, now=10.06
+            ) is False
+            assert slots[0].last_imu_kind == "shake"
+
+            # 3) 새 seq=2 중립 스냅샷(shake 없음) → 즉시 흔들기 해제 후 클라이언트 1의 유효 m 복귀
+            assert server.apply_client_input(
+                2, {"b": [], "l": [0, 0], "r": [0, 0], "seq": 2}, now=10.08
+            ) is True
+            assert slots[0].last_imu_kind == "m"
+            got3 = os.read(r_fd, 36)
+            assert got3 == got1
+
+            # 4) 300ms 경과 후 pump(push_slot_imu) 호출 → 정지값(IMU_REST_BYTES)으로 복귀
+            assert server.push_slot_imu(slots[0], now=10.35) is True
+            assert slots[0].last_imu_kind == "rest" and slots[0].last_imu_bytes == server.IMU_REST_BYTES
+            got4 = os.read(r_fd, 36)
+            assert got4 == server.IMU_REST_BYTES
+            # 정지 상태 반복 호출은 중복 쓰기 억제
+            assert server.push_slot_imu(slots[0], now=10.40) is False
+
+            # 5) 미연결 슬롯은 저장만 하고 패킹/전송하지 않음
+            fake.state[slots[1].idx]["state"] = "connecting"
+            assert server.apply_client_input(1, {"m": [1.0, 0, 0, 0, 0, 0], "s": 1}, now=10.5) is True
+            assert slots[1].last_imu_bytes is None
+        finally:
+            slots[0].imu_fd = None
+            os.close(r_fd)
+            os.close(w_fd)
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
@@ -597,6 +736,9 @@ TESTS = [
     test_lowlat_setting_and_dc_fallback,
     test_ws_handler_immediate_and_lowlat,
     test_rumble_pipeline_and_transport,
+    test_imu_parse_clamp_and_pack,
+    test_imu_merge_timeout_and_shake_waveform,
+    test_imu_slot_apply_and_pipe,
 ]
 
 

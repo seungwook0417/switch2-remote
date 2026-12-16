@@ -10,6 +10,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import threading
 import time
@@ -57,6 +58,22 @@ RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 
 RUMBLE_FALLBACK_POLL_SEC = 0.005  # 파이프 미사용 시 200Hz 폴링 폴백
 RUMBLE_PIPE_WATCH_SEC = 0.01    # 파이프 활성 시 keepalive·끊김 감시 주기
 
+# Switch IMU raw 변환 (출처: dekuNukem/Nintendo_Switch_Reverse_Engineering imu_sensor_notes.md)
+# SPI 0x6020 공장 캘리브레이션 원점=0, 가속 계수=0x4000(16384), 자이로 계수=0x343B(13371) 기준:
+#   가속(±8G): acc_coeff = 4.0 / 16384 = 1/4096 G/LSB → 4096 LSB/G
+#   자이로(±2000dps, LSM6DS3 포화 방지 70 mdps/LSB): gyro_cal_coeff = 936.0 / 13371 dps/LSB → 13371/936 ≈ 14.285 LSB/dps
+IMU_ACCEL_SCALE = 4096.0
+IMU_GYRO_SCALE = 13371.0 / 936.0
+IMU_ACCEL_MAX_G = 8.0
+IMU_GYRO_MAX_DPS = 2000.0
+IMU_REST = (0.0, 0.0, 1.0, 0.0, 0.0, 0.0)  # 평평히 놓인 Pro 컨트롤러(az=+1G, 나머지 0)
+IMU_STALE_SEC = 0.3
+IMU_PUSH_INTERVAL_SEC = 1.0 / 60.0
+SHAKE_HZ = 6.0
+SHAKE_ACCEL_G = 2.5
+SHAKE_GYRO_DPS = 120.0
+SHAKE_DT_SEC = 0.005  # 0x30 리포트 내 3프레임 간격(5ms)
+
 # 컨트롤러 종류는 볼륨에 저장. 종류를 바꾸면 Switch 에 새로 등록해야 하므로 다음 시작은 페어링 대기
 MODES = {"pro": nxbt.PRO_CONTROLLER, "joycon_l": nxbt.JOYCON_L, "joycon_r": nxbt.JOYCON_R}
 BT_DIR = Path("/var/lib/bluetooth")
@@ -102,6 +119,11 @@ class Slot:
     rumble_tail: tuple[list[float], float] | None = field(default=None, repr=False)
     rumble_tail_handle: object = field(default=None, repr=False)
     last_raw_rumble: str | None = field(default=None, repr=False)
+    imu_conn: object = field(default=None, repr=False)
+    imu_fd: int | None = field(default=None, repr=False)
+    last_imu_kind: str = field(default="rest", repr=False)
+    last_imu_bytes: bytes | None = field(default=None, repr=False)
+    imu_sent_at: float = 0.0
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -113,6 +135,8 @@ clients: dict[object, int] = {}
 _next_client_id = 0
 inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -> (입력, monotonic 시각)
 input_seqs: dict[tuple[int, int], int] = {}  # (client_id, slot_id) -> 마지막 반영 순번(seq)
+imu_samples: dict[tuple[int, int], tuple[list[float], float]] = {}  # (client_id, slot_id) -> ([ax..gz], monotonic 시각)
+imu_shakes: dict[tuple[int, int], float] = {}  # (client_id, slot_id) -> shake 활성 monotonic 시각
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
 client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
 client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataChannel ('input')
@@ -387,6 +411,93 @@ def clamp(v):
     return max(-100, min(100, int(v)))
 
 
+def _clamp_f(v, limit):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(v)
+    return max(-limit, min(limit, float(v)))
+
+
+def _clamp_i16(v):
+    return max(-32768, min(32767, int(round(v))))
+
+
+def parse_imu(raw):
+    """클라이언트 IMU 6축 [ax,ay,az(G), gx,gy,gz(deg/s)] 검증 및 센서 범위 클램프."""
+    if not isinstance(raw, (list, tuple)) or len(raw) != 6:
+        raise ValueError("m")
+    return [
+        _clamp_f(raw[0], IMU_ACCEL_MAX_G),
+        _clamp_f(raw[1], IMU_ACCEL_MAX_G),
+        _clamp_f(raw[2], IMU_ACCEL_MAX_G),
+        _clamp_f(raw[3], IMU_GYRO_MAX_DPS),
+        _clamp_f(raw[4], IMU_GYRO_MAX_DPS),
+        _clamp_f(raw[5], IMU_GYRO_MAX_DPS),
+    ]
+
+
+def parse_shake(raw):
+    if not isinstance(raw, bool):
+        raise ValueError("shake")
+    return raw
+
+
+def imu_to_raw(sample):
+    ax, ay, az, gx, gy, gz = sample
+    return (
+        _clamp_i16(ax * IMU_ACCEL_SCALE),
+        _clamp_i16(ay * IMU_ACCEL_SCALE),
+        _clamp_i16(az * IMU_ACCEL_SCALE),
+        _clamp_i16(gx * IMU_GYRO_SCALE),
+        _clamp_i16(gy * IMU_GYRO_SCALE),
+        _clamp_i16(gz * IMU_GYRO_SCALE),
+    )
+
+
+def pack_imu_frames(frames):
+    """3프레임(각 ax,ay,az,gx,gy,gz) → Switch 0x30 리포트용 36바이트(int16 LE ×18)."""
+    if len(frames) != 3:
+        raise ValueError("frames")
+    vals = []
+    for frame in frames:
+        vals.extend(imu_to_raw(frame))
+    return struct.pack("<18h", *vals)
+
+
+IMU_REST_BYTES = pack_imu_frames((IMU_REST, IMU_REST, IMU_REST))
+
+
+def synth_shake_frames(now):
+    """흔들기 합성 파형: 가속 X ±2.5G 6Hz 사인 + 자이로 소량, 5ms 간격 3프레임."""
+    frames = []
+    for k in range(3):
+        phase = 2.0 * math.pi * SHAKE_HZ * (now + k * SHAKE_DT_SEC)
+        frames.append((
+            SHAKE_ACCEL_G * math.sin(phase),
+            0.0,
+            1.0,
+            0.0,
+            SHAKE_GYRO_DPS * math.cos(phase),
+            0.0,
+        ))
+    return frames
+
+
+def merge_imu(sample_entries, shake_timestamps, now, stale_sec=IMU_STALE_SEC):
+    """자리별 IMU 병합: shake 가 하나라도 유효하면 shake, 아니면 가장 최근 m, 모두 만료면 정지."""
+    for ts in shake_timestamps:
+        if now - ts < stale_sec:
+            return ("shake", None)
+    latest_sample = None
+    latest_ts = float("-inf")
+    for sample, ts in sample_entries:
+        if now - ts < stale_sec and ts >= latest_ts:
+            latest_ts = ts
+            latest_sample = sample
+    if latest_sample is not None:
+        return ("m", latest_sample)
+    return ("rest", IMU_REST)
+
+
 # 조이콘 옆으로 잡기: 클라이언트는 화면 기준(오른쪽=A, 위로 밀기=위)으로 보내고, 여기서 실제 조이콘 버튼으로 바꿈.
 # Switch 가 옆으로 잡은 조이콘의 버튼·스틱을 회전해서 해석하므로 그 역방향으로 돌려서 보냄.
 #   조이콘(R): 레일이 위로 가게 시계 방향 90° → 물리 X 가 오른쪽(A 자리)
@@ -549,55 +660,140 @@ def _supports_rumble_pipe(nx_obj=None):
         return False
 
 
-def _create_controller(controller_type, *, adapter_path, reconnect_address):
-    """가능하면 단방향 multiprocessing.Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백."""
+def _supports_imu_pipe(nx_obj=None):
+    """POSIX + 패치된 nxbt(create_controller 에 imu_pipe 인자 지원) 여부."""
+    obj = nx if nx_obj is None else nx_obj
+    if os.name != "posix" or obj is None:
+        return False
+    try:
+        return "imu_pipe" in inspect.signature(obj.create_controller).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _open_nonblocking_pipe(label):
     r_conn = w_conn = None
-    if _supports_rumble_pipe():
+    try:
+        r_conn, w_conn = multiprocessing.Pipe(duplex=False)
+        os.set_blocking(r_conn.fileno(), False)
+        os.set_blocking(w_conn.fileno(), False)
+        return r_conn, w_conn
+    except Exception as e:
+        print(f"{label} pipe 생성 실패(폴백): {e}", flush=True)
+        for c in (r_conn, w_conn):
+            if c is not None:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+        return None, None
+
+
+def _close_quiet(conn):
+    if conn is not None:
         try:
-            r_conn, w_conn = multiprocessing.Pipe(duplex=False)
-            os.set_blocking(r_conn.fileno(), False)
-            os.set_blocking(w_conn.fileno(), False)
-        except Exception as e:
-            print(f"rumble pipe 생성 실패(폴링 폴백): {e}", flush=True)
-            for c in (r_conn, w_conn):
-                if c is not None:
-                    try:
-                        c.close()
-                    except Exception:
-                        pass
-            r_conn = w_conn = None
+            conn.close()
+        except Exception:
+            pass
+
+
+def _create_controller(controller_type, *, adapter_path, reconnect_address):
+    """가능하면 단방향 rumble/imu Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백."""
+    r_conn, w_conn = _open_nonblocking_pipe("rumble") if _supports_rumble_pipe() else (None, None)
+    imu_r, imu_w = _open_nonblocking_pipe("imu") if _supports_imu_pipe() else (None, None)
+    extra = {}
     if w_conn is not None:
+        extra["rumble_pipe"] = w_conn
+    if imu_r is not None:
+        extra["imu_pipe"] = imu_r
+    if extra:
         try:
             idx = nx.create_controller(
                 controller_type,
                 adapter_path=adapter_path,
                 reconnect_address=reconnect_address,
-                rumble_pipe=w_conn,
+                **extra,
             )
-            return idx, r_conn
+            return idx, r_conn, imu_w
         except TypeError:
-            try:
-                r_conn.close()
-            except Exception:
-                pass
-            r_conn = None
+            _close_quiet(r_conn)
+            _close_quiet(imu_w)
+            r_conn = imu_w = None
         except Exception:
-            try:
-                r_conn.close()
-            except Exception:
-                pass
+            _close_quiet(r_conn)
+            _close_quiet(imu_w)
             raise
         finally:
-            try:
-                w_conn.close()
-            except Exception:
-                pass
+            _close_quiet(w_conn)
+            _close_quiet(imu_r)
     idx = nx.create_controller(
         controller_type,
         adapter_path=adapter_path,
         reconnect_address=reconnect_address,
     )
-    return idx, None
+    return idx, None, None
+
+
+def _conn_fd(conn):
+    if conn is None:
+        return None
+    try:
+        return conn.fileno()
+    except Exception:
+        return None
+
+
+def detach_imu_writer(slot):
+    """슬롯의 IMU 파이프 쓰기 핸들과 상태를 정리."""
+    conn = slot.imu_conn
+    slot.imu_conn = None
+    slot.imu_fd = None
+    slot.last_imu_kind = "rest"
+    slot.last_imu_bytes = None
+    slot.imu_sent_at = 0.0
+    _close_quiet(conn)
+
+
+def write_slot_imu(slot, raw36):
+    fd = slot.imu_fd
+    if fd is None:
+        return False
+    try:
+        os.write(fd, raw36)
+        return True
+    except BlockingIOError:
+        return False
+    except OSError:
+        detach_imu_writer(slot)
+        return False
+
+
+def push_slot_imu(slot, now=None, force=False):
+    """지정 자리의 유효 IMU/흔들기 상태를 병합해 36바이트로 패킹·전송."""
+    if slot.recreating or slot_state(slot) != "connected":
+        return False
+    ts = time.monotonic() if now is None else now
+    sid = slot.slot_id
+    sample_entries = [v for (_, s), v in imu_samples.items() if s == sid]
+    shake_ts = [v for (_, s), v in imu_shakes.items() if s == sid]
+    kind, sample = merge_imu(sample_entries, shake_ts, ts)
+    if kind == "rest":
+        if not force and (slot.last_imu_bytes is None or (slot.last_imu_kind == "rest" and slot.last_imu_bytes == IMU_REST_BYTES)):
+            return False
+        raw36 = IMU_REST_BYTES
+    elif kind == "shake":
+        if not force and slot.last_imu_kind == "shake" and ts - slot.imu_sent_at < IMU_PUSH_INTERVAL_SEC:
+            return False
+        raw36 = pack_imu_frames(synth_shake_frames(ts))
+    else:
+        raw36 = pack_imu_frames((sample, sample, sample))
+        if not force and slot.last_imu_kind == "m" and raw36 == slot.last_imu_bytes:
+            return False
+    slot.last_imu_kind = kind
+    slot.last_imu_bytes = raw36
+    slot.imu_sent_at = ts
+    write_slot_imu(slot, raw36)
+    return True
 
 
 def init(nx_inst=None, max_slots=None):
@@ -605,6 +801,7 @@ def init(nx_inst=None, max_slots=None):
     global nx, cfg, slots
     for old in slots:
         detach_rumble_reader(old)
+        detach_imu_writer(old)
     cfg = load_cfg()
     nx = nx_inst if nx_inst is not None else nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")
     limit = max_slots if max_slots is not None else max_slots_env()
@@ -615,6 +812,8 @@ def init(nx_inst=None, max_slots=None):
     slots = []
     inputs.clear()
     input_seqs.clear()
+    imu_samples.clear()
+    imu_shakes.clear()
     seats.clear()
     for i, adapter_path in enumerate(adapters):
         scfg = ensure_cfg_slot(i)
@@ -622,7 +821,7 @@ def init(nx_inst=None, max_slots=None):
         mac = adapter_mac(hci)
         pair_wait = force_pair or bool(scfg.get("pair"))
         addrs = [] if pair_wait else known_addresses(hci, mac)
-        idx, rumble_conn = _create_controller(
+        idx, rumble_conn, imu_conn = _create_controller(
             MODES[scfg["mode"]],
             adapter_path=adapter_path,
             reconnect_address=addrs or None,
@@ -638,6 +837,8 @@ def init(nx_inst=None, max_slots=None):
             idx=idx,
             last_seen=time.monotonic(),
             rumble_conn=rumble_conn,
+            imu_conn=imu_conn,
+            imu_fd=_conn_fd(imu_conn),
         )
         slots.append(slot)
         print(
@@ -664,14 +865,16 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             save_cfg()
             new_addrs = [] if new_pair else (known_addresses(slot.hci, slot.mac) or list(slot.addrs))
             detach_rumble_reader(slot)
+            detach_imu_writer(slot)
             try:
                 if slot.idx is not None:
                     nx.remove_controller(slot.idx)
-                slot.idx, slot.rumble_conn = _create_controller(
+                slot.idx, slot.rumble_conn, slot.imu_conn = _create_controller(
                     MODES[new_mode],
                     adapter_path=slot.adapter_path,
                     reconnect_address=new_addrs or None,
                 )
+                slot.imu_fd = _conn_fd(slot.imu_conn)
             except Exception as e:
                 print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
                 os._exit(1)
@@ -746,19 +949,40 @@ def push_slot_input(slot, now=None, neutral=None):
 
 
 def apply_client_input(client_id, data, now=None):
-    """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영."""
+    """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영 (선택 m/shake 포함)."""
     sid = parse_slot(data)
-    inp = parse_input(data)
+    has_pad = ("b" in data or "l" in data or "r" in data)
+    has_m = "m" in data
+    has_shake = "shake" in data
+    if not has_pad and not has_m and not has_shake:
+        parse_input(data)
+    inp = parse_input(data) if has_pad else None
     seq = parse_seq(data)
+    m_val = parse_imu(data["m"]) if has_m else None
+    shake_val = parse_shake(data["shake"]) if has_shake else None
     key = (client_id, sid)
-    if seq is not None:
+    if has_pad and seq is not None:
         prev = input_seqs.get(key)
         if prev is not None and seq <= prev:
             return False
         input_seqs[key] = seq
     ts = time.monotonic() if now is None else now
-    inputs[key] = (inp, ts)
-    push_slot_input(slots[sid], now=ts)
+    if has_pad:
+        inputs[key] = (inp, ts)
+        if has_shake and shake_val:
+            imu_shakes[key] = ts
+        else:
+            imu_shakes.pop(key, None)
+        push_slot_input(slots[sid], now=ts)
+    elif has_shake:
+        if shake_val:
+            imu_shakes[key] = ts
+        else:
+            imu_shakes.pop(key, None)
+    if has_m:
+        imu_samples[key] = (m_val, ts)
+    if has_m or has_shake or (has_pad and slots[sid].last_imu_kind == "shake"):
+        push_slot_imu(slots[sid], now=ts)
     return True
 
 
@@ -792,6 +1016,7 @@ async def pump():
                 continue
             if s == "connected":
                 push_slot_input(slot, now=now, neutral=neutral)
+                push_slot_imu(slot, now=now)
         await asyncio.sleep(1 / HZ)
 
 
@@ -1309,16 +1534,26 @@ async def ws_handler(req):
         client_dcs.pop(client_id, None)
         if pc is not None:
             asyncio.create_task(_close_pc(pc))
-        # 종료된 클라이언트의 입력·순번만 제거해 다른 사용자의 입력은 유지하고 즉시 반영
+        # 종료된 클라이언트의 입력·순번·IMU만 제거해 다른 사용자의 입력은 유지하고 즉시 반영
         affected = set()
+        affected_imu = set()
         for key in [k for k in inputs if k[0] == client_id]:
             inputs.pop(key, None)
             affected.add(key[1])
         for key in [k for k in input_seqs if k[0] == client_id]:
             input_seqs.pop(key, None)
+        for key in [k for k in imu_samples if k[0] == client_id]:
+            imu_samples.pop(key, None)
+            affected_imu.add(key[1])
+        for key in [k for k in imu_shakes if k[0] == client_id]:
+            imu_shakes.pop(key, None)
+            affected_imu.add(key[1])
         for sid in affected:
             if 0 <= sid < len(slots):
                 push_slot_input(slots[sid])
+        for sid in affected_imu:
+            if 0 <= sid < len(slots):
+                push_slot_imu(slots[sid])
     return sock
 
 
@@ -1351,6 +1586,7 @@ async def stop_pcs(app):
     global _event_loop
     for slot in slots:
         detach_rumble_reader(slot)
+        detach_imu_writer(slot)
     pcs = list(client_pcs.values())
     client_pcs.clear()
     client_dcs.clear()
