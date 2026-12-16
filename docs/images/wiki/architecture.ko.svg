@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ko" viewBox="0 0 1280 650" width="1280" height="650" role="img" aria-labelledby="t d">
+<title id="t">switch2-remote 동작 구조</title>
+<desc id="d">영상: Switch 2 의 HDMI 출력이 USB 캡처카드로 들어가고, encoder 컨테이너(ffmpeg, VAAPI H.264 + Opus)가 RTSP 로 mediamtx 에 보내며, mediamtx 가 WebRTC(WHEP)로 브라우저에 보낸다. 입력: 브라우저가 패드·터치·키보드 입력을 WebRTC DataChannel(UDP) 또는 WebSocket 으로 nxbt 브리지에 보내고, nxbt 가 블루투스 컨트롤러로 Switch 2 에 전달한다. 진동은 반대로 Switch 에서 nxbt 를 거쳐 브라우저로 간다. nxbt 는 mediamtx 의 WHEP 시그널링도 중계한다.</desc>
+<style>
+svg{--bg:#f6f7f9;--card:#fff;--line:#cfd5dd;--fg:#16181d;--mut:#575e69;--vid:#0a66c2;--inp:#b85400;--rum:#a2307f;--dev:#e9ecf0;--devs:#a9b0ba}
+@media (prefers-color-scheme:dark){svg{--bg:#0e1116;--card:#171c23;--line:#3a434e;--fg:#e8edf2;--mut:#a2abb6;--vid:#5aa9ff;--inp:#ff9d45;--rum:#ec7fd0;--dev:#1e252e;--devs:#56606c}}
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;fill:var(--fg)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+.bg{fill:var(--bg)}.node{fill:var(--card);stroke:var(--line);stroke-width:1.5}.dev{fill:var(--dev);stroke:var(--devs);stroke-width:1.5}
+.host{fill:none;stroke:var(--devs);stroke-width:1.5;stroke-dasharray:6 6}
+.h1{font-size:30px;font-weight:700}.sub{font-size:18px;fill:var(--mut)}
+.nt{font-size:20px;font-weight:700;text-anchor:middle}.nm{font-size:17px;fill:var(--mut);text-anchor:middle}
+.hl{font-size:14px;font-weight:600;fill:var(--mut)}
+.lbl{font-size:17px;text-anchor:middle}.lv{fill:var(--vid)}.li{fill:var(--inp)}.lr{fill:var(--rum)}.lm{fill:var(--mut)}
+.tv,.ti,.tr{fill:none;stroke-width:3;opacity:.28}.tv{stroke:var(--vid)}.ti{stroke:var(--inp)}.tr{stroke:var(--rum)}
+.sv,.si,.sr{fill:none;stroke-width:3;stroke-dasharray:8 10;animation:march .6s linear infinite}
+.sv{stroke:var(--vid)}.si{stroke:var(--inp)}.sr{stroke:var(--rum);animation-duration:1.2s}
+.sig{fill:none;stroke:var(--mut);stroke-width:2;stroke-dasharray:2 6;stroke-linecap:round}
+.p{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:10 200;stroke-dashoffset:10;animation:pulse 3s linear infinite}
+.pi1{stroke:var(--inp)}.pi2{stroke:var(--inp);animation-delay:.45s}.pr1{stroke:var(--rum);animation-delay:1.5s}.pr2{stroke:var(--rum);animation-delay:1.95s}
+.mv{fill:var(--vid)}.mi{fill:var(--inp)}.mr{fill:var(--rum)}
+@keyframes march{from{stroke-dashoffset:18}to{stroke-dashoffset:0}}
+@keyframes pulse{0%{stroke-dashoffset:10}15%,100%{stroke-dashoffset:-102}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<defs>
+<marker id="av" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mv" d="M0 0L10 5L0 10z"/></marker>
+<marker id="ai" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mi" d="M0 0L10 5L0 10z"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mr" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="bg" width="1280" height="650" rx="20"/>
+<text class="h1" x="40" y="56">동작 구조</text>
+<text class="sub" x="40" y="86">Switch 옆 리눅스 호스트에서 compose.yml 하나로 컨테이너 세 개를 띄웁니다.</text>
+
+<!-- Linux host boundary -->
+<rect class="host" x="385" y="112" width="645" height="460" rx="18"/>
+<text class="hl" x="405" y="140">리눅스 호스트 · DOCKER COMPOSE</text>
+
+<!-- Switch 2 -->
+<rect class="node" x="30" y="150" width="120" height="390" rx="14"/>
+<rect class="dev" x="58" y="196" width="64" height="40" rx="6"/><rect x="64" y="201" width="52" height="16" rx="3" fill="#0b0d10"/><rect class="dev" x="48" y="220" width="84" height="34" rx="7"/>
+<text class="nt" x="90" y="330">Switch 2</text><text class="nm" x="90" y="354">독에 꽂은 상태</text>
+
+<!-- capture card -->
+<rect class="node" x="215" y="160" width="130" height="100" rx="12"/>
+<text class="nt" x="280" y="196" style="font-size:18px">캡처카드</text>
+<text class="nm" x="280" y="222">UVC · USB 3</text><text class="nm" x="280" y="244">1080p60</text>
+
+<!-- encoder -->
+<rect class="node" x="415" y="160" width="220" height="100" rx="12"/>
+<text class="nt mono" x="525" y="194">encoder</text>
+<text class="nm" x="525" y="220">ffmpeg · VAAPI H.264</text><text class="nm" x="525" y="242">+ Opus 오디오</text>
+
+<!-- mediamtx -->
+<rect class="node" x="780" y="160" width="220" height="100" rx="12"/>
+<text class="nt mono" x="890" y="194">mediamtx</text>
+<text class="nm" x="890" y="220">WebRTC 서버 (WHEP)</text><text class="nm" x="890" y="242">미디어 UDP 8189</text>
+
+<!-- nxbt -->
+<rect class="node" x="415" y="400" width="440" height="128" rx="12"/>
+<text class="nt mono" x="635" y="436">nxbt</text>
+<text class="nm" x="635" y="464">웹 앱 · 입력 브리지 · /whep 프록시</text>
+<text class="nm" x="635" y="488">블루투스 컨트롤러 (NXBT) · aiortc</text>
+<text class="nm" x="635" y="512">HD 진동 디코더</text>
+
+<!-- browser -->
+<rect class="node" x="1110" y="150" width="140" height="390" rx="14"/>
+<rect class="dev" x="1130" y="200" width="100" height="54" rx="12"/><rect x="1140" y="208" width="80" height="38" rx="5" fill="#cfe5f8"/>
+<text class="nt" x="1180" y="330">브라우저</text><text class="nm" x="1180" y="354">PWA</text>
+<text class="nm" x="1180" y="440">패드</text><text class="nm" x="1180" y="464">터치</text><text class="nm" x="1180" y="488">키보드</text>
+
+<!-- video: Switch -> capture -> encoder -> mediamtx -> browser -->
+<path class="tv" d="M150 210H211" marker-end="url(#av)"/><path class="sv" d="M150 210H209"/>
+<text class="lbl lv mono" x="182" y="196">HDMI</text>
+<path class="tv" d="M345 210H411" marker-end="url(#av)"/><path class="sv" d="M345 210H409"/>
+<text class="lbl lv mono" x="380" y="196">USB</text>
+<path class="tv" d="M635 210H776" marker-end="url(#av)"/><path class="sv" d="M635 210H774"/>
+<text class="lbl lv mono" x="707" y="196">RTSP</text><text class="lbl lm" x="707" y="234">루프백</text>
+<path class="tv" d="M1000 210H1106" marker-end="url(#av)"/><path class="sv" d="M1000 210H1104"/>
+<text class="lbl lv" x="1055" y="196">WebRTC</text>
+
+<!-- WHEP signaling through nxbt -->
+<path class="sig" d="M830 400V264"/>
+<text class="lbl lm" x="842" y="326" style="text-anchor:start">WHEP 시그널링</text>
+<text class="lbl lm" x="842" y="346" style="text-anchor:start">/whep 경유</text>
+
+<!-- input: browser -> nxbt -> Switch -->
+<path class="ti" d="M1110 440H859" marker-end="url(#ai)"/><path class="si" d="M1110 440H861"/>
+<path class="p pi1" pathLength="100" d="M1110 440H861"/>
+<text class="lbl li" x="982" y="426">입력</text>
+<text class="lbl lm" x="978" y="466">UDP DataChannel</text><text class="lbl lm" x="978" y="486">또는 WebSocket</text>
+<path class="ti" d="M415 440H154" marker-end="url(#ai)"/><path class="si" d="M415 440H156"/>
+<path class="p pi2" pathLength="100" d="M415 440H156"/>
+<text class="lbl li" x="282" y="426">블루투스 컨트롤러</text>
+<text class="lbl lm" x="282" y="466">Pro 컨트롤러 또는</text><text class="lbl lm" x="282" y="486">가로 Joy-Con</text>
+
+<!-- rumble: Switch -> nxbt -> browser -->
+<path class="tr" d="M150 512H411" marker-end="url(#ar)"/><path class="sr" d="M150 512H409"/>
+<path class="p pr1" pathLength="100" d="M150 512H409"/>
+<text class="lbl lr" x="282" y="534">진동</text>
+<path class="tr" d="M855 512H1106" marker-end="url(#ar)"/><path class="sr" d="M855 512H1104"/>
+<path class="p pr2" pathLength="100" d="M855 512H1104"/>
+<text class="lbl lr" x="982" y="534">진동</text>
+
+<!-- legend -->
+<g transform="translate(40 612)">
+<path class="sv" d="M0 0H36" style="animation:none"/><text class="lbl" x="46" y="5" style="text-anchor:start">영상·소리</text>
+<path class="si" d="M210 0H246" style="animation:none"/><text class="lbl" x="256" y="5" style="text-anchor:start">입력</text>
+<path class="sr" d="M340 0H376" style="animation:none"/><text class="lbl" x="386" y="5" style="text-anchor:start">진동</text>
+<path class="sig" d="M480 0H516"/><text class="lbl" x="526" y="5" style="text-anchor:start">시그널링</text>
+</g>
+</svg>
