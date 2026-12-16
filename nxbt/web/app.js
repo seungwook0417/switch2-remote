@@ -270,6 +270,8 @@ const pairBtn = document.getElementById('pairBtn');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
+const deadzoneSum = document.getElementById('deadzoneSum');
+const deadzoneDlg = document.getElementById('deadzoneDlg');
 const motionOpt = document.getElementById('motionOpt');
 const motionHint = document.getElementById('motionHint');
 const motionIosNote = document.getElementById('motionIosNote');
@@ -1627,9 +1629,14 @@ function applyDeadzone(pct, save = true) {
   deadzoneOpt.value = String(deadzonePct);
   deadzoneOpt.setAttribute('aria-valuetext', label);
   deadzoneVal.textContent = label;
+  deadzoneSum.textContent = label;
   if (save) writeStorage('deadzone', String(deadzonePct));
 }
 deadzoneOpt.addEventListener('input', () => applyDeadzone(deadzoneOpt.value));
+// 설정 목록의 한 줄 → 하위 화면(슬라이더). 설정이 다른 경로로 닫히면 함께 닫음
+document.getElementById('deadzoneBtn').addEventListener('click', () => deadzoneDlg.showModal());
+document.getElementById('deadzoneBack').addEventListener('click', () => deadzoneDlg.close());
+settingsDlg.addEventListener('close', () => { if (deadzoneDlg.open) deadzoneDlg.close(); });
 
 const axis = (v) => (!Number.isFinite(v) || Math.abs(v) < deadzone ? 0 : Math.round(v * 100) || 0);
 // Android 는 PS 버튼을 시스템이 가로채므로 Create(−) + Options(+) 동시 입력을 HOME 으로 대체
