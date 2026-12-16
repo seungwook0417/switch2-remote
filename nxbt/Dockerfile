@@ -9,8 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # nxbt의 고정 버전 의존성(cryptography 3.3, eventlet 0.31 등)은 3.11에서 깨지므로 컨트롤러 동작에 필요한 것만 설치
 # aiortc: 입력 전용 WebRTC DataChannel(UDP) 지원 (av/pylibsrtp/cryptography 는 manylinux 휠 사용)
-RUN pip install --no-cache-dir dbus-python psutil blessed aiohttp aiortc \
- && pip install --no-cache-dir --no-deps nxbt \
+# 버전은 requirements.txt 에 고정: 다시 빌드한 날에 따라 다른 버전이 들어오지 않게
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+ && pip install --no-cache-dir --no-deps nxbt==0.1.4 \
  # nxbt가 검색 가능 시간을 180초로 고정함: 그 뒤엔 Switch 가 서버를 못 찾으므로 무제한(0)으로
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/controller.py \
  && sed -i 's/set_discoverable_timeout(180)/set_discoverable_timeout(0)/' $f \
