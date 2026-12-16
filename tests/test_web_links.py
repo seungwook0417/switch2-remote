@@ -7,7 +7,7 @@ SLOT = {"state": "connected", "mode": "pro", "users": 0, "pairing": False, "clai
 WAKE = {"reg": True, "scan": False, "asleep": True}
 SHOWN = "(sel) => [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility()).map((e) => e.id || e.dataset.page)"
 ADMIN_ONLY = ["qualitySel", "autoqOpt", "reconnectBtn", "navLinks", "pageDiag"]
-PLAY = ["videoOffOpt", "pageController", "pageMotion", "tpLayoutBtn", "pageKeyboard"]
+PLAY = ["videoOffOpt", "pageController", "pageMotion", "tpLayoutBtn", "pageKeyboard", "pageRemap"]
 HOME = "#settingsHome :is(select, input, button)"
 
 
