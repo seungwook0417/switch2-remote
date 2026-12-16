@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 — 2026-12-16
 
 ### Video and audio
 - Low-latency encoding toggle in Settings (default on; VAAPI CBR with `-async_depth 1` and small VBV buffer, with automatic fallback if unsupported)
