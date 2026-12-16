@@ -199,7 +199,7 @@ class Fig:
 def fig_hardware(lang):
     f = Fig("hardware", 1200, 470, lang, f_t(lang, "What goes where", "무엇을 어디에 연결하나"),
             f_t(lang, "The Switch 2 sits in its dock. An HDMI cable goes from the dock to a capture card, the capture card plugs into a USB 3 port on the Linux host, and a Bluetooth adapter on the host stays within a few meters of the Switch. Phones, tablets and PCs reach the host over the LAN or Tailscale.",
-                "Switch 2 는 독에 꽂아 둡니다. 독의 HDMI 를 캡처카드에 잇고, 캡처카드는 리눅스 호스트의 USB 3 포트에 꽂습니다. 호스트의 블루투스 어댑터는 Switch 에서 몇 미터 안에 둡니다. 폰·태블릿·PC 는 LAN 이나 Tailscale 로 호스트에 접속합니다."))
+                "Switch 2는 독에 꽂아 둡니다. 독의 HDMI를 캡처카드에 잇고, 캡처카드는 리눅스 호스트의 USB 3 포트에 꽂습니다. 호스트의 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. 폰·태블릿·PC는 LAN이나 Tailscale로 호스트에 접속합니다."))
     t = f.t
     bottom = f.console(60, 170, 220)
     f.lines(170, bottom + 44, [t("Switch 2 in its dock", "독에 꽂은 Switch 2"), t("TV mode, HDMI out", "TV 모드, HDMI 출력")], "c", 18)
@@ -209,32 +209,32 @@ def fig_hardware(lang):
     f.lines(452, 372, [t("Capture card", "캡처카드"), "1080p60 · UVC"], "c", 18)
     f.flow("M504 318H616", "v")
     f.text(560, 302, "USB 3", "c b cv", 18)
-    f.text(560, 352, t("not USB 2", "USB 2 는 안 됨"), "c mut", 15)
+    f.text(560, 352, t("not USB 2", "USB 2는 안 됨"), "c mut", 15)
     f.server(620, 228, 240, 180, None, ["x86-64 · Docker", t("Intel iGPU (VAAPI)", "Intel 내장 GPU (VAAPI)")])
     f.dongle(800, 206)
     f.add('<path d="M816 196Q520 40 230 160" class="ln li dash" style="stroke-width:2.5" marker-end="url(#ai)"/>')
-    f.text(520, 90, t("Bluetooth adapter: keep it within a few meters", "블루투스 어댑터: Switch 에서 몇 미터 안에"), "c ci b", 18)
+    f.text(520, 90, t("Bluetooth adapter: keep it within a few meters", "블루투스 어댑터: Switch에서 몇 미터 안에"), "c ci b", 18)
     f.flow("M864 318H952", "v", both=False)
     f.flow("M952 344H864", "i")
     f.text(908, 296, t("LAN or", "LAN 또는"), "c mut", 16)
     f.text(908, 376, "Tailscale", "c mut", 16)
     f.phone(962, 196, 196, 104)
     f.tablet(990, 318, 140, 96)
-    f.lines(1060, 446, [t("Browser on a phone, tablet, or PC", "폰·태블릿·PC 의 브라우저")], "c", 18)
+    f.lines(1060, 446, [t("Browser on a phone, tablet, or PC", "폰·태블릿·PC의 브라우저")], "c", 18)
     return f
 
 
 def fig_install(lang):
     f = Fig("install-steps", 1200, 490, lang, f_t(lang, "Install in six steps", "설치 여섯 단계"),
             f_t(lang, "Download compose.yml, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080.",
-                "compose.yml 을 받고, 필요하면 .env 에 장치를 적고, 환경을 점검하고, 실행하고, Switch 에서 페어링한 뒤 8080 포트의 페이지를 엽니다."))
+                "compose.yml을 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다."))
     t = f.t
     steps = [
         (t("Download compose.yml", "compose.yml 받기"), t("Into an empty folder on the host", "호스트의 빈 폴더에"), ["curl -fsSLo compose.yml …"]),
-        (t("Set devices (optional)", "장치 지정 (필요할 때)"), t("Only if yours are not the defaults", "기본값과 다를 때만 .env 에"), ["VIDEO_DEVICE=/dev/video0", "AUDIO_DEVICE=hw:CARD=S3,DEV=0"]),
+        (t("Set devices (optional)", "장치 지정 (필요할 때)"), t("Only if yours are not the defaults", "기본값과 다를 때만 .env에"), ["VIDEO_DEVICE=/dev/video0", "AUDIO_DEVICE=hw:CARD=S3,DEV=0"]),
         (t("Check the environment", "환경 점검"), t("Bluetooth, capture card, VAAPI", "블루투스·캡처카드·VAAPI"), ["docker compose run --rm", "  nxbt check"]),
         (t("Start", "실행"), t("Three containers start", "컨테이너 세 개가 뜸"), ["docker compose up -d"]),
-        (t("Pair on the Switch", "Switch 에서 페어링"), t("Change Grip/Order, then press A", "잡는 방법/순서 변경 → A"), []),
+        (t("Pair on the Switch", "Switch에서 페어링"), t("Change Grip/Order, then press A", "잡는 방법/순서 변경 → A"), []),
         (t("Open the page", "페이지 열기"), t("Press Start, add to Home Screen", "시작 → 홈 화면에 추가"), ["http://<server-ip>:8080"]),
     ]
     f.steps_css(len(steps))
@@ -262,14 +262,14 @@ def fig_install(lang):
 def fig_pairing(lang):
     f = Fig("pairing", 1200, 450, lang, f_t(lang, "First pairing", "첫 페어링"),
             f_t(lang, "On the Switch 2 open System Settings, Controllers and Accessories, Change Grip/Order. The server joins as a Pro Controller; if it does not appear, press L and R together on the page. Press A on the Switch to close the screen. Later restarts reconnect by themselves.",
-                "Switch 2 에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 붙습니다. 나타나지 않으면 페이지에서 L 과 R 을 함께 누릅니다. Switch 에서 A 로 화면을 닫습니다. 그 뒤로는 다시 시작해도 저절로 붙습니다."))
+                "Switch 2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 붙습니다. 나타나지 않으면 페이지에서 L과 R을 함께 누릅니다. Switch에서 A로 화면을 닫습니다. 그 뒤로는 다시 시작해도 저절로 붙습니다."))
     t = f.t
     f.steps_css(3, 2.0)
     cols = [40, 420, 800]
     # 1. the Switch screen
     f.rect(cols[0], 30, 360, 300, "node st0")
     f.num(cols[0] + 34, 66, 1)
-    f.text(cols[0] + 64, 73, t("On the Switch 2", "Switch 2 에서"), "b", 21)
+    f.text(cols[0] + 64, 73, t("On the Switch 2", "Switch 2에서"), "b", 21)
     f.rect(cols[0] + 30, 100, 300, 130, "scr", 8)
     f.add(f'<g style="fill:#e8edf2">' + "".join(f'<text x="{cols[0]+50}" y="{136+i*30}" style="font-size:17px;fill:#e8edf2">{escape(s)}</text>' for i, s in enumerate([t("System Settings", "설정"), t("→ Controllers and Accessories", "→ 컨트롤러와 주변기기"), t("→ Change Grip/Order", "→ 컨트롤러 잡는 방법/순서 변경")])) + "</g>")
     f.lines(cols[0] + 30, 270, [t("Keep this screen open", "이 화면을 연 채로 둡니다")], "mut", 17)
@@ -285,7 +285,7 @@ def fig_pairing(lang):
     # 3. press A
     f.rect(cols[2], 30, 360, 300, "node st2")
     f.num(cols[2] + 34, 66, 3)
-    f.text(cols[2] + 64, 73, t("Press A on the Switch", "Switch 에서 A"), "b", 21)
+    f.text(cols[2] + 64, 73, t("Press A on the Switch", "Switch에서 A"), "b", 21)
     f.rect(cols[2] + 30, 100, 300, 130, "scr", 8)
     for i in range(4):
         cls = "mh" if i == 0 else "mm"
@@ -298,14 +298,14 @@ def fig_pairing(lang):
     f.lines(64, 384, [t("Later restarts reconnect by themselves. To pair again: open Change Grip/Order, then Settings → Controller → Re-pair,",
                         "다시 시작하면 저절로 다시 붙습니다. 다시 페어링하려면 잡는 방법/순서 변경을 열고 설정 → 컨트롤러 → 다시 페어링,"),
                       t("or run PAIR=1 docker compose up -d once. Do not run Update Controllers on the Switch.",
-                        "또는 PAIR=1 docker compose up -d 를 한 번 실행. Switch 에서 컨트롤러 업데이트는 하지 마세요.")], "", 17, 26)
+                        "또는 PAIR=1 docker compose up -d를 한 번 실행. Switch에서 컨트롤러 업데이트는 하지 마세요.")], "", 17, 26)
     return f
 
 
 def fig_access(lang):
     f = Fig("remote-access", 1200, 545, lang, f_t(lang, "Three ways to open the page", "페이지를 여는 세 가지 길"),
             f_t(lang, "Plain http on the LAN gives video, the on-screen controller and the keyboard. Tailscale serve or a reverse proxy adds HTTPS, which browsers need for gamepads, screen wake lock and tilt control.",
-                "LAN 의 평문 http 로는 영상, 화면 컨트롤러, 키보드가 됩니다. Tailscale serve 나 리버스 프록시로 HTTPS 를 더하면 브라우저가 패드, 화면 꺼짐 방지, 기울이기 조작도 허용합니다."))
+                "LAN의 평문 http로는 영상, 화면 컨트롤러, 키보드가 됩니다. Tailscale serve나 리버스 프록시로 HTTPS를 더하면 브라우저가 패드, 화면 꺼짐 방지, 기울이기 조작도 허용합니다."))
     t = f.t
     cols = [t("Video", "영상"), t("Touch · keys", "터치·키"), t("Gamepad", "패드"), t("Tilt", "기울이기")]
     for i, c in enumerate(cols):
@@ -330,7 +330,7 @@ def fig_access(lang):
         for i, ok in enumerate(oks):
             f.check(870 + i * 92, y + 66, bool(ok))
     f.lines(30, 530, [t("HTTPS is what turns on gamepads, screen wake lock, and tilt control. Without login, keep the page on your LAN or tailnet.",
-                        "패드·화면 꺼짐 방지·기울이기는 HTTPS 에서만 켜집니다. 로그인이 없으니 LAN 이나 tailnet 안에서만 여세요.")], "mut", 16)
+                        "패드·화면 꺼짐 방지·기울이기는 HTTPS에서만 켜집니다. 로그인이 없으니 LAN이나 tailnet 안에서만 여세요.")], "mut", 16)
     return f
 
 
@@ -380,7 +380,7 @@ def fig_playscreen(lang):
 def fig_touch(lang):
     f = Fig("touch-controller", 1200, 400, lang, f_t(lang, "On-screen controller gestures", "화면 컨트롤러 조작"),
             f_t(lang, "Slide a finger across the D-pad for eight directions, drag a stick, press several buttons at once, and hold Shake. Size and opacity are under Settings, On-screen controller.",
-                "D-pad 는 손가락을 밀어 8방향, 스틱은 끌기, 버튼은 여러 개를 동시에, 흔들기는 누르고 있기. 크기와 불투명도는 설정 → 화면 컨트롤러에서 바꿉니다."))
+                "D-pad는 손가락을 밀어 8방향, 스틱은 끌기, 버튼은 여러 개를 동시에, 흔들기는 누르고 있기. 크기와 불투명도는 설정 → 화면 컨트롤러에서 바꿉니다."))
     t = f.t
     f.css.append("@keyframes slide{0%,10%{transform:translate(0,-34px)}30%{transform:translate(34px,0)}55%{transform:translate(0,34px)}80%,100%{transform:translate(-34px,0)}}"
                  "@keyframes drag{0%,15%{transform:translate(0,0)}40%{transform:translate(26px,-18px)}65%{transform:translate(-22px,20px)}90%,100%{transform:translate(0,0)}}"
@@ -389,7 +389,7 @@ def fig_touch(lang):
                  ".fs{animation:slide 4s ease-in-out infinite alternate}.fd{animation:drag 3s ease-in-out infinite}.t1{animation:tap 2s infinite}.t2{animation:tap2 2s infinite}"
                  ".ho{animation:hold 3s infinite}.sh{transform-box:fill-box;transform-origin:center;animation:shake .17s linear infinite}")
     panels = [
-        (t("Slide across the D-pad", "D-pad 를 밀어서"), t("8 directions, no lifting", "떼지 않고 8방향")),
+        (t("Slide across the D-pad", "D-pad를 밀어서"), t("8 directions, no lifting", "떼지 않고 8방향")),
         (t("Drag a stick", "스틱을 끌어서"), t("analog, both sticks", "아날로그, 양쪽 스틱")),
         (t("Press buttons together", "버튼 여러 개 동시에"), t("multi-touch", "멀티터치")),
         (t("Hold Shake", "흔들기 누르고 있기"), t("top center button", "가운데 위 버튼")),
@@ -431,7 +431,7 @@ GROUP = {"LS": "i", "RS": "i", "↑": "v", "←": "v", "↓": "v", "→": "v", "
 def fig_keyboard(lang):
     f = Fig("keyboard", 1200, 450, lang, f_t(lang, "Default keyboard mapping", "기본 키보드 배치"),
             f_t(lang, "W A S D is the left stick, the arrow keys the right stick, T F G H the D-pad, L or Enter is A, K or Backspace is B, I is X, J is Y, Q and E are L and R, 1 and 3 are ZL and ZR, minus and equals are − and +, Home and End are HOME and Capture, C and V click the sticks, M shakes, and the brackets switch seats.",
-                "W A S D 는 왼쪽 스틱, 방향키는 오른쪽 스틱, T F G H 는 D-pad, L 이나 Enter 는 A, K 나 Backspace 는 B, I 는 X, J 는 Y, Q·E 는 L·R, 1·3 은 ZL·ZR, - 와 = 는 − 와 +, Home·End 는 HOME·캡처, C·V 는 스틱 누르기, M 은 흔들기, 대괄호는 자리 바꾸기."))
+                "W A S D는 왼쪽 스틱, 방향키는 오른쪽 스틱, T F G H는 D-pad, L이나 Enter는 A, K나 Backspace는 B, I는 X, J는 Y, Q·E는 L·R, 1·3은 ZL·ZR, - 와 = 는 − 와 +, Home·End는 HOME·캡처, C·V는 스틱 누르기, M은 흔들기, 대괄호는 자리 바꾸기."))
     t = f.t
     f.css.append("@keyframes kp{0%,8%{opacity:1}12%,100%{opacity:0}}.kp{opacity:0;animation:kp 6s infinite}")
     u, g = 58, 6
@@ -480,21 +480,21 @@ def fig_keyboard(lang):
         f.text(x + 24, 332, s, "", 16)
         x += 44 + tw(s, 16)
     f.lines(30, 384, [t("Shift+F or Alt+Enter toggles fullscreen. Keys are ignored while a dialog or text field has focus, or with Ctrl, Alt, or Meta held.",
-                        "Shift+F 나 Alt+Enter 로 전체 화면. 대화 상자·입력란에 초점이 있거나 Ctrl·Alt·Meta 를 누르고 있으면 무시합니다."),
+                        "Shift+F나 Alt+Enter로 전체 화면. 대화 상자·입력란에 초점이 있거나 Ctrl·Alt·Meta를 누르고 있으면 무시합니다."),
                       t("Settings → Button remapping changes any button key; sticks, M, and the brackets stay fixed.",
                         "설정 → 버튼 재지정으로 버튼 키를 바꿀 수 있습니다. 스틱 키, M, 대괄호는 고정입니다.")], "mut", 16, 26)
     return f
 
 
 def fig_gamepad(lang):
-    f = Fig("ipad-dualsense", 1200, 500, lang, f_t(lang, "iPad and DualSense", "iPad 와 DualSense"),
+    f = Fig("ipad-dualsense", 1200, 500, lang, f_t(lang, "iPad and DualSense", "iPad와 DualSense"),
             f_t(lang, "Hold PS and Create until the light bar flashes, pick the controller in iPad Settings, Bluetooth, open the page in Safari over HTTPS and press any button. Face buttons follow position, Create plus Options is HOME, Create plus R3 is shake.",
-                "PS 와 Create 를 라이트 바가 깜빡일 때까지 누르고, iPad 설정 → Bluetooth 에서 고르고, Safari 에서 HTTPS 로 페이지를 연 뒤 아무 버튼이나 누릅니다. 얼굴 버튼은 위치 기준, Create + Options 는 HOME, Create + R3 는 흔들기."))
+                "PS와 Create를 라이트 바가 깜빡일 때까지 누르고, iPad 설정 → Bluetooth에서 고르고, Safari에서 HTTPS로 페이지를 연 뒤 아무 버튼이나 누릅니다. 얼굴 버튼은 위치 기준, Create + Options는 HOME, Create + R3는 흔들기."))
     t = f.t
     f.steps_css(4, 1.8)
     steps = [(t("Hold PS + Create", "PS + Create 누르기"), t("until the light bar flashes", "라이트 바가 깜빡일 때까지")),
              (t("iPad Settings → Bluetooth", "iPad 설정 → Bluetooth"), t("pick the controller (iPadOS 14.5+)", "컨트롤러 선택 (iPadOS 14.5 이상)")),
-             (t("Safari over HTTPS", "Safari 에서 HTTPS 로"), t("add the page to the Home Screen", "홈 화면에 추가")),
+             (t("Safari over HTTPS", "Safari에서 HTTPS로"), t("add the page to the Home Screen", "홈 화면에 추가")),
              (t("Press any button", "아무 버튼이나"), t("the on-screen controller hides", "화면 컨트롤러가 숨음"))]
     for i, (a, b) in enumerate(steps):
         y = 30 + i * 104
@@ -508,8 +508,8 @@ def fig_gamepad(lang):
     for (bx, by, lab) in ((190, 52, "X"), (174, 68, "Y"), (206, 68, "A"), (190, 84, "B")):
         f.text(gx + bx * s, gy + by * s + 6, lab, "c b", 15, ' style="fill:var(--bg)"')
     notes = [
-        (gx + 190 * s, gy + 40 * s, 1170, 60, t("Face buttons by position", "얼굴 버튼은 위치대로"), t("bottom B, right A (like a Switch)", "아래 B, 오른쪽 A (Switch 처럼)")),
-        (gx + 120 * s, gy + 52 * s, 520, 410, "Create + Options = HOME", t("the PS button belongs to iPadOS", "PS 버튼은 iPadOS 가 씀")),
+        (gx + 190 * s, gy + 40 * s, 1170, 60, t("Face buttons by position", "얼굴 버튼은 위치대로"), t("bottom B, right A (like a Switch)", "아래 B, 오른쪽 A (Switch처럼)")),
+        (gx + 120 * s, gy + 52 * s, 520, 410, "Create + Options = HOME", t("the PS button belongs to iPadOS", "PS 버튼은 iPadOS가 씀")),
         (gx + 148 * s, gy + 98 * s, 1170, 380, "Create + R3 = " + t("Shake", "흔들기"), "L1 R1 = L R · L2 R2 = ZL ZR"),
         (gx + 30 * s, gy + 30 * s, 520, 60, t("No Capture button:", "캡처 버튼 없음:"), t("tap it on the on-screen controller", "화면 컨트롤러에서 누르기")),
     ]
@@ -520,14 +520,14 @@ def fig_gamepad(lang):
         f.text(lx, ly, a, "b" + (" r" if anchor_r else ""), 17)
         f.text(lx, ly + 23, b, "mut" + (" r" if anchor_r else ""), 15)
     f.lines(520, 484, [t("Rumble does not work in iPad Safari, so a blue edge flash stands in. Tilt uses the iPad's own sensors.",
-                         "iPad Safari 는 진동이 안 되어 파란 테두리로 대신합니다. 기울이기는 iPad 센서를 씁니다.")], "mut", 15)
+                         "iPad Safari는 진동이 안 되어 파란 테두리로 대신합니다. 기울이기는 iPad 센서를 씁니다.")], "mut", 15)
     return f
 
 
 def fig_rumble(lang):
     f = Fig("rumble-motion", 1200, 430, lang, f_t(lang, "Rumble and motion", "진동과 모션"),
             f_t(lang, "Rumble goes from the Switch through the server to the gamepad, or to phone vibration, or to a blue edge flash on iPad. Shake is a button on every input; tilt control sends the phone's sensors as controller motion over HTTPS.",
-                "진동은 Switch 에서 서버를 거쳐 패드로, 패드가 없으면 폰 진동으로, iPad 에서는 파란 테두리로 갑니다. 흔들기는 모든 입력에 버튼이 있고, 기울이기는 HTTPS 에서 폰 센서를 컨트롤러 모션으로 보냅니다."))
+                "진동은 Switch에서 서버를 거쳐 패드로, 패드가 없으면 폰 진동으로, iPad에서는 파란 테두리로 갑니다. 흔들기는 모든 입력에 버튼이 있고, 기울이기는 HTTPS에서 폰 센서를 컨트롤러 모션으로 보냅니다."))
     t = f.t
     f.css.append("@keyframes buzz{0%,100%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}75%{transform:translate(2px,-1px)}}.bz{animation:buzz .12s linear infinite}"
                  "@keyframes edge{0%,40%,100%{opacity:.1}50%,70%{opacity:1}}.eg{animation:edge 1.6s infinite}"
@@ -625,11 +625,11 @@ def fig_latency(lang):
 def fig_wake(lang):
     f = Fig("wake", 1200, 470, lang, f_t(lang, "Register once, then wake from the page", "한 번 등록하고 페이지에서 깨우기"),
             f_t(lang, "Register once: put the Switch 2 to sleep, press Register Switch Wake in Settings, Controller, and within 30 seconds press HOME on a Switch 2 controller registered on that console. Then the Wake Switch button turns the console on and the controller reconnects, usually within 10 seconds.",
-                "한 번 등록: Switch 2 를 절전으로 두고, 설정 → 컨트롤러에서 스위치 깨우기 등록을 누르고, 30초 안에 그 본체에 등록된 Switch 2 컨트롤러의 HOME 을 누릅니다. 그 뒤 스위치 깨우기 버튼이 본체를 켜고 컨트롤러가 보통 10초 안에 다시 붙습니다."))
+                "한 번 등록: Switch 2를 절전으로 두고, 설정 → 컨트롤러에서 스위치 깨우기 등록을 누르고, 30초 안에 그 본체에 등록된 Switch 2 컨트롤러의 HOME을 누릅니다. 그 뒤 스위치 깨우기 버튼이 본체를 켜고 컨트롤러가 보통 10초 안에 다시 붙습니다."))
     t = f.t
     f.steps_css(6, 1.5)
     f.text(30, 50, t("Register once", "한 번 등록"), "b", 22)
-    reg = [(t("Put the Switch 2 to sleep", "Switch 2 를 절전으로"), ""),
+    reg = [(t("Put the Switch 2 to sleep", "Switch 2를 절전으로"), ""),
            (t("Settings → Controller", "설정 → 컨트롤러"), t("Register Switch Wake", "스위치 깨우기 등록")),
            (t("Within 30 s press HOME", "30초 안에 HOME"), t("on a Switch 2 controller", "Switch 2 컨트롤러에서"))]
     for i, (a, b) in enumerate(reg):
@@ -674,7 +674,7 @@ def fig_wake(lang):
 def fig_links(lang):
     f = Fig("share-links", 1200, 450, lang, f_t(lang, "Links for friends", "친구용 링크"),
             f_t(lang, "With TOKEN set, the admin creates a Watch link or a Play Seat link under Settings, Share Links. The server checks the role on every request: a watcher gets video and sound only, a seat player controls one seat, and neither can change settings. Deleting a link disconnects everyone on it.",
-                "TOKEN 이 있으면 관리자가 설정 → 링크 공유에서 관전 링크나 자리 조작 링크를 만듭니다. 서버가 요청마다 권한을 확인해 관전자는 영상·소리만, 자리 링크는 그 자리만 조작하고, 둘 다 설정은 못 바꿉니다. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다."))
+                "TOKEN이 있으면 관리자가 설정 → 링크 공유에서 관전 링크나 자리 조작 링크를 만듭니다. 서버가 요청마다 권한을 확인해 관전자는 영상·소리만, 자리 링크는 그 자리만 조작하고, 둘 다 설정은 못 바꿉니다. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다."))
     t = f.t
     f.rect(30, 40, 300, 300, "node")
     f.text(54, 80, t("You (admin)", "나 (관리자)"), "b", 20)
@@ -682,7 +682,7 @@ def fig_links(lang):
     f.phone(54, 130, 150, 84, "dark")
     f.lines(54, 250, [t("Settings → Share Links", "설정 → 링크 공유"), t("Create · Copy · Delete", "만들기 · 복사 · 지우기")], "", 16, 26)
     f.flow("M334 190H430", "h")
-    f.server(434, 110, 250, 170, t("Server", "서버"), [t("checks the role", "권한을 확인"), t("on every request", "요청마다"), t("links in /config/links", "/config/links 에 저장")])
+    f.server(434, 110, 250, 170, t("Server", "서버"), [t("checks the role", "권한을 확인"), t("on every request", "요청마다"), t("links in /config/links", "/config/links에 저장")])
     f.flow("M688 160C740 160 740 110 790 110", "v")
     f.flow("M688 230C740 230 740 290 790 290", "i")
     for y, title, sub, oks in ((50, t("Watch link", "관전 링크"), t("friend A", "친구 A"), [(t("video, sound", "영상·소리"), 1), (t("input", "입력"), 0), (t("settings", "설정"), 0)]),
@@ -696,7 +696,7 @@ def fig_links(lang):
             f.text(x + 16, y + 88, s, "", 15)
             x += 46 + tw(s, 15)
     f.lines(30, 390, [t("Only when the server has TOKEN set. Delete a link and everyone using it disconnects. Up to 32 links.",
-                        "서버에 TOKEN 이 있을 때만. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다. 최대 32개."),
+                        "서버에 TOKEN이 있을 때만. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다. 최대 32개."),
                       t("Do not open a friend's link in your admin browser: it replaces your stored token.",
                         "친구 링크를 관리자 브라우저에서 열지 마세요. 저장된 토큰이 바뀝니다.")], "mut", 16, 26)
     return f
@@ -705,7 +705,7 @@ def fig_links(lang):
 def fig_seats(lang):
     f = Fig("seats", 1200, 440, lang, f_t(lang, "One Bluetooth adapter per seat", "어댑터 하나에 자리 하나"),
             f_t(lang, "Each Bluetooth adapter on the server is one controller on the Switch, up to four seats. Each device or gamepad can drive a different seat; one device can switch seats with the 1P to 4P bar or a shortcut.",
-                "서버의 블루투스 어댑터 하나가 Switch 의 컨트롤러 하나이고, 최대 네 자리입니다. 기기나 패드마다 다른 자리를 맡을 수 있고, 기기 하나로는 1P–4P 바나 단축키로 자리를 바꿉니다."))
+                "서버의 블루투스 어댑터 하나가 Switch의 컨트롤러 하나이고, 최대 네 자리입니다. 기기나 패드마다 다른 자리를 맡을 수 있고, 기기 하나로는 1P–4P 바나 단축키로 자리를 바꿉니다."))
     t = f.t
     devs = [(t("Phone", "폰"), "1P"), (t("Tablet + gamepad", "태블릿 + 패드"), "2P"), (t("PC, gamepad A", "PC, 패드 A"), "3P"), (t("PC, gamepad B", "PC, 패드 B"), "4P")]
     cols = ["v", "i", "r", "h"]
@@ -732,7 +732,7 @@ def fig_seats(lang):
 def fig_types(lang):
     f = Fig("controller-types", 1200, 380, lang, f_t(lang, "Controller types", "컨트롤러 종류"),
             f_t(lang, "Pro Controller, or one sideways Joy-Con L or R. Sideways, L and ZL send SL, R and ZR send SR, and the server turns stick and buttons so input stays screen-relative. Register with L plus R, sent as SL plus SR.",
-                "Pro 컨트롤러, 또는 옆으로 쥔 조이콘 L·R 하나. 옆으로 쥐면 L·ZL 은 SL, R·ZR 은 SR 로 가고, 서버가 스틱과 버튼을 돌려 입력이 화면 기준 그대로입니다. 등록은 L + R (SL + SR 로 보냄)."))
+                "Pro 컨트롤러, 또는 옆으로 쥔 조이콘 L·R 하나. 옆으로 쥐면 L·ZL은 SL, R·ZR은 SR로 가고, 서버가 스틱과 버튼을 돌려 입력이 화면 기준 그대로입니다. 등록은 L + R (SL + SR로 보냄)."))
     t = f.t
     f.rect(30, 30, 360, 250, "node")
     f.pad(90, 70, 1.0)
@@ -749,7 +749,7 @@ def fig_types(lang):
         f.text(x + 220, 84, "SR", "c b chi", 15)
         f.text(x + 180, 254, name, "c b", 18)
     f.lines(30, 322, [t("Settings → Controller → Controller type. The seat then waits for registration: open Change Grip/Order on the Switch and press L + R.",
-                        "설정 → 컨트롤러 → 컨트롤러 종류. 그 자리가 등록을 기다리면 Switch 에서 잡는 방법/순서 변경을 열고 L + R."),
+                        "설정 → 컨트롤러 → 컨트롤러 종류. 그 자리가 등록을 기다리면 Switch에서 잡는 방법/순서 변경을 열고 L + R."),
                       t("Sideways: L, ZL → SL and R, ZR → SR. Buttons the Joy-Con lacks are ignored. Input stays screen-relative.",
                         "옆으로: L·ZL → SL, R·ZR → SR. 조이콘에 없는 버튼은 무시. 입력은 화면 기준 그대로.")], "mut", 16, 26)
     return f
@@ -758,16 +758,16 @@ def fig_types(lang):
 def fig_trouble(lang):
     f = Fig("troubleshooting", 1200, 610, lang, f_t(lang, "Where to look first", "먼저 볼 곳"),
             f_t(lang, "Start with Settings, Diagnostics. Then match the symptom: no picture, the Switch does not see the controller, gamepad not detected, input says WS, audio slightly off, or the check fails while running, each with its fix.",
-                "설정 → 진단부터 엽니다. 그다음 증상에 맞춰: 화면이 안 나옴, Switch 가 컨트롤러를 못 찾음, 패드가 안 잡힘, 입력이 WS, 소리가 조금 어긋남, 실행 중 점검 실패, 각각의 해결법."))
+                "설정 → 진단부터 엽니다. 그다음 증상에 맞춰: 화면이 안 나옴, Switch가 컨트롤러를 못 찾음, 패드가 안 잡힘, 입력이 WS, 소리가 조금 어긋남, 실행 중 점검 실패, 각각의 해결법."))
     t = f.t
     f.rect(30, 250, 250, 110, "node", 14, ' style="stroke:var(--hi);stroke-width:3"')
     f.lines(155, 292, [t("Settings →", "설정 →"), t("Diagnostics", "진단")], "c b", 20, 28)
     f.text(155, 346, t("OK · Check · Fail", "정상 · 주의 · 문제"), "c mut", 15)
     rows = [
-        (t("No picture", "화면이 안 나옴"), t("Capture card on a USB 3 port; set VIDEO_DEVICE / AUDIO_DEVICE", "캡처카드를 USB 3 에; VIDEO_DEVICE / AUDIO_DEVICE 확인")),
-        (t("Switch does not see the controller", "Switch 가 컨트롤러를 못 찾음"), t("Change Grip/Order → Re-pair → L + R; adapter closer", "잡는 방법/순서 변경 → 다시 페어링 → L + R; 어댑터를 가까이")),
-        (t("Gamepad not detected", "패드가 안 잡힘"), t("Open over HTTPS, then press a button on the pad", "HTTPS 로 열고 패드 버튼 누르기")),
-        (t("Input shows WS, not UDP", "입력이 UDP 가 아니라 WS"), t("Allow UDP between client and host; it still works", "클라이언트·호스트 사이 UDP 허용; 그래도 동작함")),
+        (t("No picture", "화면이 안 나옴"), t("Capture card on a USB 3 port; set VIDEO_DEVICE / AUDIO_DEVICE", "캡처카드를 USB 3에; VIDEO_DEVICE / AUDIO_DEVICE 확인")),
+        (t("Switch does not see the controller", "Switch가 컨트롤러를 못 찾음"), t("Change Grip/Order → Re-pair → L + R; adapter closer", "잡는 방법/순서 변경 → 다시 페어링 → L + R; 어댑터를 가까이")),
+        (t("Gamepad not detected", "패드가 안 잡힘"), t("Open over HTTPS, then press a button on the pad", "HTTPS로 열고 패드 버튼 누르기")),
+        (t("Input shows WS, not UDP", "입력이 UDP가 아니라 WS"), t("Allow UDP between client and host; it still works", "클라이언트·호스트 사이 UDP 허용; 그래도 동작함")),
         (t("Sound slightly out of sync", "소리가 조금 어긋남"), t("Latency & stutter → turn off Disable A/V sync", "지연 · 끊김 → 소리 동기화 끄기 해제")),
         (t("nxbt check fails while running", "실행 중 nxbt check 실패"), t("docker compose down, then run the check", "docker compose down 뒤 점검")),
     ]
