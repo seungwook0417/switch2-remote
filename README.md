@@ -1,10 +1,12 @@
 # switch2-remote
 
-Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller.
+Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. Self-hosted, with nothing to install on the Switch or on the device you play from.
 
 **English** · [한국어](README.ko.md)
 
 [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[Wiki](https://github.com/seungwook0417/switch2-remote/wiki)** · [Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation) · [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide) · [Docs](#documentation)
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="The Switch 2 HOME menu streamed to a phone browser in landscape, with the on-screen controller over the picture" width="820"></p>
 
@@ -22,27 +24,20 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 
 - **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
 - **1080p60 video and audio over WebRTC**: Intel VAAPI H.264 and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
-- **Any input**: physical gamepad, on-screen touch controller, or keyboard, sent over UDP (WebRTC DataChannel) with a WebSocket fallback.
-- **Rumble and motion**: Switch HD Rumble relayed to gamepads and phones, shake triggers, and tilt control from the phone's sensors.
-- **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser, nothing to install on the client.
-- **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, shows an unstable-network mark, and has a controller-only mode that receives no video.
-- **Wake the Switch 2 from the page**: when the Switch sleeps, a Wake Switch button is the first thing on screen. Needs a one-time [registration](#wake-the-switch-2) with one of your Switch 2 controllers.
-- **Links for friends**: with an access token set, hand out a watch link (video and sound only) or a link that plays one seat only. Neither can change settings, and the server enforces it. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
-- **Stats overlay**: resolution, FPS, bitrate, delay at each step, packet loss, freezes, and input round-trip time.
+- **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
+- **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
+- **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
+- **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
+- **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
+- **Stats and Diagnostics**: a stats overlay, plus a Diagnostics screen that checks every part of the setup and shows delay in ms.
 
 ## Screenshots
 
-| Stats overlay | Settings home |
-|---|---|
-| <img src="docs/images/stats-overlay.webp" alt="Stats overlay at the top left showing resolution, frame rate, bitrate, delays, packet loss, and input round-trip time" width="400"> | <img src="docs/images/settings-home.webp" alt="Settings home in two columns: quality preset, stats overlay, controller only, and reconnect on the left, the list of sections with current values on the right" width="400"> |
-| **Section screen (Latency & stutter)** | **Controller only** |
-| <img src="docs/images/settings-section.webp" alt="Latency and stutter section screen with the receive buffer selector and the low-latency encoding and A/V sync switches" width="400"> | <img src="docs/images/controller-only.webp" alt="Controller only mode: no video, only the on-screen controller and the status line reading Video: Off" width="400"> |
-
-| Phone (portrait) | Foldable, unfolded | Settings on a foldable |
+| Stats overlay | Settings | Phone (portrait) |
 |---|---|---|
-| <img src="docs/images/play-phone-portrait.webp" alt="Phone in portrait: video at the top, status line and buttons below it, and the on-screen controller underneath" width="180"> | <img src="docs/images/play-fold-open.webp" alt="Unfolded foldable screen: video on the upper half and the on-screen controller below it, without covering the picture" width="300"> | <img src="docs/images/settings-fold-open.webp" alt="Settings home in a single column on an unfolded foldable screen" width="300"> |
+| <img src="docs/images/stats-overlay.webp" alt="Stats overlay at the top left showing resolution, frame rate, bitrate, delays, packet loss, and input round-trip time" width="320"> | <img src="docs/images/settings-home.webp" alt="Settings home in two columns: quality preset, stats overlay, controller only, and reconnect on the left, the list of sections with current values on the right" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="Phone in portrait: video at the top, status line and buttons below it, and the on-screen controller underneath" width="150"> |
 
-The UI is shown in English; Korean is also available.
+More views (foldable, controller only, section screens) are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki). The UI is shown in English; Korean is also available.
 
 ## What you need
 
@@ -85,9 +80,10 @@ Prebuilt images are published to the GitHub Container Registry (x86-64), so ther
 
 5. Open `http://<server-ip>:8080` in a browser and press **Start**. Add the page to your home screen to launch it like a fullscreen app.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once.
+To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. To update, download the compose file of the new version and run `docker compose up -d` again; the image tag is pinned to the release (`0.3.0`).
 
-To update, download the compose file of the new version and run `docker compose up -d` again. The image tag is pinned to the release (`0.3.0`).
+> [!NOTE]
+> The `0.3.0` images do not include everything described here. Wake Switch, Diagnostics, button remapping, auto quality, Share Links, and the `ICE_URL` / `PUBLIC_HOST` settings for access from outside your home are in [CHANGELOG.md](CHANGELOG.md) under Unreleased. Build from source to get them before the next release.
 
 ### Build from source
 
@@ -99,12 +95,16 @@ cd switch2-remote
 docker compose up -d --build --remove-orphans
 ```
 
-## Settings
+## Documentation
 
-The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Button remapping, Latency & stutter, Display & language, and Diagnostics. **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen while everything keeps running, each marked OK, Check, or Fail.
+The step-by-step guides are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki) ([Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation), [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide)). The reference pages live in this repository:
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
-- [Configuration](docs/configuration.md): environment variables, volumes, ports, encoding without an Intel GPU
+- [Configuration](docs/configuration.md): environment variables, volumes, ports, HTTPS, access from outside your home, access token, links for friends, encoding without an Intel GPU
+- [Troubleshooting](docs/troubleshooting.md) and [Measuring latency](docs/latency.md)
+- [Architecture](docs/architecture.md): services, NXBT patches, file layout
+
+The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now). **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen, each marked OK, Check, or Fail.
 
 ## Wake the Switch 2
 
@@ -154,7 +154,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > [!WARNING]
 > There is no login by default. Anyone who can reach port `8080` can watch the screen and send inputs. Keep it on a trusted LAN or a private tailnet, and do not expose the port to the internet. An optional [access token](docs/configuration.md#access-token-optional) limits access to devices that know it.
 
-Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional). Without Tailscale, see [Access from outside your home](docs/configuration.md#access-from-outside-your-home) for port forwarding and TURN.
+Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional). Without Tailscale, set `ICE_URL` (a STUN or TURN server) and `PUBLIC_HOST` as described in [Access from outside your home](docs/configuration.md#access-from-outside-your-home).
 
 ## Latency
 
@@ -172,7 +172,7 @@ Video is a 20-second average while only receiving video. Input is half the media
 - **Not sure what is wrong**: open **Settings → Diagnostics**. Each failing line shows a one-line fix, and **Copy Diagnostics** gives you text for a bug report.
 - **No picture**: plug the capture card into a USB 3 port and check `VIDEO_DEVICE` / `AUDIO_DEVICE`.
 - **Gamepad not detected**: open the page over HTTPS and press a button on the gamepad to wake it.
-- **Switch does not see the controller**: open **Change Grip/Order** on the Switch, then **Settings → Controller → Re-pair**. Keep the adapter within a few meters.
+- **Switch does not see the controller**: open **Change Grip/Order** on the Switch, then **Settings → Controller → Re-pair**.
 - **Do not run "Update Controllers"** on the Switch while this controller is connected. It stalls at 0%.
 
 More cases are in [Troubleshooting](docs/troubleshooting.md).
@@ -190,7 +190,7 @@ flowchart LR
     NXBT -->|Bluetooth| SW
 ```
 
-Three containers run from one `compose.yml`: `encoder` (ffmpeg capture and encode), `mediamtx` (WebRTC video), and `nxbt` (web app, input bridge, Bluetooth controller). Services, NXBT patches, latency measurements, and the file layout are in [Architecture](docs/architecture.md).
+Three containers run from one `compose.yml`: `encoder` (ffmpeg capture and encode), `mediamtx` (WebRTC video), and `nxbt` (web app, input bridge, Bluetooth controller). Details are in [Architecture](docs/architecture.md).
 
 ## License and credits
 
