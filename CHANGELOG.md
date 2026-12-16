@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.4.0 — 2026-12-17
+
 ### Remote access
 - Play from outside your home without Tailscale: `ICE_URL` (with `ICE_USERNAME` and `ICE_PASSWORD` for TURN) sets one STUN or TURN server for both video and input, and `PUBLIC_HOST` advertises a port-forwarded address. Unset by default, which keeps direct connections only
 - TURN credentials reach the browser only through `/ice`, which requires the access token and refuses other sites
@@ -33,7 +35,7 @@
 - The server log now has a line when a seat connects to the Switch and when it disconnects
 
 ### Docs
-- README (English and Korean) reorganized: a shorter feature list, Quick start and screenshots near the top, a Documentation section, and links to the new Wiki. It now says which features are newer than the `0.3.0` images
+- README (English and Korean) reorganized: a shorter feature list, Quick start and screenshots near the top, a Documentation section, and links to the new Wiki.
 
 ## v0.3.0 — 2026-12-17
 

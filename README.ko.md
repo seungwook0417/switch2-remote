@@ -59,7 +59,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 1. 빈 폴더에 compose 파일을 받습니다.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.3.0/compose.image.yml
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
    ```
 
 2. 환경(블루투스·캡처보드·VAAPI)을 점검합니다. 같은 장치를 쓰므로 서비스가 멈춘 상태에서 실행합니다.
@@ -82,10 +82,8 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다.
 
-업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.3.0`)으로 고정되어 있습니다.
+업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.4.0`)으로 고정되어 있습니다.
 
-> [!NOTE]
-> `0.3.0` 이미지에는 여기서 설명한 기능이 다 들어 있지 않습니다. 스위치 깨우기, 진단, 버튼 재지정, 자동 화질, 공유 링크, 집 밖 접속용 `ICE_URL` · `PUBLIC_HOST` 설정은 [CHANGELOG.md](CHANGELOG.md)의 Unreleased에 있습니다. 다음 릴리즈 전에 쓰려면 소스에서 빌드하세요.
 
 ### 소스에서 빌드
 
