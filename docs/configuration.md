@@ -1,0 +1,73 @@
+# Configuration and remote access
+
+[← README](../README.md) · **English** · [한국어](configuration.ko.md)
+
+## Environment Variables
+
+| Variable | Service | Default | Description |
+|---|---|---|---|
+| `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
+| `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
+| `VAAPI_DEVICE` | `encoder` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
+| `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
+| `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
+| `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
+| `TOKEN` | `nxbt` | (unset) | Access token. When set, only devices that send a matching `?k=<token>` can watch and control. See [Security Notice](#security-notice) |
+| `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
+| `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
+
+## Volumes and Ports
+
+- **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type/pairing state (`switch2-remote.json`).
+- **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), and detected capture format cache (`/config/capture_format_detected`). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
+- **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only). RTSP (`127.0.0.1:8554`) and mediamtx WHEP (`127.0.0.1:8889`) stay on loopback. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
+
+## Without an Intel GPU
+
+To encode on the CPU instead of Intel VAAPI (untested; expect higher CPU usage and latency), replace the VAAPI flags in `encoder/run.sh`:
+
+```sh
+# Replace VAAPI encoding:
+-vaapi_device "$VAAPI_DEVICE" -vf "$vf" -c:v h264_vaapi -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+
+# With software x264 (and use scale=1280:720 instead of scale_vaapi for 720p presets):
+-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+```
+
+## HTTPS (Optional)
+
+Browsers allow the **Gamepad API**, **Screen Wake Lock**, and **Device Motion** (`DeviceMotionEvent`) only over HTTPS (a secure context). Over plain `http://<server-ip>:8080`, video, keyboard input, and the on-screen controller work, but physical gamepads, screen wake lock, and tilt motion controls do not.
+
+Choose one of the following to add HTTPS:
+
+- **Tailscale**: Run the command below on the Linux host, then open `https://<host>.example.ts.net` (using your tailnet domain). Certificates are automatic and access stays within your tailnet. If Tailscale is your only access path, set `HOST=127.0.0.1` to keep port `8080` off the LAN.
+
+  ```sh
+  sudo tailscale serve --bg http://127.0.0.1:8080
+  ```
+
+- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws` and `/whep` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
+
+## Security Notice
+
+> [!WARNING]
+> **No authentication by default.** `switch2-remote` has no login or password, and the access token only works once you turn it on (below). Anyone who can reach port `8080` (or its proxied URL) can watch your Switch screen, send controller inputs, change video quality, and trigger Bluetooth re-pairing.
+>
+> Use this only inside a trusted **LAN** or private **Tailscale** network. Do not expose port `8080` directly to the public internet. If you expose it through a reverse proxy, enforce authentication on the proxy and bind the bridge with `HOST=127.0.0.1`.
+
+### Access Token (Optional)
+
+With a token set, only devices that know it can watch and control. It is off by default.
+
+1. Pick a hard-to-guess value and deploy with it (for example `openssl rand -hex 16`). Put `TOKEN=<token>` in `.env` to avoid typing it each time.
+
+   ```bash
+   TOKEN=<token> docker compose up -d --build --remove-orphans
+   ```
+
+2. On each device, open the address once with the token appended: `http://<server-ip>:8080/?k=<token>`. The browser stores the token and removes it from the address bar, so afterwards the plain address or the home screen app works (open it once in the same browser before adding it to the home screen).
+3. Without a token, or with a wrong one, the status line at the top left shows `Access token required`. After changing the token, open the new address once on each device.
+
+The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws` and `/whep` only; the static page still loads.
+
+Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.

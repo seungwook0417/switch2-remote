@@ -67,7 +67,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && python -m py_compile $f
 
 COPY systemctl /usr/local/bin/systemctl
-COPY entrypoint.sh check.sh pair_test.py hd_rumble.py server.py /app/
+# hd_rumble.py 는 GPL-2.0-only: 라이선스 전문을 이미지에 함께 넣음
+COPY entrypoint.sh check.sh pair_test.py hd_rumble.py LICENSE-GPL-2.0.txt server.py /app/
 COPY web /app/web
 RUN chmod +x /usr/local/bin/systemctl /app/*.sh
 

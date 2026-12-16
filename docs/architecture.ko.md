@@ -1,0 +1,86 @@
+# 구조와 지연
+
+[← README](../README.ko.md) · [English](architecture.md) · **한국어**
+
+## 동작 구조
+
+```mermaid
+flowchart LR
+    SW["Switch 2 (독)"] -->|HDMI| CAP["캡처보드"]
+    CAP -->|USB| ENC["encoder (ffmpeg VAAPI)"]
+    ENC -->|RTSP| MTX["mediamtx (WHEP)"]
+    MTX -->|WebRTC| BROWSER["브라우저 (PWA)"]
+
+    BROWSER -->|WebRTC DC (UDP) / WS| NXBT["nxbt 브리지"]
+    NXBT -->|Bluetooth| SW
+```
+
+### 서비스 구성
+
+| 서비스 | 역할 | 포트 / 볼륨 |
+|---|---|---|
+| `encoder` | 캡처보드의 1080p60 영상(`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`)과 48 kHz 스테레오 USB 오디오를 Intel VAAPI H.264(B프레임 없음, 저지연 CBR 선택) + Opus(`128k`, 저지연, 10 ms 프레임)로 인코딩해 RTSP로 전송. `/config/quality` 또는 `/config/lowlat`이 바뀌면 `ffmpeg` 재시작 | 루프백 RTSP (`127.0.0.1:8554`), `config` 볼륨 |
+| `mediamtx` | RTSP를 받아 UDP 최대 페이로드 `1200`바이트(Tailscale MTU 1280 대응)로 WebRTC(WHEP) 재전송. 시그널링은 `127.0.0.1:8889`에서만 받고 `nxbt`가 `/whep`로 프록시 | `127.0.0.1:8889`, `8189/udp` (WebRTC 미디어) |
+| `nxbt` | [NXBT](https://github.com/Brikwerk/nxbt)와 자체 `dbus`·`bluetoothd`로 컨트롤러를 에뮬레이션하고, `aiohttp`로 PWA·`/ws` 시그널링/폴백 브리지·`/whep` 프록시를 제공하며, `aiortc`로 WebRTC DataChannel(UDP) 입력·진동 전달 수행 | `8080/tcp` (기본값), 호스트 임시 UDP 포트 (`aiortc` DataChannel), `bt`·`config` 볼륨 |
+
+> [!NOTE]
+> `mediamtx`는 영상·오디오에 고정 포트 `8189/udp`를 사용하며, `nxbt`(`network_mode: host`, 외부 STUN 없이 호스트 ICE 후보만 사용하는 `aiortc`)는 입력·진동 DataChannel에 OS가 할당하는 임시 UDP 포트를 바인딩합니다. 호스트 방화벽이 이 인바운드 UDP 포트를 막으면 입력은 자동으로 WebSocket(`/ws`)으로 폴백합니다.
+
+### NXBT 컨테이너 패치
+
+`nxbt/Dockerfile`은 Python 3.11 기반으로 빌드하며 NXBT에 다음 패치를 적용합니다.
+
+- Python 3.11에서 깨지는 고정 의존성을 피하기 위해 `--no-deps`로 설치하고 필요한 런타임 패키지(`aiohttp`, `aiortc` 포함)만 추가
+- 180초로 고정된 검색 가능 시간을 무제한(`0`)으로 변경
+- Switch가 진동 리포트를 안정적으로 보내도록 무입력 시 입력 리포트 주기를 132틱(약 0.5초)에서 4틱(약 16 ms, 60 Hz)으로 줄이고 진동 켜기(`0x48`) ACK 바이트를 `0x82`에서 `0x80`으로 수정
+- Switch가 보내는 8바이트 진동 리포트를 공유 상태 폴링 대신 논블로킹 단방향 파이프(`rumble_pipe`)로 즉시 전달
+- 논블로킹 단방향 파이프(`imu_pipe`)로 36바이트 IMU 데이터를 `0x30` 입력 리포트에 주입하고, `replace_subarray` 길이 오기(`49` → `36`) 수정, `0x41` IMU 감도 설정 ACK 추가, SPI IMU 캘리브레이션 원점 오프셋 정규화
+- systemd가 없는 컨테이너에서 `bluetoothd`를 재시작하기 위한 `systemctl` shim 포함
+
+## 지연
+
+### 경로별 최적화와 대략 수치
+
+| 구간 | 주요 설정 및 동작 | 비고 |
+|---|---|---|
+| 캡처 · 인코딩 | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **저지연 인코딩** (기본 켜짐: VAAPI CBR, `-async_depth 1`, 작은 VBV 버퍼), Opus 10 ms 프레임 | 캡처보드가 1080p60 비압축을 지원하면 우선 사용, B프레임 및 인코더 큐 버퍼링 축소 |
+| 영상 전송 | `mediamtx` WHEP (`8189/udp`), `MTX_UDPMAXPAYLOADSIZE=1200` | Tailscale MTU 1280 안에서 UDP 단편화 방지 |
+| 클라이언트 재생 | **소리 동기화 끄기 (지연 우선)** (기본 켜짐), **수신 버퍼**(`jitterBufferTarget`: 자동은 와이파이 20 ms · 이동통신 40 ms) | 오디오 SDP `msid`를 분리해 별도 `<audio>` 요소로 재생, 립싱크 버퍼링 생략. 태블릿 Wi-Fi 실측: 표시 지연 약 62 ms → 34 ms, 지터 버퍼 약 39 ms → 10 ms |
+| 입력 경로 | 키보드·터치 이벤트 즉시 전송, 패드 250 Hz 폴링, WebRTC DataChannel(UDP, `aiortc`, WS 폴백), 브리지 수신 즉시 NXBT 반영 | TCP HOL 블로킹과 브리지 틱 대기 제거. LAN/Tailscale Wi-Fi 입력 RTT는 보통 수 ms~15 ms 수준이며 블루투스 HID 구간이 약 8–16 ms 추가됨 |
+
+### 지연 측정 방법
+
+**설정 → 통계 오버레이**를 켜면 브라우저 측 지표를 1초마다 확인할 수 있습니다.
+- 1줄: 해상도, FPS, 비트레이트, 사용 디코더(`decoderImplementation`)
+- 2줄: WebRTC RTT, 지터, 지터 버퍼 지연, 패킷 손실
+- 3줄: 디코드 시간, 처리 지연, 표시 지연(`requestVideoFrameCallback`의 `expectedDisplayTime - receiveTime`)
+- 4줄: 멈춤, 드롭, NACK·PLI 횟수, 수신 버퍼 목표와 망 종류(와이파이 / 이동통신)
+- 5줄: 입력 경로(`UDP` 또는 `WS`), 입력 RTT(활성 입력 채널 ping/pong), A/V 동기화(`끔` / `켬`)
+
+통계 오버레이는 네트워크·브라우저 디코드/표시·입력 RTT를 측정하며, 캡처보드 HDMI 처리 지연과 블루투스 HID 구간은 포함되지 않습니다.
+
+## 파일 구조
+
+```text
+compose.image.yml         같은 스택을 배포 이미지로 실행 (tests/test_compose.py 가 compose.yml 과 일치 검사)
+compose.yml               Docker Compose 구성 (nxbt, mediamtx, encoder)
+encoder/
+  Dockerfile              화질 프리셋 감시 스크립트를 포함한 ffmpeg 이미지
+  run.sh                  /config/quality·/config/lowlat 감시, 캡처 포맷 자동 감지, VAAPI H.264 + Opus ffmpeg 실행
+nxbt/
+  Dockerfile              Python 3.11 + NXBT 설치 및 패치 (aiortc, 60 Hz 리포트, 진동·IMU 파이프)
+  entrypoint.sh           dbus·bluetoothd 기동 후 check | pair | serve 실행
+  systemctl               bluetoothd 재시작 shim (컨테이너에 systemd 없음)
+  check.sh                호스트 환경 점검 (블루투스·캡처·VAAPI·Tailscale)
+  pair_test.py            Pro 컨트롤러 단독 페어링 테스트
+  hd_rumble.py            상태 유지 Switch HD 진동 디코더(MissionControl 포팅) 및 dual-rumble 매핑
+  server.py               입력·IMU 브리지(aiortc UDP DataChannel + WS) · 옆으로 조이콘 변환 · 진동 전달 · WHEP 프록시
+  web/
+    index.html            PWA 화면 · 자리 전환 바 · 설정 및 도움말 대화상자 · 화면 컨트롤러 레이아웃
+    app.js                WebRTC(WHEP·입력 DC) · WebSocket · 게임패드 · 진동 · 모션 · 자리 UX · 통계 오버레이
+    i18n.js               한국어/영어 UI 번역
+    keyboard.js           키보드 입력 · 흔들기 및 자리 순환 단축키 · 기본 키 매핑
+    touch.js              화면 컨트롤러(흔들기 버튼 포함) 및 크기·불투명도 조절
+    manifest.webmanifest  PWA 매니페스트
+    icon*.png, icon.svg   앱 아이콘
+```

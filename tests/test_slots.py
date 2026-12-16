@@ -148,7 +148,7 @@ class _MissingNode:
         return False
 
 
-def _req(origin=None, host="192.168.0.2:8080", forwarded=None, k=None):
+def _req(origin=None, host="192.0.2.10:8080", forwarded=None, k=None):
     headers = {}
     if origin:
         headers["Origin"] = origin
@@ -519,10 +519,10 @@ def test_ws_handler_immediate_and_lowlat():
 def test_cross_origin_refused():
     """다른 사이트의 페이지가 /ws 로 pair 를 보내도 자리가 페어링 대기로 바뀌지 않아야 함."""
     assert server.same_origin(_req())  # Origin 없는 클라이언트
-    assert server.same_origin(_req("http://192.168.0.2:8080"))
+    assert server.same_origin(_req("http://192.0.2.10:8080"))
     assert server.same_origin(_req("https://box.example.ts.net", host="127.0.0.1:8080", forwarded="box.example.ts.net"))
     assert not server.same_origin(_req("http://evil.example"))
-    assert not server.same_origin(_req("http://192.168.0.2:9999"))
+    assert not server.same_origin(_req("http://192.0.2.10:9999"))
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
         fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
