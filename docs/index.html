@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>switch2-remote: play a Switch 2 from a browser</title>
+<meta name="description" content="Play a Switch 2 from the browser on your phone, tablet, or PC. A Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
+<meta property="og:title" content="switch2-remote">
+<meta property="og:description" content="Play a Switch 2 from the browser on your phone, tablet, or PC: low-latency WebRTC video, Bluetooth controller emulation, no console modification.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<style>
+:root{--bg:#f6f7f9;--fg:#16181d;--mut:#575e69;--line:#cfd5dd;--btn:#fff;--acc:#0a66c2;--acc-fg:#fff;--focus:#0a66c2}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--fg:#e8edf2;--mut:#a2abb6;--line:#3a434e;--btn:#171c23;--acc:#5aa9ff;--acc-fg:#0e1116;--focus:#5aa9ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:960px;margin:0 auto;padding:clamp(16px,4vw,48px) clamp(16px,4vw,32px) 32px}
+.hero{display:block;width:100%;height:auto;border-radius:16px}
+@media (min-width:600px){h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+h1{margin:0 0 16px;font-size:32px;line-height:1.2}
+.lead{margin:28px 0 8px;font-size:clamp(18px,2.4vw,21px);max-width:60ch;text-wrap:pretty}
+.note{margin:0 0 28px;color:var(--mut);max-width:60ch}
+nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
+nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border:1px solid var(--line);border-radius:10px;background:var(--btn);color:var(--fg);text-decoration:none;font-weight:600;touch-action:manipulation}
+nav a:hover{border-color:var(--mut)}
+nav a.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
+nav a.primary:hover{filter:brightness(1.08)}
+a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1 translate="no">switch2-remote</h1>
+<img class="hero" fetchpriority="high" src="images/wiki/hero.svg" width="1280" height="460" alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone; input from the phone goes back to the Switch over Bluetooth.">
+<p class="lead">A small Linux box next to the dock streams the Switch 2 picture to your browser over WebRTC and acts as a Bluetooth controller, so you can play from a phone, tablet, or PC.</p>
+<p class="note">Nothing is installed on the Switch and the console is not modified. Open source, MIT licensed.</p>
+<nav aria-label="Documentation">
+<ul>
+<li><a class="primary" href="https://github.com/seungwook0417/switch2-remote/wiki">Read the Wiki</a></li>
+<li><a href="https://github.com/seungwook0417/switch2-remote/wiki/Home-ko" lang="ko" hreflang="ko">한국어 위키</a></li>
+<li><a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation</a></li>
+<li><a href="https://github.com/seungwook0417/switch2-remote">GitHub Repository</a></li>
+<li><a href="https://github.com/seungwook0417/switch2-remote/releases/latest">Latest Release</a></li>
+</ul>
+</nav>
+<footer>
+<p>Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.</p>
+</footer>
+</main>
+</body>
+</html>
