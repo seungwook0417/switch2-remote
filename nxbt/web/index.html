@@ -319,7 +319,27 @@
     body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
     body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
+    /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats 는 켠 사람만 보므로 제자리) */
+    body.tp-on #topActions { top: calc(100vw * 9 / 16 + 4px); }
+    body.tp-on #status, body.tp-on.playing #status { position: fixed; top: calc(100vw * 9 / 16 + 4px); left: max(12px, env(safe-area-inset-left));
+                         max-width: calc(100vw - 204px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                         background: none; opacity: .7; }
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16 - 52px) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16 + 52px); }
   }
+  /* 폴드 안쪽 화면: 세로 여유가 없는 대신 방향키와 ABXY 사이가 비므로 버튼은 그 틈에 세로로, 상태는 컨트롤러 위 여백에 한 줄 */
+  @media (max-aspect-ratio: 4/3) and (min-aspect-ratio: 27/25) and (min-width: 700px) {
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16); }
+    /* 틈은 화면 가운데보다 왼쪽(왼쪽 묶음 55u, 오른쪽 64u)이라 47% */
+    body.tp-on #topActions { top: auto; right: auto; left: 47%; translate: -50% 0; bottom: max(12px, env(safe-area-inset-bottom)); flex-direction: column; }
+    body.tp-on #status, body.tp-on.playing #status { top: calc(100vw * 9 / 16); left: 0; right: 0; max-width: none; padding: 0 12px; font-size: 11px; line-height: 15px;
+                         text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  /* 영상이 화면을 채우는 모양(가로 전체화면·PC 창)은 빈 곳이 없어 플레이 중 3초 뒤 숨김. 키보드 포커스 중에는 유지 */
+  @media not all and (max-aspect-ratio: 4/3) {
+    body.playing.chrome-idle #status { opacity: 0; }
+    body.playing.chrome-idle #topActions:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) { #topActions { transition: opacity .25s; } }
 </style>
 </head>
 <body>
