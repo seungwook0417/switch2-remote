@@ -54,6 +54,7 @@ VALID_BUTTONS = BUTTONS | {"LS", "RS"}
 HZ = 120            # nxbt 패킷은 1사이클만 유효: Pro 컨트롤러 주기로 계속 다시 넣어야 버튼이 유지됨
 STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트워크 끊김 시 버튼 눌린 채 고정 방지)
 USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
+PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
@@ -1023,6 +1024,7 @@ def apply_client_input(client_id, data, now=None):
 
 async def pump():
     neutral = make_packet()
+    fails = 0
     while True:
         try:
             now = time.monotonic()
@@ -1053,10 +1055,17 @@ async def pump():
                 if s == "connected":
                     push_slot_input(slot, now=now, neutral=neutral)
                     push_slot_imu(slot, now=now)
+            fails = 0
         except asyncio.CancelledError:
             raise
         except Exception:
-            traceback.print_exc()
+            fails += 1
+            if fails == 1:  # 같은 예외가 이어지는 동안은 처음 한 번만 기록
+                traceback.print_exc()
+            if fails >= PUMP_FAIL_LIMIT:
+                # nxbt 관리 프로세스가 죽은 경우 등: 살아 있어도 조작이 안 되므로 restart: unless-stopped 로 복구
+                print(f"pump {fails}회 연속 실패 → 프로세스 재시작", flush=True)
+                os._exit(1)
         await asyncio.sleep(1 / HZ)
 
 

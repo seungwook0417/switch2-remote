@@ -819,6 +819,41 @@ def test_pump_survives_exception():
             server.HZ = orig_hz
 
 
+def test_pump_exits_after_persistent_failure():
+    """예외가 계속되면 traceback 은 한 번만 찍고 PUMP_FAIL_LIMIT 회에서 프로세스를 끝냄."""
+    import contextlib
+    import io
+
+    class _Exit(BaseException):
+        pass
+
+    def _exit(code):
+        raise _Exit(code)
+
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        server.init(nx_inst=fake)
+
+        class _Dead(dict):
+            def get(self, *a, **kw):
+                raise EOFError("manager died")
+
+        fake.state = _Dead()
+        orig = (server.HZ, server.PUMP_FAIL_LIMIT, server.os._exit)
+        server.HZ, server.PUMP_FAIL_LIMIT, server.os._exit = 1000, 5, _exit
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                asyncio.run(server.pump())
+            assert False, "os._exit 가 불려야 함"
+        except _Exit as e:
+            assert e.args == (1,)
+        finally:
+            server.HZ, server.PUMP_FAIL_LIMIT, server.os._exit = orig
+        assert err.getvalue().count("Traceback") == 1
+
+
 TESTS = [
     test_two_slots_and_adapter_addresses,
     test_mode_switch_preserves_other_slot,
@@ -834,6 +869,7 @@ TESTS = [
     test_imu_merge_timeout_and_shake_waveform,
     test_imu_slot_apply_and_pipe,
     test_pump_survives_exception,
+    test_pump_exits_after_persistent_failure,
 ]
 
 
