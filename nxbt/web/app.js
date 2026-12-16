@@ -2961,6 +2961,11 @@ function diagRows(d) {
   else add('input', 'bad', t('diagInputNone'), 'server');
   const https = location.protocol === 'https:';
   add('access', https ? 'ok' : 'warn', join(https ? 'HTTPS' : 'HTTP', d && t(d.token ? 'diagTokenOn' : 'diagTokenOff')), 'https');
+  if (d?.autoq) { // 고른 프리셋보다 낮춰 쓰는 중이면 네트워크가 나쁘다는 뜻
+    const q = d.autoq;
+    const lowered = q.on && q.quality !== q.picked;
+    add('autoq', lowered ? 'warn' : 'ok', lowered ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff'), 'autoq');
+  }
   if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
   if (d) add('version', 'ok', d.version);
   return rows;

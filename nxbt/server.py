@@ -1567,6 +1567,7 @@ def diag_report(mtx_path, now=None):
         "stream": diag_stream(mtx_path, now),
         "input": {"udp": HAS_AIORTC, "dc": len(client_dcs), "clients": len(clients)},
         "token": bool(TOKEN),
+        "autoq": {"on": read_autoq() == "on", "quality": read_quality(), "picked": read_user_quality()},
         "ice": ICE_SERVERS[0]["urls"].split(":")[0] if ICE_SERVERS else None,  # 종류만(stun·turn·turns): 주소는 개인 값
     }
 

@@ -53,6 +53,7 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     assert rep["encoder"] == {"running": True, "fps": 60.0, "preset": "1080p60", "lowlat": "on"}
     assert rep["stream"] == {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 10000, "viewers": 1}
     assert rep["token"] is True and rep["ice"] == "turn"
+    assert rep["autoq"] == {"on": True, "quality": "1080p60", "picked": "1080p60"}
     # 버그 신고에 그대로 붙이는 내용: 주소 · MAC · 토큰이 없어야 함
     text = json.dumps(rep)
     assert "s3cret" not in text and "example.net" not in text and "p4ss" not in text and MAC.lower() not in text.lower() and SWITCH not in text

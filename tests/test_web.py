@@ -372,7 +372,7 @@ def test_every_toggle_is_a_switch(browser, base):
 
 
 DIAG_OK = {
-    "version": "9.9.9", "token": False, "ice": "turn",
+    "version": "9.9.9", "token": False, "ice": "turn", "autoq": {"on": True, "quality": "1080p60", "picked": "1080p60"},
     "capture": {"devices": ["ShadowCast 3 Pro"], "format": "nv12"},
     "bluetooth": {"adapters": 2, "blocked": False},
     "slots": [{"state": "connected", "mode": "pro", "pairing": False}, {"state": "connecting", "mode": "joycon_l", "pairing": True}],
@@ -415,18 +415,18 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     assert rows["stream"] == ("ok", "송출 중 · 시청자 1")
     assert rows["input"] == ("ok", "UDP DataChannel")
     assert rows["access"] == ("warn", "HTTP · 토큰 없음") and rows["version"] == ("ok", "9.9.9")
-    assert rows["ice"] == ("ok", "TURN")
+    assert rows["ice"] == ("ok", "TURN") and rows["autoq"] == ("ok", "켜짐")
     assert set(marks) == {"정상", "주의"} and fits
     assert set(hints) == {"slot1", "access"} and all(h.endswith("/docs/troubleshooting.ko.md") for h in hints.values())
 
-    broken = {**DIAG_OK, "ice": None, "capture": {"devices": [], "format": None}, "bluetooth": {"adapters": 0, "blocked": False},
+    broken = {**DIAG_OK, "ice": None, "autoq": {"on": True, "quality": "720p60", "picked": "1080p60"}, "capture": {"devices": [], "format": None}, "bluetooth": {"adapters": 0, "blocked": False},
               "encoder": {"running": False, "fps": None, "preset": None, "lowlat": None}, "stream": {"api": False}}
     ctx, page, _ = _open_diag(browser, base, broken)
     page.click('[data-page="pageDiag"]')
     levels = {k: level for k, level, _ in page.evaluate(DIAG_ROWS)}
     no_ice = page.evaluate("document.querySelector('[data-key=ice] .diag-val').textContent")
     ctx.close()
-    assert no_ice == "설정 안 함"
+    assert no_ice == "설정 안 함" and levels["autoq"] == "warn"
     assert [levels[k] for k in ("capture", "bluetooth", "encoder", "stream")] == ["bad", "bad", "bad", "warn"]
 
     for data in (None, {"version": "old"}):  # 서버가 없거나 모양이 다른 응답
