@@ -6,8 +6,7 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Li
 
 [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<!-- screenshot: docs/images/play-phone-landscape.webp (real device screen) -->
-<p align="center"><img src="docs/images/tablet.png" alt="A Switch 2 game playing in a browser with the on-screen controller over the picture" width="820"></p>
+<p align="center"><img src="docs/images/play-phone-landscape.webp" alt="The Switch 2 HOME menu streamed to a phone browser in landscape, with the on-screen controller over the picture" width="820"></p>
 
 > **No custom firmware, no console modification.** It works with a stock Switch 2 on its official firmware: video comes from the HDMI output through a capture card, and input arrives as a regular Bluetooth controller. Nothing is installed on the Switch.
 
@@ -23,10 +22,17 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Li
 
 ## Screenshots
 
-<!-- screenshots: replace the mock images below with real device screens (see docs/images) -->
-| Phone (landscape) | Settings and stats overlay |
+| Stats overlay | Settings home |
 |---|---|
-| <img src="docs/images/phone.png" alt="Phone in landscape with the on-screen controller over the game picture" width="400"> | <img src="docs/images/settings.png" alt="Settings panel open over the game, with the stats overlay at the top left" width="400"> |
+| <img src="docs/images/stats-overlay.webp" alt="Stats overlay at the top left showing resolution, frame rate, bitrate, delays, packet loss, and input round-trip time" width="400"> | <img src="docs/images/settings-home.webp" alt="Settings home in two columns: quality preset, stats overlay, controller only, and reconnect on the left, the list of sections with current values on the right" width="400"> |
+| **Section screen (Latency & stutter)** | **Controller only** |
+| <img src="docs/images/settings-section.webp" alt="Latency and stutter section screen with the receive buffer selector and the low-latency encoding and A/V sync switches" width="400"> | <img src="docs/images/controller-only.webp" alt="Controller only mode: no video, only the on-screen controller and the status line reading Video: Off" width="400"> |
+
+| Phone (portrait) | Foldable, unfolded | Settings on a foldable |
+|---|---|---|
+| <img src="docs/images/play-phone-portrait.webp" alt="Phone in portrait: video at the top, status line and buttons below it, and the on-screen controller underneath" width="180"> | <img src="docs/images/play-fold-open.webp" alt="Unfolded foldable screen: video on the upper half and the on-screen controller below it, without covering the picture" width="300"> | <img src="docs/images/settings-fold-open.webp" alt="Settings home in a single column on an unfolded foldable screen" width="300"> |
+
+The UI is shown in English; Korean is also available.
 
 ## What you need
 

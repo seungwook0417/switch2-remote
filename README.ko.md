@@ -6,8 +6,7 @@
 
 [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<!-- screenshot: docs/images/play-phone-landscape.webp (실제 기기 화면) -->
-<p align="center"><img src="docs/images/tablet.png" alt="브라우저에서 Switch 2 게임 화면 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
+<p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
 
 > **커스텀 펌웨어 설치나 본체 개조가 필요 없습니다.** 정식 펌웨어 그대로의 Switch 2에서 동작합니다. 영상은 HDMI 출력을 캡처보드로 받고, 입력은 일반 블루투스 컨트롤러로 연결되므로 Switch에는 아무것도 설치하지 않습니다.
 
@@ -23,10 +22,17 @@
 
 ## 스크린샷
 
-<!-- screenshots: 아래 목업 이미지를 실제 기기 화면으로 교체 (docs/images 참고) -->
-| 휴대폰 (가로) | 설정과 통계 오버레이 |
+| 통계 오버레이 | 설정 홈 |
 |---|---|
-| <img src="docs/images/phone.png" alt="가로로 놓은 휴대폰에서 게임 화면 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="400"> | <img src="docs/images/settings.png" alt="게임 화면 위에 열린 설정 패널과 왼쪽 위 통계 오버레이" width="400"> |
+| <img src="docs/images/stats-overlay.webp" alt="왼쪽 위 통계 오버레이: 해상도, 프레임 수, 비트레이트, 구간별 지연, 패킷 손실, 입력 왕복 시간" width="400"> | <img src="docs/images/settings-home.webp" alt="두 단으로 나온 설정 홈: 왼쪽에 화질 프리셋, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결, 오른쪽에 현재 값이 보이는 항목 목록" width="400"> |
+| **항목 화면 (지연 · 끊김)** | **컨트롤러 전용** |
+| <img src="docs/images/settings-section.webp" alt="지연 · 끊김 항목 화면: 수신 버퍼 선택, 저지연 인코딩과 소리 동기화 끄기 스위치" width="400"> | <img src="docs/images/controller-only.webp" alt="컨트롤러 전용 모드: 영상 없이 화면 컨트롤러만 보이고 상태 줄에 영상 꺼짐 표시" width="400"> |
+
+| 휴대폰 (세로) | 폴드 펼침 | 폴드 펼침에서 설정 |
+|---|---|---|
+| <img src="docs/images/play-phone-portrait.webp" alt="세로로 든 휴대폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" width="180"> | <img src="docs/images/play-fold-open.webp" alt="폴드를 펼친 화면: 위쪽 절반에 영상, 아래에 화면 컨트롤러가 놓여 영상을 가리지 않는 모습" width="300"> | <img src="docs/images/settings-fold-open.webp" alt="폴드를 펼친 화면에서 한 단으로 나온 설정 홈" width="300"> |
+
+화면은 영어 UI로 찍었습니다. 설정에서 한국어로 바꿀 수 있습니다.
 
 ## 준비물
 
