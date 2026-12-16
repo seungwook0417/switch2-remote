@@ -57,6 +57,8 @@ Enable **Settings → Stats overlay** to view live browser-side measurements upd
 - Line 4: freezes, dropped frames, NACK and PLI counts, receive buffer target and network type (Wi-Fi / cellular)
 - Line 5: input transport (`UDP` or `WS`), input RTT (ping/pong over active input channel), A/V sync (`Off` / `On`)
 
+**Settings → Diagnostics** sums the main parts into one video delay line and one input delay line. What they mean, what they leave out, and how to measure glass-to-glass delay with a slow-motion camera are in [Measuring latency](latency.md).
+
 Note that the overlay measures network, browser decode/display, and input RTT; it does not include capture card HDMI processing or Bluetooth HID latency.
 
 ## File Structure

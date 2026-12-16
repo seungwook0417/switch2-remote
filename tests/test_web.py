@@ -437,6 +437,29 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     assert rows[0] == ["server", "bad", "응답 없음"] and "capture" not in [r[0] for r in rows]
 
 
+def test_diagnostics_latency_rows(browser, base):
+    """지연 줄: 영상 = 수신 버퍼 + 디코드 + 왕복 절반, 입력 = 왕복 절반. 두 번째부터는 그 사이 구간 평균. 잴 수 없으면 줄이 없음."""
+    ctx, page, _ = _open_diag(browser, base, DIAG_OK)
+    page.click('[data-page="pageDiag"]')
+    page.wait_for_selector("#diagList [data-key=version]")
+    none = [k for k, _, _ in page.evaluate(DIAG_ROWS) if k.startswith("lat")]
+    page.evaluate("""async () => { clearInterval(diagTimer);
+      const st = (jd, jc, dt, fd) => new Map([['v', { type: 'inbound-rtp', kind: 'video', jitterBufferDelay: jd, jitterBufferEmittedCount: jc, totalDecodeTime: dt, framesDecoded: fd }],
+        ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.028 }]]);
+      window.__cur = st(2.0, 100, 0.4, 100);
+      pc = { connectionState: 'connected', getStats: async () => window.__cur, close() {} };
+      inputRtt = 12.4; await refreshDiag(); window.__first = document.querySelector('[data-key=latVideo] .diag-val').textContent;
+      window.__cur = st(2.6, 120, 0.5, 120); await refreshDiag(); }""")
+    rows = {k: (level, val.replace(" ", " ")) for k, level, val in page.evaluate(DIAG_ROWS)}  # 줄이 값 중간에서 끊기지 않게 넣은 공백
+    first, fits, report, pings = page.evaluate("[window.__first.replace(/\u00a0/g, ' '), (" + SETTINGS_FIT + ")(), diagReportText().replace(/\u00a0/g, ' '), window.__sent.filter(([, d]) => d.includes('ping')).length]")
+    ctx.close()
+    assert none == [] and pings >= 2 and fits
+    assert first == "38 ms (버퍼 20 + 디코드 4 + 전송 14)"  # 처음은 연결 뒤 전체 평균
+    assert rows["latVideo"] == ("ok", "49 ms (버퍼 30 + 디코드 5 + 전송 14)")
+    assert rows["latInput"] == ("ok", "6 ms")
+    assert "영상 지연: 49 ms" in report and "입력 지연 (서버까지): 6 ms" in report
+
+
 def test_diagnostics_copy_hides_private_values(browser, base):
     """복사한 글에는 주소 · IP · MAC · 토큰이 없어야 함. 클립보드를 못 쓰면(평문 http) 글을 보여 줘 직접 복사하게 함."""
     leaky = {**DIAG_OK, "capture": {"devices": ["Cam 192.0.2.7 aa:bb:cc:dd:ee:ff fd7a:115c:a1e0::1234 tok3n-secret"], "format": "nv12"}}

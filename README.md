@@ -118,6 +118,17 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 
 Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional). Without Tailscale, see [Access from outside your home](docs/configuration.md#access-from-outside-your-home) for port forwarding and TURN.
 
+## Latency
+
+Measured on our own setup (1080p60, low-latency encoding on, receive buffer 20 ms, server on wired Ethernet). These are the on-screen values of **Settings → Diagnostics**: they cover the path from the server to the decoded frame and leave out capture, encoding, and the display. Glass-to-glass delay has not been measured yet.
+
+| Client | Network | Video delay | Input delay | Glass-to-glass |
+|---|---|---|---|---|
+| Desktop Chrome, Windows PC, wired | LAN | about 10 ms (buffer 10 + decode <1 + network <1) | not measured | not measured |
+| Desktop Chrome, Windows PC, wired | Tailscale, direct connection on the same LAN | about 11 ms (buffer 10 + decode <1 + network 1) | not measured | not measured |
+
+Each row is a 20-second average while only receiving video. Your numbers depend on your network and device: read them under **Settings → Diagnostics**, and see [Measuring latency](docs/latency.md) for what they mean and how to measure glass-to-glass delay with a phone's slow-motion camera.
+
 ## Troubleshooting
 
 - **Not sure what is wrong**: open **Settings → Diagnostics**. Each failing line shows a one-line fix, and **Copy Diagnostics** gives you text for a bug report.
