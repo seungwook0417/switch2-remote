@@ -202,6 +202,14 @@ const tpScaleOpt = document.getElementById('tpScaleOpt');
 const tpScaleVal = document.getElementById('tpScaleVal');
 const tpOpacityOpt = document.getElementById('tpOpacityOpt');
 const tpOpacityVal = document.getElementById('tpOpacityVal');
+// 설정 목록의 한 줄 요약과 하위 화면(슬라이더)
+const tpScaleSum = document.getElementById('tpScaleSum');
+const tpOpacitySum = document.getElementById('tpOpacitySum');
+const tpLayoutDlg = document.getElementById('tpLayoutDlg');
+document.getElementById('tpLayoutBtn')?.addEventListener('click', () => tpLayoutDlg.showModal());
+document.getElementById('tpLayoutBack')?.addEventListener('click', () => tpLayoutDlg.close());
+// 설정이 다른 경로로 닫히면 하위 화면만 남지 않게 함께 닫음
+document.getElementById('settingsDlg')?.addEventListener('close', () => { if (tpLayoutDlg.open) tpLayoutDlg.close(); });
 
 function applyTouchScale(pct, save = true) {
   const v = Math.max(70, Math.min(140, Math.round(Number(pct) || 100)));
@@ -212,6 +220,7 @@ function applyTouchScale(pct, save = true) {
     tpScaleOpt.setAttribute('aria-valuetext', label);
   }
   if (tpScaleVal) tpScaleVal.textContent = label;
+  if (tpScaleSum) tpScaleSum.textContent = label;
   if (save) saveTouchVal('tpScale', v);
 }
 
@@ -224,6 +233,7 @@ function applyTouchOpacity(pct, save = true) {
     tpOpacityOpt.setAttribute('aria-valuetext', label);
   }
   if (tpOpacityVal) tpOpacityVal.textContent = label;
+  if (tpOpacitySum) tpOpacitySum.textContent = label;
   if (save) saveTouchVal('tpOpacity', v);
 }
 
