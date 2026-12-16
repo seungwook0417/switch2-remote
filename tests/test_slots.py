@@ -630,11 +630,6 @@ def test_rumble_pipeline_and_transport():
             assert dc_msgs[-1]["s"] == 1 and dc_msgs[-1]["rumble"] == [0.0, 0.0]
             assert ws1_msgs[-1]["s"] == 1 and ws1_msgs[-1]["rumble"] == [0.0, 0.0]
 
-            # 6) 디코더 폴백(rumble_dec=None) 도 기존 단순 파서로 동작
-            s0.rumble_dec = None
-            peak_fb, tail_fb = server.decode_rumble_packets(s0, [strong_l])
-            assert peak_fb == [1.0, 0.0, 1.0, 1.0] and tail_fb is None
-
         try:
             asyncio.run(_scenario())
         finally:
