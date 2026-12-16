@@ -115,7 +115,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > [!WARNING]
 > There is no login by default. Anyone who can reach port `8080` can watch the screen and send inputs. Keep it on a trusted LAN or a private tailnet, and do not expose the port to the internet. An optional [access token](docs/configuration.md#access-token-optional) limits access to devices that know it.
 
-Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional).
+Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional). Without Tailscale, see [Access from outside your home](docs/configuration.md#access-from-outside-your-home) for port forwarding and TURN.
 
 ## Troubleshooting
 

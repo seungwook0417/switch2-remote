@@ -24,7 +24,7 @@ flowchart LR
 | `nxbt` | Emulates the controller via [NXBT](https://github.com/Brikwerk/nxbt) with its own `dbus` and `bluetoothd`, runs an `aiohttp` server for the PWA, `/ws` signaling/fallback bridge, and `/whep` proxy, and uses `aiortc` for WebRTC DataChannel (UDP) input and rumble relay | `8080/tcp` (default), ephemeral host UDP ports (`aiortc` DataChannel), `bt` and `config` volumes |
 
 > [!NOTE]
-> `mediamtx` uses fixed port `8189/udp` for video/audio, while `nxbt` (`aiortc` with `network_mode: host` and host-only ICE candidates, no external STUN) binds OS-assigned ephemeral UDP ports for the input/rumble DataChannel. If a host firewall blocks inbound UDP to those ports, input falls back automatically to WebSocket (`/ws`).
+> `mediamtx` uses fixed port `8189/udp` for video/audio, while `nxbt` (`aiortc` with `network_mode: host` and host-only ICE candidates and no external STUN unless `ICE_URL` is set) binds OS-assigned ephemeral UDP ports for the input/rumble DataChannel. If a host firewall blocks inbound UDP to those ports, input falls back automatically to WebSocket (`/ws`).
 
 ### NXBT Container Patches
 

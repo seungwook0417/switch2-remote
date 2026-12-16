@@ -18,3 +18,14 @@ def test_image_compose_matches_source_compose():
         _services("compose.yml"),
     )
     assert _services("compose.image.yml") == expected
+
+
+def test_ice_settings_reach_both_webrtc_servers():
+    """ICE_URL·ICE_USERNAME·ICE_PASSWORD 가 nxbt(입력 채널)와 mediamtx(영상) 양쪽에 같은 값으로 들어가야 함.
+    mediamtx 의 목록 키는 ICE_URL 이 없으면 빈 값 = 빈 목록(기본 동작)이어야 함."""
+    text = _services("compose.yml")
+    assert "environment: [PAIR, SLOTS, HOST, PORT, TOKEN, ICE_URL, ICE_USERNAME, ICE_PASSWORD]" in text
+    for line in ("MTX_WEBRTCICESERVERS2: ${ICE_URL:+on}", "MTX_WEBRTCICESERVERS2_0_URL: ${ICE_URL:-}",
+                 "MTX_WEBRTCICESERVERS2_0_USERNAME: ${ICE_USERNAME:-}", "MTX_WEBRTCICESERVERS2_0_PASSWORD: ${ICE_PASSWORD:-}",
+                 "MTX_WEBRTCADDITIONALHOSTS: ${PUBLIC_HOST:-}"):
+        assert line in text

@@ -43,6 +43,22 @@ const accessToken = (() => {
 const withToken = (path) => (accessToken ? `${path}?k=${encodeURIComponent(accessToken)}` : path);
 let accessDenied = false; // 토큰이 없거나 틀림: 다시 붙어도 같으므로 재시도하지 않음
 
+// --- ICE 서버(STUN/TURN): 서버가 ICE_URL 을 정했을 때만 있음. 토큰 검사를 거치는 /ice 에서 받고, 못 받으면 호스트 후보만 ---
+let iceServers = null;
+async function getIceServers() {
+  if (!iceServers) {
+    try {
+      const res = await fetch(withToken('ice'), { signal: AbortSignal.timeout(5000) });
+      if (res.ok) iceServers = await res.json();
+    } catch {}
+  }
+  return iceServers || [];
+}
+// 브라우저가 거부하는 목록이면 호스트 후보만으로 연결 (예외로 연결 시도가 멈추지 않게)
+function newPeer(servers) {
+  try { return new RTCPeerConnection({ iceServers: servers }); } catch { return new RTCPeerConnection({ iceServers: [] }); }
+}
+
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
 let videoStateKey = 'video_connecting';
 let pc = null;
@@ -185,7 +201,12 @@ async function startVideo() {
   if (accessDenied) { videoStateKey = 'video_denied'; return; }
   // 영상을 여는 길은 여기 하나: 재연결 감시·복귀 처리가 불러도 꺼 둔 동안에는 연결하지 않음
   if (videoOff) { videoStateKey = 'video_off'; return; }
-  const me = new RTCPeerConnection();
+  // 목록을 기다리는 동안 다른 시도가 끼어들지 못하게 자리를 먼저 잡음 (pc 가 바뀌면 이 시도는 버림)
+  const turn = { close() {}, retry() {} };
+  pc = turn;
+  const servers = await getIceServers();
+  if (pc !== turn) return;
+  const me = newPeer(servers);
   pc = me;
   const unsync = avUnsync;
   const stream = new MediaStream();
@@ -1491,8 +1512,11 @@ function scheduleInputDcRetry() {
 async function startInputDc() {
   if (dcUnavailable || typeof RTCPeerConnection !== 'function' || ws?.readyState !== WebSocket.OPEN) return;
   closeInputDc();
-  // 외부 STUN 금지: 호스트 ICE 후보만 수집
-  const dpc = new RTCPeerConnection({ iceServers: [] });
+  const turn = { close() {} };
+  inputPc = turn;
+  const servers = await getIceServers();
+  if (inputPc !== turn || ws?.readyState !== WebSocket.OPEN) return;
+  const dpc = newPeer(servers);
   inputPc = dpc;
   const dc = dpc.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
   inputDc = dc;

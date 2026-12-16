@@ -13,6 +13,9 @@
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
 | `TOKEN` | `nxbt` | (unset) | Access token. When set, only devices that send a matching `?k=<token>` can watch and control. See [Security Notice](#security-notice) |
+| `ICE_URL` | `nxbt`, `mediamtx` | (unset) | One STUN or TURN server (`stun:`, `turn:`, or `turns:` address) for connecting from outside your home. Unset means direct connection only, as before. See [Access from outside your home](#access-from-outside-your-home) |
+| `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (unset) | Username and password for a TURN server in `ICE_URL` |
+| `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
 
@@ -20,7 +23,7 @@
 
 - **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type/pairing state (`switch2-remote.json`).
 - **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), and detected capture format cache (`/config/capture_format_detected`). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
-- **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only). RTSP (`127.0.0.1:8554`) and mediamtx WHEP (`127.0.0.1:8889`) stay on loopback. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
+- **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only unless `ICE_URL` is set). RTSP (`127.0.0.1:8554`) and mediamtx WHEP (`127.0.0.1:8889`) stay on loopback. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
 
 ## Without an Intel GPU
 
@@ -46,7 +49,36 @@ Choose one of the following to add HTTPS:
   sudo tailscale serve --bg http://127.0.0.1:8080
   ```
 
-- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws` and `/whep` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
+- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws`, `/whep`, and `/ice` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
+
+## Access from outside your home
+
+By default the browser connects straight to the host's own addresses, so video and UDP input work on your LAN or over a VPN. There are three ways to play from elsewhere:
+
+1. **Tailscale (recommended)**: Install Tailscale on the host and on each device, then follow [HTTPS](#https-optional). No port forwarding and nothing below is needed.
+2. **Port forwarding**: Works when your router has a public IP address (not behind carrier-grade NAT).
+   - Serve the page over HTTPS through a reverse proxy ([HTTPS](#https-optional)) and set an [access token](#access-token-optional).
+   - Forward `8189/udp` on the router to the host and set `PUBLIC_HOST` to the router's public IP address or DNS name. This carries video and audio.
+   - Optionally set `ICE_URL` to a STUN server (for example `ICE_URL=stun:stun.l.google.com:19302`) so input can also use UDP. Without it, or when the phone's network blocks it, input falls back to the WebSocket and still works.
+3. **TURN relay**: For networks where the above fails (carrier-grade NAT, strict firewalls). All traffic passes through the relay, so run it close to home. Example with [coturn](https://github.com/coturn/coturn) on a machine with a public address, with `3478` (UDP and TCP) and `49160-49200/udp` open:
+
+   ```sh
+   docker run -d --network host coturn/coturn -n --lt-cred-mech --fingerprint \
+     --realm=<turn-host> --user=<user>:<password> --external-ip=<public-ip> \
+     --min-port=49160 --max-port=49200
+   ```
+
+   Then put this in `.env` and deploy again. The page still needs HTTPS and an access token as in route 2.
+
+   ```sh
+   ICE_URL=turn:<turn-host>:3478
+   ICE_USERNAME=<user>
+   ICE_PASSWORD=<password>
+   ```
+
+The same `ICE_URL` is used by the browser, by `mediamtx` (video), and by the bridge (input). The browser receives it, including the TURN password, from `/ice`, which answers only requests that pass the access token and Origin checks. Set `TOKEN` whenever you set a TURN password: without a token, anyone who can open the page can read it.
+
+Cloudflare Realtime TURN is not supported: its credentials expire and must be issued again through an API, while `ICE_URL` holds one fixed credential that `mediamtx` reads only at start.
 
 ## Security Notice
 
@@ -68,6 +100,6 @@ With a token set, only devices that know it can watch and control. It is off by 
 2. On each device, open the address once with the token appended: `http://<server-ip>:8080/?k=<token>`. The browser stores the token and removes it from the address bar, so afterwards the plain address or the home screen app works (open it once in the same browser before adding it to the home screen).
 3. Without a token, or with a wrong one, the status line at the top left shows `Access token required`. After changing the token, open the new address once on each device.
 
-The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws` and `/whep` only; the static page still loads.
+The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws`, `/whep`, and `/ice` only; the static page still loads.
 
 Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.
