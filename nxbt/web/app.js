@@ -3007,6 +3007,9 @@ function diagRows(d) {
     const lowered = q.on && q.quality !== q.picked;
     add('autoq', lowered ? 'warn' : 'ok', lowered ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff'), 'autoq');
   }
+  // 잴 수 있을 때만 보임 (영상이 꺼져 있거나 아직 답이 없으면 줄 없음)
+  if (diagLat) add('latVideo', 'ok', t('diagLatVideo', diagLat));
+  if (Number.isFinite(inputRtt)) add('latInput', 'ok', `${Math.round(inputRtt / 2)} ms`);
   if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
   if (d) add('version', 'ok', d.version);
   return rows;
@@ -3046,7 +3049,35 @@ function renderDiag() {
   return rows;
 }
 
+// 지연 줄: 영상 = 수신 버퍼 + 디코드 + 왕복 시간 절반 (서버를 떠난 뒤부터 디코드까지), 입력 = 서버까지 왕복 시간 절반.
+// 캡처 · 인코딩 · 화면 표시 · 블루투스 구간은 브라우저가 알 수 없어 빠짐 (docs/latency.md)
+let diagLat = null; // { total, buf, dec, net } ms, 영상이 없으면 null
+let diagLatPrev = null;
+function videoLatency(bufMs, decMs, rttMs) {
+  if (!Number.isFinite(bufMs)) return null;
+  const r = (x) => (Number.isFinite(x) ? Math.round(x) : 0);
+  const p = { buf: r(bufMs), dec: r(decMs), net: r(rttMs / 2) };
+  return { ...p, total: p.buf + p.dec + p.net };
+}
+console.assert(videoLatency(NaN, 4, 20) === null && videoLatency(20.4, 3.6, 21).total === 35 && videoLatency(20, NaN, NaN).total === 20, 'videoLatency');
+async function sampleDiagLatency() {
+  sendInputPing(); // 답은 다음 새로 고침(2초 뒤) 때 반영
+  const cur = pc?.connectionState === 'connected' ? pc : null;
+  const report = cur ? await cur.getStats().catch(() => null) : null;
+  let v = null, rtt = NaN;
+  report?.forEach((r) => {
+    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') v = r;
+    else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) rtt = r.currentRoundTripTime * 1000;
+  });
+  const prev = diagLatPrev, same = prev?.pc === cur;
+  diagLatPrev = v ? { pc: cur, jd: v.jitterBufferDelay, jc: v.jitterBufferEmittedCount, dt: v.totalDecodeTime, fd: v.framesDecoded } : null;
+  diagLat = v ? videoLatency(
+    intervalAvgMs(same, v.jitterBufferDelay, v.jitterBufferEmittedCount, prev?.jd, prev?.jc),
+    intervalAvgMs(same, v.totalDecodeTime, v.framesDecoded, prev?.dt, prev?.fd), rtt) : null;
+}
+
 async function refreshDiag() {
+  await sampleDiagLatency();
   try {
     const res = await fetch(withToken('diag'), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     diagData = res.ok ? await res.json() : null;

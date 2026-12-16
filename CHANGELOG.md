@@ -12,6 +12,7 @@
 
 ### Web app
 - Settings → Diagnostics: one screen with the state of the capture device (name, format, actual fps), Bluetooth adapter, Switch connection per seat, encoder, video stream and viewers, input path, access method, and version, each marked OK, Check, or Fail with a one-line fix. It reads the running services without stopping them
+- Diagnostics shows delay as numbers: video delay (receive buffer + decode + half the round-trip time) and input delay (half the round-trip time to the server), in ms. [Measuring latency](docs/latency.md) explains the values, their limits, and how to measure glass-to-glass delay with a phone's slow-motion camera; the README lists our own measurements
 - Copy Diagnostics button gives text for a bug report, without addresses, IPs, or tokens; the bug report form asks for it
 
 ### Server
