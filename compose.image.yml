@@ -1,0 +1,57 @@
+# switch2-remote: 미리 빌드한 이미지로 실행 (저장소를 받거나 빌드할 필요 없음, x86-64 전용)
+# 이 파일 하나를 compose.yml 로 저장한 뒤:
+#   환경 점검:  docker compose run --rm nxbt check   (서비스 중지 후: 블루투스·캡처 장치를 독점하므로)
+#   실행:      docker compose up -d
+#   재페어링:   Switch 에서 "컨트롤러 잡는 방법/순서 변경" 을 연 뒤  PAIR=1 docker compose up -d  → 등록되면 PAIR 없이 다시 up
+# 장치 경로(VIDEO_DEVICE 등)는 README 의 환경변수 참고
+services:
+  # 입력 브리지 + PWA + WHEP 프록시. 기본 0.0.0.0:8080 (HOST=127.0.0.1 이면 앞단 프록시 전용)
+  nxbt:
+    image: ghcr.io/seungwook0417/switch2-remote/nxbt:0.3.0
+    # HCI 소켓은 호스트 네트워크 네임스페이스에 있음
+    network_mode: host
+    privileged: true
+    command: serve
+    environment: [PAIR, SLOTS, HOST, PORT, TOKEN]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
+    volumes:
+      - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
+      - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정
+    restart: unless-stopped
+
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1
+    network_mode: host
+    environment:
+      MTX_RTSPADDRESS: 127.0.0.1:8554
+      MTX_WEBRTCADDRESS: 127.0.0.1:8889   # 시그널링은 nxbt 브리지가 /whep 로 프록시
+      MTX_WEBRTCLOCALUDPADDRESS: :8189    # 미디어 UDP (Tailscale 경유)
+      MTX_UDPMAXPAYLOADSIZE: "1200"       # Tailscale MTU 1280 대응 (WebRTC RTP 페이로드 상한 1164B)
+      MTX_RTMP: "no"
+      MTX_HLS: "no"
+      MTX_SRT: "no"
+      MTX_MOQ: "no"
+      MTX_API: "no"
+    restart: unless-stopped
+
+  # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
+  encoder:
+    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.3.0
+    network_mode: host
+    devices:
+      - ${VIDEO_DEVICE:-/dev/video0}
+      - /dev/dri
+      - /dev/snd
+    environment:
+      LIBVA_DRIVER_NAME: iHD
+      VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
+      AUDIO_DEVICE: ${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
+      VAAPI_DEVICE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
+      CAPTURE_FORMAT: ${CAPTURE_FORMAT:-auto}  # auto(nv12→yuyv422→mjpeg 자동 감지) | nv12 | yuyv422 | mjpeg
+    volumes:
+      - config:/config
+    depends_on: [mediamtx]
+    restart: unless-stopped   # mediamtx 준비 전이거나 캡처가 끊기면 재시도
+
+volumes:
+  bt:
+  config:

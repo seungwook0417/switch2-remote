@@ -30,6 +30,7 @@
 - `/ws` and `/whep` requests from pages on other sites are refused (Origin check)
 
 ### Project
+- Prebuilt Docker images on the GitHub Container Registry (`ghcr.io/seungwook0417/switch2-remote/nxbt` and `/encoder`, x86-64) and a `compose.image.yml` that runs them without cloning or building
 - Tests run on every pull request (server tests and Playwright web UI tests)
 - Pinned versions for pip packages, NXBT 0.1.4, and MediaMTX 1.22.1
 - README shortened, with details moved to `docs/`

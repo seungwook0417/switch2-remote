@@ -41,7 +41,7 @@
 | 필수 | Nintendo Switch 2 + 독 | HDMI 출력을 위해 독 연결(TV) 모드 |
 | 필수 | HDMI 캡처보드 | 1080p60 출력을 지원하는 UVC 장치. **USB 3 포트**에 연결. 검증: Genki ShadowCast 3 Pro |
 | 필수 | 블루투스 어댑터 | 내장 또는 BlueZ 지원 USB 동글(Switch와 몇 m 이내). `nxbt` 컨테이너가 어댑터를 독점합니다. 검증: Intel AX201 |
-| 필수 | Docker Compose가 도는 리눅스 PC | Switch 옆에 상시 가동. 검증: Ubuntu, Intel i7-10700 |
+| 필수 | Docker Compose가 도는 리눅스 PC | Switch 옆에 상시 가동하는 x86-64 PC(arm64 이미지는 없음: 인코딩에 Intel VAAPI 사용). 검증: Ubuntu, Intel i7-10700 |
 | 권장 | Intel 내장 GPU (VAAPI) | 하드웨어 H.264 인코딩. [Intel GPU가 없을 때](docs/configuration.ko.md#intel-gpu가-없을-때) |
 | 권장 | HTTPS | 브라우저에서 물리 게임패드, 화면 꺼짐 방지, 기울여 조작을 쓰려면 필요. [원격 접속](#원격-접속) 참고 |
 
@@ -49,7 +49,15 @@
 
 ## 빠른 시작
 
-1. 환경(블루투스·캡처보드·VAAPI)을 점검합니다. 같은 장치를 쓰므로 서비스가 멈춘 상태에서 실행합니다.
+미리 빌드한 이미지를 GitHub Container Registry에 올려 두었으므로(x86-64) 저장소를 받거나 빌드할 필요가 없습니다.
+
+1. 빈 폴더에 compose 파일을 받습니다.
+
+   ```sh
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.3.0/compose.image.yml
+   ```
+
+2. 환경(블루투스·캡처보드·VAAPI)을 점검합니다. 같은 장치를 쓰므로 서비스가 멈춘 상태에서 실행합니다.
 
    ```sh
    docker compose run --rm nxbt check
@@ -57,17 +65,29 @@
 
    캡처보드가 `/dev/video0`, `hw:CARD=S3,DEV=0`이 아니면 `v4l2-ctl --list-devices`와 `arecord -l`로 찾아 `VIDEO_DEVICE`, `AUDIO_DEVICE`로 지정합니다([환경변수](docs/configuration.ko.md#환경변수)).
 
-2. 빌드하고 실행합니다.
+3. 실행합니다.
 
    ```sh
-   docker compose up -d --build --remove-orphans
+   docker compose up -d
    ```
 
-3. 페어링합니다. Switch 2에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경** 화면을 엽니다. 처음 실행하면 Pro 컨트롤러로 페어링을 기다리며, 등록되면 **A**로 화면을 닫습니다. 이후 재시작할 때는 스스로 다시 접속합니다.
+4. 페어링합니다. Switch 2에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경** 화면을 엽니다. 처음 실행하면 Pro 컨트롤러로 페어링을 기다리며, 등록되면 **A**로 화면을 닫습니다. 이후 재시작할 때는 스스로 다시 접속합니다.
 
-4. 브라우저에서 `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.
+5. 브라우저에서 `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.
 
 나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다.
+
+업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.3.0`)으로 고정되어 있습니다.
+
+### 소스에서 빌드
+
+코드를 고치거나 이미지를 직접 빌드하려면 저장소를 받아 그 안의 `compose.yml`을 씁니다. 이 파일은 로컬에서 빌드합니다.
+
+```sh
+git clone https://github.com/seungwook0417/switch2-remote.git
+cd switch2-remote
+docker compose up -d --build --remove-orphans
+```
 
 ## 설정
 

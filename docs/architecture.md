@@ -62,7 +62,8 @@ Note that the overlay measures network, browser decode/display, and input RTT; i
 ## File Structure
 
 ```text
-compose.yml               Docker Compose stack (nxbt, mediamtx, encoder)
+compose.yml               Docker Compose stack (nxbt, mediamtx, encoder), builds locally
+compose.image.yml         Same stack using the published images (kept in step by tests/test_compose.py)
 encoder/
   Dockerfile              ffmpeg image bundling the quality-preset watcher
   run.sh                  Watches /config/quality and /config/lowlat, auto-detects capture format, runs VAAPI H.264 + Opus ffmpeg

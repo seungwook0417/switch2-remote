@@ -62,6 +62,7 @@ flowchart LR
 ## 파일 구조
 
 ```text
+compose.image.yml         같은 스택을 배포 이미지로 실행 (tests/test_compose.py 가 compose.yml 과 일치 검사)
 compose.yml               Docker Compose 구성 (nxbt, mediamtx, encoder)
 encoder/
   Dockerfile              화질 프리셋 감시 스크립트를 포함한 ffmpeg 이미지

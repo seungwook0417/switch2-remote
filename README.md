@@ -41,7 +41,7 @@ The UI is shown in English; Korean is also available.
 | Required | Nintendo Switch 2 + dock | Docked (TV) mode, for HDMI output |
 | Required | HDMI capture card | UVC device with 1080p60 output, on a **USB 3 port**. Tested: Genki ShadowCast 3 Pro |
 | Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container takes the adapter over completely. Tested: Intel AX201 |
-| Required | Linux host with Docker Compose | Always-on machine next to the Switch. Tested: Ubuntu, Intel i7-10700 |
+| Required | Linux host with Docker Compose | Always-on x86-64 machine next to the Switch (no arm64 image: encoding uses Intel VAAPI). Tested: Ubuntu, Intel i7-10700 |
 | Recommended | Intel iGPU (VAAPI) | Hardware H.264 encoding. [Without an Intel GPU](docs/configuration.md#without-an-intel-gpu) |
 | Recommended | HTTPS | Browsers need it for physical gamepads, screen wake lock, and tilt control. See [Remote access](#remote-access) |
 
@@ -49,7 +49,15 @@ No third-party controller adapter, HDMI dummy plug, or Moonlight/Sunshine is nee
 
 ## Quick start
 
-1. Check the environment (Bluetooth, capture card, VAAPI). Run this while the services are stopped, because it needs the same devices.
+Prebuilt images are published to the GitHub Container Registry (x86-64), so there is nothing to clone or build.
+
+1. Download the compose file into an empty folder.
+
+   ```sh
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.3.0/compose.image.yml
+   ```
+
+2. Check the environment (Bluetooth, capture card, VAAPI). Run this while the services are stopped, because it needs the same devices.
 
    ```sh
    docker compose run --rm nxbt check
@@ -57,17 +65,29 @@ No third-party controller adapter, HDMI dummy plug, or Moonlight/Sunshine is nee
 
    If your capture card is not `/dev/video0` and `hw:CARD=S3,DEV=0`, find it with `v4l2-ctl --list-devices` and `arecord -l`, then set `VIDEO_DEVICE` and `AUDIO_DEVICE` ([environment variables](docs/configuration.md#environment-variables)).
 
-2. Build and start.
+3. Start.
 
    ```sh
-   docker compose up -d --build --remove-orphans
+   docker compose up -d
    ```
 
-3. Pair. On the Switch 2, open **System Settings → Controllers and Accessories → Change Grip/Order**. The first start waits for pairing as a Pro Controller; when it registers, press **A** to close the screen. Later restarts reconnect by themselves.
+4. Pair. On the Switch 2, open **System Settings → Controllers and Accessories → Change Grip/Order**. The first start waits for pairing as a Pro Controller; when it registers, press **A** to close the screen. Later restarts reconnect by themselves.
 
-4. Open `http://<server-ip>:8080` in a browser and press **Start**. Add the page to your home screen to launch it like a fullscreen app.
+5. Open `http://<server-ip>:8080` in a browser and press **Start**. Add the page to your home screen to launch it like a fullscreen app.
 
 To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once.
+
+To update, download the compose file of the new version and run `docker compose up -d` again. The image tag is pinned to the release (`0.3.0`).
+
+### Build from source
+
+To change the code or build the images yourself, clone the repository and use its `compose.yml`, which builds locally:
+
+```sh
+git clone https://github.com/seungwook0417/switch2-remote.git
+cd switch2-remote
+docker compose up -d --build --remove-orphans
+```
 
 ## Settings
 
