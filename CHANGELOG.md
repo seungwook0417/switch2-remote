@@ -10,6 +10,13 @@
 - Auto quality (Settings home, on by default): lowers the quality preset one step when video packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, and raises it again after 60 stable seconds, never above the preset you picked. With several viewers the worst connection decides. A short notice shows each change
 - Other viewers now reattach to the video right away when someone changes the quality preset, instead of after the 3-second stall check
 
+### Web app
+- Settings → Diagnostics: one screen with the state of the capture device (name, format, actual fps), Bluetooth adapter, Switch connection per seat, encoder, video stream and viewers, input path, access method, and version, each marked OK, Check, or Fail with a one-line fix. It reads the running services without stopping them
+- Copy Diagnostics button gives text for a bug report, without addresses, IPs, or tokens; the bug report form asks for it
+
+### Server
+- `mediamtx` API enabled on `127.0.0.1:9997` and encoder progress sent to `127.0.0.1:8990/udp`, both loopback only, for the Diagnostics screen. If you keep your own compose file, add `MTX_API: "yes"` and `MTX_APIADDRESS: 127.0.0.1:9997`
+
 ## v0.3.0 — 2026-12-17
 
 ### Video and audio

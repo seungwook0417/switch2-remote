@@ -2,6 +2,8 @@
 
 [← README](../README.md) · **English** · [한국어](troubleshooting.ko.md)
 
+Start with **Settings → Diagnostics** in the web UI. It reads the state of the running services (nothing is stopped) and marks the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method as OK, Check, or Fail. **Copy Diagnostics** gives you text to paste into a [bug report](https://github.com/seungwook0417/switch2-remote/issues/new/choose); it contains no addresses, IPs, or tokens.
+
 | Symptom | Cause | Resolution |
 |---|---|---|
 | No video from capture card | Connected to a USB 2 port, or device paths do not match | Plug into a **USB 3 port**. Check `v4l2-ctl --list-devices` and `arecord -l`, then set `VIDEO_DEVICE` / `AUDIO_DEVICE` |
@@ -13,6 +15,7 @@
 | "Update Controllers" stalls at 0% | Emulated controllers cannot accept Nintendo firmware updates | **Do not run "Update Controllers"** on the Switch. Stop the bridge (`docker compose stop nxbt`) to cancel |
 | Video pauses for 1–3 seconds after changing quality or low-latency encoding | Changing encoder settings restarts `ffmpeg` and reconnects WebRTC | Expected behavior. If frames stall for more than 3 seconds at any time, the player automatically reconnects WebRTC |
 | No rumble on iPad | WebKit does not implement `vibrationActuator` on iOS/iPadOS | **Visual rumble feedback** activates automatically on devices without hardware rumble; verify it is enabled under Settings → Display & language |
+| Diagnostics shows "Video stream: Unknown" | The `mediamtx` API is off (compose file from before this screen existed) | Update `compose.yml` (`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) and run `docker compose up -d` |
 | `nxbt check` fails while stack is running | Bluetooth adapter and capture card require exclusive access | Run `docker compose down` before `docker compose run --rm nxbt check` |
 | Other Bluetooth devices on the Linux host disconnect | `nxbt` runs its own `bluetoothd` and claims `hci0` exclusively | Expected behavior; use a dedicated host or Bluetooth adapter |
 

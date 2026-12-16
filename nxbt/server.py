@@ -97,6 +97,16 @@ AUTOQ_DOWN_SEC = 15.0    # 나쁨이 이만큼 이어지면 한 단계 내림
 AUTOQ_UP_SEC = 60.0      # 좋음이 이만큼 이어지면 한 단계 올림
 AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까지 기다리는 시간을 두 배씩 늘리는 한계
 
+# 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
+VERSION = "0.3.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
+SYS_V4L = Path("/sys/class/video4linux")
+SYS_RFKILL = Path("/sys/class/rfkill")
+ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연"
+MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/switch"
+# shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
+ENC_PROGRESS_PORT = 8990
+ENC_FRESH_SEC = 3.0  # ffmpeg 진행 보고(0.5초마다)가 이만큼 끊기면 인코더가 멈춘 것으로 봄
+
 
 @dataclass
 class Slot:
@@ -1457,6 +1467,106 @@ def status_msg(client_id=None, now=None):
     return json.dumps(msg)
 
 
+def _sys_text(path):
+    try:
+        return path.read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _sys_dirs(root, prefix):
+    try:
+        return sorted(p for p in root.iterdir() if p.name.startswith(prefix))
+    except OSError:
+        return []
+
+
+def diag_capture():
+    """캡처 장치 이름(sysfs, 장치를 열지 않음)과 인코더가 고른 포맷."""
+    names = []
+    for d in _sys_dirs(SYS_V4L, "video"):
+        name = _sys_text(d / "name")
+        if name and name not in names:  # 장치 하나가 videoN 노드를 여러 개 만듦
+            names.append(name)
+    state = _sys_text(ENCODER_STATE_FILE).split()
+    return {"devices": names, "format": state[1] if len(state) == 3 else None}
+
+
+def diag_bluetooth():
+    blocked = any(
+        _sys_text(d / "type") == "bluetooth" and "1" in (_sys_text(d / "soft"), _sys_text(d / "hard"))
+        for d in _sys_dirs(SYS_RFKILL, "rfkill")
+    )
+    return {"adapters": len(_sys_dirs(SYS_BT, "hci")), "blocked": blocked}
+
+
+class EncoderProgress(asyncio.DatagramProtocol):
+    """ffmpeg -progress udp://… 가 보내는 "frame=N" 을 받아 최근 몇 초의 실제 fps 를 계산."""
+
+    def __init__(self):
+        self.samples = []  # (monotonic 시각, 누적 프레임 수)
+
+    def datagram_received(self, data, addr):
+        m = re.search(rb"^frame=\s*(\d+)", data, re.M)
+        if m:
+            self.feed(int(m.group(1)), time.monotonic())
+
+    def feed(self, frame, now):
+        if self.samples and frame < self.samples[-1][1]:
+            self.samples.clear()  # ffmpeg 가 다시 떠서 프레임 수가 0 부터
+        self.samples.append((now, frame))
+        while now - self.samples[0][0] > ENC_FRESH_SEC:
+            self.samples.pop(0)
+
+    def status(self, now):
+        fresh = [(t, f) for t, f in self.samples if now - t <= ENC_FRESH_SEC]
+        if not fresh:
+            return {"running": False, "fps": None}
+        (t0, f0), (t1, f1) = fresh[0], fresh[-1]
+        return {"running": True, "fps": round((f1 - f0) / (t1 - t0), 1) if t1 - t0 >= 1 else None}
+
+
+enc_progress = EncoderProgress()
+_mtx_rate = [None, 0, None]  # 직전 (monotonic 시각, bytesReceived, kbps): 두 번의 조회 사이 증가량으로 비트레이트 계산
+
+
+def diag_stream(path, now):
+    """mediamtx API 의 경로 정보(dict, 못 읽었으면 None) → 송출 여부 · 코덱 · 비트레이트 · 시청자 수."""
+    if not isinstance(path, dict):
+        return {"api": False}
+    got = path.get("bytesReceived")
+    t0, b0, _ = _mtx_rate
+    if isinstance(got, int) and (t0 is None or now - t0 >= 1 or got < b0):
+        kbps = round((got - b0) * 8 / (now - t0) / 1000) if t0 is not None and got >= b0 and now - t0 < 30 else None
+        _mtx_rate[:] = [now, got, kbps]
+    readers = path.get("readers")
+    return {
+        "api": True,
+        "ready": bool(path.get("ready")),
+        "codecs": [str(c)[:16] for c in path.get("tracks") or []][:4],
+        "kbps": _mtx_rate[2],
+        "viewers": len(readers) if isinstance(readers, list) else 0,
+    }
+
+
+def diag_report(mtx_path, now=None):
+    """진단 화면용 상태. 주소·MAC·토큰 같은 개인 값은 넣지 않는다(버그 신고에 그대로 붙이므로)."""
+    now = time.monotonic() if now is None else now
+    enc = enc_progress.status(now)
+    state = _sys_text(ENCODER_STATE_FILE).split()
+    enc["preset"], enc["lowlat"] = (state[0], state[2]) if len(state) == 3 else (None, None)
+    return {
+        "version": VERSION,
+        "capture": diag_capture(),
+        "bluetooth": diag_bluetooth(),
+        "slots": [{k: s[k] for k in ("state", "mode", "pairing")} for s in json.loads(status_msg(now=now))["slots"]],
+        "encoder": enc,
+        "stream": diag_stream(mtx_path, now),
+        "input": {"udp": HAS_AIORTC, "dc": len(client_dcs), "clients": len(clients)},
+        "token": bool(TOKEN),
+    }
+
+
 def _valid_ping_val(v):
     return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
 
@@ -1763,6 +1873,24 @@ async def whep(req):
         return web.Response(status=502, text="WHEP upstream error")
 
 
+async def fetch_mtx_path():
+    """mediamtx API 에서 switch 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None."""
+    try:
+        async with _get_whep_session().get(MTX_PATH_API, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            return await r.json() if r.status == 200 else {}  # 404: API 는 살아 있고 경로가 아직 없음
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+        return None
+
+
+async def diag(req):
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
+    if not token_ok(req):
+        return web.Response(status=401, text="access token required")
+    return web.Response(text=json.dumps(diag_report(await fetch_mtx_path())),
+                        content_type="application/json", headers={"Cache-Control": "no-store"})
+
+
 async def static(req):
     name = FILES.get(req.match_info["name"])
     if not name:
@@ -1779,6 +1907,11 @@ async def start_pump(app):
     app["rumble"] = asyncio.create_task(rumble_watch())
     app["class"] = asyncio.create_task(class_guard())
     app["autoq"] = asyncio.create_task(autoq_loop())
+    try:
+        app["enc_progress"], _ = await _event_loop.create_datagram_endpoint(
+            lambda: enc_progress, local_addr=("127.0.0.1", ENC_PROGRESS_PORT))
+    except OSError as e:  # 진단의 fps 만 못 볼 뿐이므로 서비스는 계속
+        print(f"인코더 진행 보고 포트({ENC_PROGRESS_PORT}) 열기 실패: {e}", flush=True)
 
 
 async def stop_pcs(app):
@@ -1788,6 +1921,8 @@ async def stop_pcs(app):
         t.cancel()
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
+    if app.get("enc_progress") is not None:
+        app["enc_progress"].close()
     for slot in slots:
         detach_rumble_reader(slot)
         detach_imu_writer(slot)
@@ -1809,6 +1944,7 @@ def make_app():
     app.router.add_get("/ws", ws_handler)
     app.router.add_post("/whep", whep)
     app.router.add_get("/ice", ice)
+    app.router.add_get("/diag", diag)
     app.router.add_get("/{name:.*}", static)
     app.on_startup.append(start_pump)
     app.on_shutdown.append(stop_pcs)

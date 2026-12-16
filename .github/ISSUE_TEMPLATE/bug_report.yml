@@ -32,6 +32,12 @@ body:
       label: How you open the page
       options: [Plain http on LAN, HTTPS (Tailscale or reverse proxy)]
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Open **Settings → Diagnostics** in the web UI, press **Copy Diagnostics**, and paste the text here. It contains no addresses, IPs, or tokens.
+      render: text
+  - type: textarea
     id: logs
     attributes:
       label: Logs

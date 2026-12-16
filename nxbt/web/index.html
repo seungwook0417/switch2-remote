@@ -226,6 +226,19 @@
   /* 값이 길면 이름보다 값이 먼저 줄어 말줄임 */
   .nav-row-val { flex: 0 9999 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nav-row svg { flex: none; color: #999; }
+  /* 진단: 한 줄에 상태(글자 + 색) · 이름 · 값, 문제일 때만 아래에 해결 힌트 */
+  .diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .diag-row { display: grid; grid-template-columns: 4em auto minmax(0, 1fr); gap: 4px 8px; align-items: baseline;
+              padding: 8px 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a; font-size: 13px; }
+  .diag-mark { font-size: 12px; font-weight: 600; color: #7c7; }
+  .diag-row[data-level="warn"] .diag-mark { color: #e6b422; }
+  .diag-row[data-level="bad"] .diag-mark { color: #ff7b72; }
+  .diag-val { text-align: end; color: #bbb; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .diag-hint { grid-column: 1 / -1; margin: 0; font-size: 12px; color: #ccc; }
+  .diag-hint a { color: #7ac4ff; text-underline-offset: 3px; }
+  .diag-hint a:focus-visible, .diag-text:focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  .diag-text { inline-size: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #555; border-radius: 8px;
+               background: #111; color: #ddd; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
   .dlg-head-back { justify-content: flex-start; }
   #tpLayoutDlg, #deadzoneDlg { display: none; flex-direction: column; gap: 10px; }
   #tpLayoutDlg[open], #deadzoneDlg[open] { display: flex; }
@@ -498,6 +511,11 @@
         <span class="nav-row-val" data-sum="langSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <button type="button" class="action-btn nav-row" data-page="pageDiag">
+        <span data-i18n="secDiag">진단</span>
+        <span id="diagSum" class="nav-row-val"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
     </nav>
   </div>
   <fieldset id="slotsFieldset" class="page" hidden>
@@ -618,6 +636,14 @@
         <option value="en" lang="en">English</option>
       </select>
     </div>
+  </fieldset>
+  <fieldset id="pageDiag" class="page">
+    <legend data-i18n="secDiag">진단</legend>
+    <ul id="diagList" class="diag-list"></ul>
+    <button id="diagCopyBtn" type="button" class="action-btn" data-i18n="diagCopy">진단 내용 복사</button>
+    <p id="diagCopyMsg" class="slot-hint" role="status" aria-live="polite"></p>
+    <textarea id="diagText" class="diag-text" name="diagText" rows="8" readonly hidden data-i18n-aria="diagTextLabel" aria-label="진단 내용"></textarea>
+    <p class="slot-hint" data-i18n="diagCopyHint">주소 · IP · 토큰 같은 개인 값은 들어 있지 않습니다. 버그 신고에 그대로 붙여 주세요.</p>
   </fieldset>
 </dialog>
 <dialog id="seatDlg" closedby="any" aria-labelledby="seatDlgTitle" aria-describedby="seatDlgDesc">

@@ -34,7 +34,8 @@ services:
       MTX_HLS: "no"
       MTX_SRT: "no"
       MTX_MOQ: "no"
-      MTX_API: "no"
+      MTX_API: "yes"                      # 진단 화면이 송출 상태·시청자 수를 읽음 (이 호스트 안에서만)
+      MTX_APIADDRESS: 127.0.0.1:9997
     restart: unless-stopped
 
   # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
