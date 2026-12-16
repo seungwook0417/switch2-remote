@@ -220,11 +220,11 @@
   .nav-row-val { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nav-row svg { flex: none; color: #999; }
   .dlg-head-back { justify-content: flex-start; }
-  #tpLayoutDlg { display: none; flex-direction: column; gap: 10px; }
-  #tpLayoutDlg[open] { display: flex; }
-  #tpLayoutDlg .dlg-head { margin-bottom: 2px; }
+  #tpLayoutDlg, #deadzoneDlg { display: none; flex-direction: column; gap: 10px; }
+  #tpLayoutDlg[open], #deadzoneDlg[open] { display: flex; }
+  #tpLayoutDlg .dlg-head, #deadzoneDlg .dlg-head { margin-bottom: 2px; }
   /* 하위 화면이 열린 동안 설정 목록(과 그 배경)을 숨겨 한 화면만 보이게 함 */
-  body:has(#tpLayoutDlg[open]) #settingsDlg { visibility: hidden; }
+  body:has(:is(#tpLayoutDlg, #deadzoneDlg)[open]) #settingsDlg { visibility: hidden; }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field:has(input:disabled) { opacity: .5; cursor: not-allowed; }
   .toggle-field input:disabled { cursor: not-allowed; }
@@ -422,13 +422,12 @@
       <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
       <input id="swapAbOpt" type="checkbox">
     </label>
-    <div class="range-field">
-      <div class="range-head">
-        <label for="deadzoneOpt" data-i18n="deadzone">스틱 데드존</label>
-        <output id="deadzoneVal" for="deadzoneOpt">8%</output>
-      </div>
-      <input id="deadzoneOpt" type="range" min="0" max="25" step="1" value="8" aria-valuetext="8%">
-    </div>
+    <!-- 슬라이더는 목록 스크롤 중 잘못 건드리기 쉬워 하위 화면(deadzoneDlg)에 둠 -->
+    <button id="deadzoneBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
+      <span data-i18n="deadzone">스틱 데드존</span>
+      <span id="deadzoneSum" class="nav-row-val">8%</span>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+    </button>
   </fieldset>
   <fieldset>
     <legend data-i18n="secMotion">모션</legend>
@@ -695,6 +694,21 @@
     </div>
   </section>
   <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>
+</dialog>
+<dialog id="deadzoneDlg" closedby="any" aria-labelledby="deadzoneTitle">
+  <div class="dlg-head dlg-head-back">
+    <button id="deadzoneBack" type="button" class="dlg-close" autofocus data-i18n-aria="back" aria-label="뒤로">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <h1 id="deadzoneTitle" data-i18n="deadzone">스틱 데드존</h1>
+  </div>
+    <div class="range-field">
+      <div class="range-head">
+        <label for="deadzoneOpt" data-i18n="deadzone">스틱 데드존</label>
+        <output id="deadzoneVal" for="deadzoneOpt">8%</output>
+      </div>
+      <input id="deadzoneOpt" type="range" min="0" max="25" step="1" value="8" aria-valuetext="8%">
+    </div>
 </dialog>
 <dialog id="tpLayoutDlg" closedby="any" aria-labelledby="tpLayoutTitle">
   <div class="dlg-head dlg-head-back">
