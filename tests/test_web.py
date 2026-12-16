@@ -598,6 +598,7 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     assert page.locator("#remapSum").inner_text() == "기본값"
     page.click('[data-page="pageRemap"]')
     row_x = page.locator('[data-remap="X"]')
+    assert page.locator('[data-remap="A"] .nav-row-val').inner_text() == "Enter / L · B"  # 표준 배치 패드는 그 패드의 버튼 이름
     row_x.click()
     assert row_x.get_attribute("aria-pressed") == "true"
     page.keyboard.press("KeyW")  # 스틱 키는 못 씀: 계속 기다림
@@ -607,8 +608,8 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     row_x.click()
     during = _sent_buttons(page, lambda: _pad_tap(page, 2))  # 패드 2번은 Y 였음 → X 가 2번, Y 가 4번
     page.wait_for_timeout(80)
-    assert during == set() and "J" in row_x.inner_text() and "패드 버튼 3" in row_x.inner_text()
-    assert "I" in page.locator('[data-remap="Y"]').inner_text() and "패드 버튼 4" in page.locator('[data-remap="Y"]').inner_text()
+    assert during == set() and row_x.locator(".nav-row-val").inner_text() == "J · X"
+    assert page.locator('[data-remap="Y"] .nav-row-val').inner_text() == "I · Y"
     row_x.click()
     page.keyboard.press("Escape")  # 기다리는 중의 Esc 는 취소만, 화면은 그대로
     assert page.evaluate(VISIBLE, "remapList") and row_x.get_attribute("aria-pressed") == "false"

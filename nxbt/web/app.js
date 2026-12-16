@@ -1907,6 +1907,15 @@ const remapSum = document.getElementById('remapSum');
 const REMAP_LABEL = { LS: 'kbdLS', RS: 'kbdRS', PLUS: 'kbdPlus', MINUS: 'kbdMinus', HOME: 'kbdHome', CAPTURE: 'kbdCapture' };
 const DPAD_ARROW = { DPAD_UP: '↑', DPAD_DOWN: '↓', DPAD_LEFT: '←', DPAD_RIGHT: '→' };
 const remapName = (b) => (DPAD_ARROW[b] ? `${t('kbdDpad')} ${DPAD_ARROW[b]}` : REMAP_LABEL[b] ? t(REMAP_LABEL[b]) : b);
+// 표준 배치(gamepad.mapping === 'standard') 패드는 버튼 번호 대신 그 패드의 버튼 이름을 보임. 12~15 는 방향키
+const PAD_NAMES_PS = ['×', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '', '', '', '', 'PS'];
+const PAD_NAMES_XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', '', '', '', '', 'Xbox'];
+function padButtonName(pad, i) {
+  if (pad.mapping !== 'standard' || i > 16) return t('remapPadBtn', { n: i + 1 });
+  if (i >= 12 && i <= 15) return `${t('kbdDpad')} ${'↑↓←→'[i - 12]}`;
+  const kind = detectPadKind(pad.id);
+  return kind === 'playstation' ? PAD_NAMES_PS[i] : kind === 'xbox' ? PAD_NAMES_XBOX[i] : `${PAD_NAMES_PS[i]}/${PAD_NAMES_XBOX[i]}`;
+}
 let remapWait = null;  // 누름을 기다리는 중: { name, held(이미 눌려 있던 패드 버튼) }
 let remapBusy = false; // 기다리는 동안과 잡은 패드 버튼을 뗄 때까지 패드 입력을 Switch 로 보내지 않음
 let remapPadId = null; // 표에 값을 보일 패드: 마지막으로 버튼을 잡은 패드, 없으면 대표 패드
@@ -1927,7 +1936,7 @@ function renderRemap(wait = null, hint) {
     const val = document.createElement('span');
     val.className = 'nav-row-val';
     const parts = [window.keyboardRemap.labels(name).join(' / ')];
-    if (map?.includes(name)) parts.push(t('remapPadBtn', { n: map.indexOf(name) + 1 }));
+    if (map?.includes(name)) parts.push(padButtonName(pad, map.indexOf(name)));
     val.textContent = parts.filter(Boolean).join(' · ');
     row.append(label, val);
     return row;

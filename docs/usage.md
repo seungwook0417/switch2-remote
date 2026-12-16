@@ -95,7 +95,7 @@ These are the defaults. Button keys can be changed under [Button remapping](#but
 **Settings → Button remapping** changes which keyboard key or gamepad button sends each Switch button (`A`, `B`, `X`, `Y`, `L`, `R`, `ZL`, `ZR`, `+`, `−`, stick clicks, D-pad, HOME, Capture).
 
 1. Tap the row of the Switch button you want to change. The row is highlighted while it waits.
-2. Press the keyboard key or the gamepad button to use. Whichever you press is assigned, and each row shows its current key and gamepad button.
+2. Press the keyboard key or the gamepad button to use. Whichever you press is assigned, and each row shows its current key and gamepad button. A gamepad with the standard layout shows its own button names (`×` `○` `L1` on a DualSense, `A` `B` `LB` on an Xbox controller); others show `Pad button N`.
 3. Press `Esc` or `Tab`, or tap the same row again, to cancel.
 
 - If the key or button you press already belongs to another Switch button, the two trade places, so no button is left without an input. A remapped keyboard button uses only the new key (the defaults give `A` and `B` two keys each).
