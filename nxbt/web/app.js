@@ -65,6 +65,7 @@ function applyJbuf() {
   renderStats();
 }
 netInfo?.addEventListener?.('change', applyJbuf);
+let videoOff = readStorage('videoOff') === '1'; // 컨트롤러 전용: 영상·소리를 받지 않음 (화면은 TV·PC 로 볼 때)
 
 // 원격 answer SDP 의 audio m-line msid(stream id)를 video 와 다른 값으로 분리해 브라우저 A/V 립싱크 대기를 해제
 function unsyncAudioMsid(sdp) {
@@ -182,6 +183,8 @@ async function startVideo() {
   clearTimeout(videoRetryTimer);
   videoRetryTimer = null;
   if (accessDenied) { videoStateKey = 'video_denied'; return; }
+  // 영상을 여는 길은 여기 하나: 재연결 감시·복귀 처리가 불러도 꺼 둔 동안에는 연결하지 않음
+  if (videoOff) { videoStateKey = 'video_off'; return; }
   const me = new RTCPeerConnection();
   pc = me;
   const unsync = avUnsync;
@@ -322,6 +325,7 @@ const motionHelpClose = document.getElementById('motionHelpClose');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
 const avUnsyncOpt = document.getElementById('avUnsyncOpt');
+const videoOffOpt = document.getElementById('videoOffOpt');
 const autoFullscreenOpt = document.getElementById('autoFullscreenOpt');
 const statsOpt = document.getElementById('statsOpt');
 
@@ -1386,6 +1390,13 @@ if (jbufSel) {
   });
 }
 
+videoOffOpt.checked = videoOff;
+videoOffOpt.addEventListener('change', () => {
+  videoOff = videoOffOpt.checked;
+  writeStorage('videoOff', videoOff ? '1' : '0');
+  restartVideo(0);
+});
+
 modeDlg.addEventListener('close', () => {
   const choice = modeDlg.returnValue;
   modeDlg.returnValue = ''; // Esc 닫기 시 이전 값이 남지 않게 초기화
@@ -1659,6 +1670,33 @@ async function sampleStats() {
   } catch {}
 }
 
+// --- 네트워크 불안정 표시: 통계 창을 켜지 않아도 5초마다 영상 패킷 손실·왕복 시간과 입력 왕복 시간을 봄 ---
+const netWarnEl = document.getElementById('netWarn');
+const NET_BAD_LOSS = 0.02; // 5초 구간 손실 2% 이상
+const NET_BAD_RTT_MS = 150;
+function isNetBad(lost, received, videoRttMs, inputRttMs) {
+  const total = lost + received;
+  return (total > 0 && lost / total >= NET_BAD_LOSS) || videoRttMs >= NET_BAD_RTT_MS || inputRttMs >= NET_BAD_RTT_MS;
+}
+console.assert(!isNetBad(0, 3000, 20, 15) && !isNetBad(0, 0, NaN, null), 'isNetBad: good or unknown');
+console.assert(isNetBad(60, 2940, 20, 15) && isNetBad(0, 3000, 150, 15) && isNetBad(0, 0, NaN, 200), 'isNetBad: loss, video rtt, input rtt');
+let netPrev = null;
+async function checkNet() {
+  if (document.hidden) { netPrev = null; return; }
+  if (!statsOn) sendInputPing(); // 통계 창이 꺼져 있으면 입력 왕복 시간을 여기서 잼 (다음 검사 때 반영)
+  const cur = pc?.connectionState === 'connected' ? pc : null; // 컨트롤러 전용 모드에서는 입력 왕복 시간만
+  let lost = 0, received = 0, videoRtt = NaN;
+  const report = cur ? await cur.getStats().catch(() => null) : null;
+  report?.forEach((r) => {
+    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = r.packetsLost ?? 0; received = r.packetsReceived ?? 0; }
+    else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
+  });
+  const same = netPrev && netPrev.pc === cur;
+  netWarnEl.hidden = !isNetBad(same ? Math.max(0, lost - netPrev.lost) : 0, same ? Math.max(0, received - netPrev.received) : 0, videoRtt, inputRtt);
+  netPrev = report ? { pc: cur, lost, received } : null;
+}
+setInterval(checkNet, 5000);
+
 function setStatsEnabled(on, save = true) {
   statsOn = Boolean(on);
   statsOpt.checked = statsOn;
@@ -1673,8 +1711,6 @@ function setStatsEnabled(on, save = true) {
     renderStats();
     sampleStats();
     statsTimer = setInterval(sampleStats, 1000);
-  } else {
-    inputRtt = null;
   }
 }
 statsOpt.addEventListener('change', () => setStatsEnabled(statsOpt.checked));
