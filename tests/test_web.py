@@ -145,3 +145,19 @@ def test_seat_bar_hides_over_video_when_idle(browser, base):
     for width, height, touch in ((844, 390, True), (1280, 720, False), (800, 721, True)):
         bar = _seat_bar(browser, base, width, height, touch, 3600)
         assert bar["opacity"] == 0 and bar["pointerEvents"] == "none", (width, height, bar)
+
+
+def test_token_from_address_is_stored_and_sent(browser, base):
+    """주소의 ?k= 를 저장하고 주소 표시줄에서 지운 뒤 /ws·/whep 에 붙여야 함. 저장한 값은 ?k= 없이 열어도 쓰임."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 720})
+    ctx.add_init_script(INIT)
+    page = ctx.new_page()
+    for url in (base + "?k=a%20b&demoSlots=0", base):
+        wss, posts = [], []
+        page.on("websocket", lambda ws: wss.append(ws.url))
+        page.on("request", lambda rq: posts.append(rq.url) if rq.method == "POST" else None)
+        page.goto(url)
+        page.wait_for_timeout(1500)
+        assert "k=" not in page.url
+        assert wss and wss[0].endswith("/ws?k=a%20b") and posts and posts[0].endswith("/whep?k=a%20b")
+    ctx.close()

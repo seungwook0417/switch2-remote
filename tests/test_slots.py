@@ -148,13 +148,13 @@ class _MissingNode:
         return False
 
 
-def _req(origin=None, host="192.168.0.2:8080", forwarded=None):
+def _req(origin=None, host="192.168.0.2:8080", forwarded=None, k=None):
     headers = {}
     if origin:
         headers["Origin"] = origin
     if forwarded:
         headers["X-Forwarded-Host"] = forwarded
-    return types.SimpleNamespace(headers=headers, host=host)
+    return types.SimpleNamespace(headers=headers, host=host, query={"k": k} if k is not None else {})
 
 
 def _setup_env(tmp):
@@ -605,6 +605,30 @@ def test_pair_cancel_and_manual_reconnect():
         assert len(fake.created) == before + 1 and fake.created[-1][3] == ["AA:BB:CC:DD:EE:FF"]
 
 
+def test_access_token():
+    """TOKEN 을 켜면 ?k= 가 맞는 요청만 받음: 틀리면 WS 는 denied 를 알리고 닫고 입력을 무시, /whep 는 401."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        server.init(nx_inst=fake)
+        press = {"b": ["A"], "l": [0, 0], "r": [0, 0]}
+        statuses = []
+        orig_resp, orig_token = server.web.Response, server.TOKEN
+        server.web.Response = lambda **kw: statuses.append(kw["status"]) or kw
+        server.TOKEN = "s3cret"
+        try:
+            for k in (None, "", "wrong", "s3cre"):
+                assert _run_ws([press], _req(k=k)) == [{"denied": True}]
+                asyncio.run(server.whep(_req(k=k)))
+            assert statuses == [401] * 4 and fake.sent == [] and not server.clients
+            assert any("slots" in m for m in _run_ws([press], _req(k="s3cret")))
+            assert fake.sent and fake.sent[0][1]["A"] is True
+            server.TOKEN = ""  # 기본(꺼짐): k 없이도 통과
+            assert server.token_ok(_req())
+        finally:
+            server.web.Response, server.TOKEN = orig_resp, orig_token
+
+
 def test_rumble_pipeline_and_transport():
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
@@ -918,6 +942,7 @@ TESTS = [
     test_ws_handler_immediate_and_lowlat,
     test_cross_origin_refused,
     test_pair_cancel_and_manual_reconnect,
+    test_access_token,
     test_rumble_pipeline_and_transport,
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,

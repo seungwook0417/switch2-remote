@@ -1,6 +1,7 @@
 """입력 브리지: PWA(WebSocket) → nxbt Pro 컨트롤러 또는 조이콘(옆으로 잡기) → Switch 2 (블루투스 직결).
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
+import hmac
 from dataclasses import dataclass, field
 import inspect
 import json
@@ -1461,6 +1462,14 @@ async def handle_dc_offer(client_id, offer, sock):
                 pass
 
 
+TOKEN = os.environ.get("TOKEN", "")  # 접속 토큰(선택): 비어 있으면 검사 없음
+
+
+def token_ok(req):
+    """TOKEN 을 켰으면 /ws·/whep 주소의 ?k= 값이 같아야 함 (브라우저 WebSocket 은 헤더를 못 붙여 주소로 받음)."""
+    return not TOKEN or hmac.compare_digest(req.query.get("k", "").encode(), TOKEN.encode())
+
+
 def same_origin(req):
     """다른 사이트의 페이지가 보낸 요청 차단: 브라우저가 붙인 Origin 의 호스트가 요청 Host 와 같아야 함.
     Origin 이 없는 요청(브라우저가 아닌 클라이언트)은 통과. 프록시 뒤에서는 X-Forwarded-Host 도 인정."""
@@ -1478,6 +1487,11 @@ async def ws_handler(req):
     # WebRTC SDP offer 수용을 위해 max_msg_size=65536 (일반 메시지는 아래에서 4096B 제한)
     sock = web.WebSocketResponse(heartbeat=5, max_msg_size=65536)
     await sock.prepare(req)
+    if not token_ok(req):
+        # 브라우저는 WebSocket 의 HTTP 상태 코드를 볼 수 없어서, 연 뒤 이유를 알려 주고 닫음 (다시 붙지 않게)
+        await sock.send_str(json.dumps({"denied": True}))
+        await sock.close()
+        return sock
     _next_client_id += 1
     client_id = _next_client_id
 
@@ -1597,6 +1611,8 @@ def _get_whep_session():
 async def whep(req):
     if not same_origin(req):
         return web.Response(status=403, text="cross-origin request refused")
+    if not token_ok(req):
+        return web.Response(status=401, text="access token required")
     body = await req.read()
     try:
         s = _get_whep_session()

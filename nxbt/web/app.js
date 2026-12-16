@@ -29,6 +29,20 @@ function readInt(key, min, max, fallback) {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
 }
 
+// --- 접속 토큰(서버가 TOKEN 을 켰을 때만 필요): 주소의 ?k= 를 한 번 받아 저장하고 /ws·/whep 에 붙임.
+// 홈 화면에 추가한 앱은 시작 주소에 ?k= 가 없으므로 저장한 값을 씀. 주소 표시줄에서는 지움 ---
+const accessToken = (() => {
+  const url = new URL(location.href);
+  const k = url.searchParams.get('k');
+  if (!k) return readStorage('token') || '';
+  writeStorage('token', k);
+  url.searchParams.delete('k');
+  try { history.replaceState(null, '', url); } catch {}
+  return k;
+})();
+const withToken = (path) => (accessToken ? `${path}?k=${encodeURIComponent(accessToken)}` : path);
+let accessDenied = false; // 토큰이 없거나 틀림: 다시 붙어도 같으므로 재시도하지 않음
+
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
 let videoStateKey = 'video_connecting';
 let pc = null;
@@ -167,6 +181,7 @@ function restartVideo(delayMs = 0) {
 async function startVideo() {
   clearTimeout(videoRetryTimer);
   videoRetryTimer = null;
+  if (accessDenied) { videoStateKey = 'video_denied'; return; }
   const me = new RTCPeerConnection();
   pc = me;
   const unsync = avUnsync;
@@ -224,7 +239,8 @@ async function startVideo() {
     });
     if (pc !== me) return;
     // 응답 없는 요청이 재연결을 영영 붙잡지 않도록 10초 제한
-    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(withToken('whep'), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    if (res.status === 401) { accessDenied = true; restartVideo(0); return; }
     if (!res.ok) throw new Error(`whep ${res.status}`);
     const rawSdp = await res.text();
     if (pc !== me) return;
@@ -1919,12 +1935,12 @@ function applySlotsInfo(nextSlots) {
 let wsHeardAt = 0;
 function onWsClosed() {
   lastSentSeatJson = null;
-  switchState = 'bridge_closed';
+  switchState = accessDenied ? 'denied' : 'bridge_closed';
   inputRtt = null;
   closeInputDc();
   renderStats();
   stopAllRumble();
-  setTimeout(connectWs, 1000);
+  if (!accessDenied) setTimeout(connectWs, 1000);
 }
 // 서버는 1초마다 상태를 보냄: 4초 넘게 조용하면 죽은 연결(망 전환 등)로 보고 버린 뒤 새로 연결.
 // 죽은 소켓은 close() 해도 onclose 가 한참 뒤에 오므로 기다리지 않고 바로 정리
@@ -1937,7 +1953,7 @@ setInterval(() => {
 }, 1000);
 
 function connectWs() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withToken('/ws')}`);
   ws.onopen = () => {
     wsHeardAt = performance.now();
     lastSentSeatJson = null;
@@ -1950,6 +1966,7 @@ function connectWs() {
   ws.onmessage = (e) => {
     wsHeardAt = performance.now();
     const m = JSON.parse(e.data);
+    if (m.denied) { accessDenied = true; restartVideo(0); return; } // 곧 서버가 닫음 → onWsClosed
     handlePong(m);
     if (m.dc_unavailable) {
       dcUnavailable = true;
