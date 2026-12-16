@@ -394,6 +394,7 @@ function showSettingsPage(id) {
   settingsTitle.textContent = i18n.t(settingsTitle.dataset.i18n);
   settingsDlg.scrollTop = 0;
   syncSettingsSums();
+  if (id === 'pageRemap' || from === 'pageRemap') renderRemap(); // 들어올 때 새로 그리고, 나갈 때 잡는 중이면 취소
   if (settingsDlg.open) (id ? settingsBack : settingsDlg.querySelector(`[data-page="${from}"]:not([hidden])`) || settingsClose).focus();
 }
 settingsDlg.addEventListener('click', (e) => {
@@ -1855,7 +1856,7 @@ window.addEventListener('langchange', () => {
 const MAP = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'MINUS', 'PLUS', 'LS', 'RS',
              'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'HOME', 'CAPTURE'];
 // A/B 위치 바꾸기: 라벨 기준(아래=A, 오른쪽=B, 왼쪽=X, 위=Y)
-const MAP_SWAPPED = ['A', 'B', 'X', 'Y', ...MAP.slice(4)];
+const FACE_SWAP = { A: 'B', B: 'A', X: 'Y', Y: 'X' };
 const neutralBase = (sid) => (isMultiSlot() ? { b: [], l: [0, 0], r: [0, 0], s: sid } : { b: [], l: [0, 0], r: [0, 0] });
 
 let swapFace = readStorage('swapAB') === '1';
@@ -1864,6 +1865,125 @@ swapAbOpt.addEventListener('change', () => {
   swapFace = swapAbOpt.checked;
   writeStorage('swapAB', swapFace ? '1' : '0');
 });
+
+// --- 버튼 재지정 ---
+// 패드: gamepad id 별로 표준 인덱스 → Switch 버튼 표(MAP 과 같은 꼴)를 localStorage 'remap:pad:<id>' 에 둠. 없으면 MAP.
+// 키보드 표는 keyboard.js(window.keyboardRemap). A/B 위치 바꾸기는 이 표 위에 그대로 얹힘
+const PAD_REMAP_PREFIX = 'remap:pad:';
+const padMaps = new Map();
+function padMap(id) {
+  let m = padMaps.get(id);
+  if (!m) {
+    try { m = JSON.parse(readStorage(PAD_REMAP_PREFIX + id)); } catch {}
+    m = Array.isArray(m) ? m.map((b) => (MAP.includes(b) ? b : null)) : MAP;
+    padMaps.set(id, m);
+  }
+  return m;
+}
+const padActiveMap = (id) => (swapFace ? padMap(id).map((b) => FACE_SWAP[b] ?? b) : padMap(id));
+function setPadButton(id, name, idx) {
+  const raw = swapFace ? FACE_SWAP[name] ?? name : name;
+  const m = [...padMap(id)];
+  const old = m.indexOf(raw);
+  if (old >= 0) m[old] = m[idx] ?? null; // 그 자리에 있던 버튼과 맞바꿈
+  m[idx] = raw;
+  padMaps.set(id, m);
+  writeStorage(PAD_REMAP_PREFIX + id, JSON.stringify(m));
+}
+function padRemapKeys() {
+  const keys = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PAD_REMAP_PREFIX)) keys.push(k);
+    }
+  } catch {}
+  return keys;
+}
+
+const remapList = document.getElementById('remapList');
+const remapHint = document.getElementById('remapHint');
+const remapSum = document.getElementById('remapSum');
+const REMAP_LABEL = { LS: 'kbdLS', RS: 'kbdRS', PLUS: 'kbdPlus', MINUS: 'kbdMinus', HOME: 'kbdHome', CAPTURE: 'kbdCapture' };
+const DPAD_ARROW = { DPAD_UP: '↑', DPAD_DOWN: '↓', DPAD_LEFT: '←', DPAD_RIGHT: '→' };
+const remapName = (b) => (DPAD_ARROW[b] ? `${t('kbdDpad')} ${DPAD_ARROW[b]}` : REMAP_LABEL[b] ? t(REMAP_LABEL[b]) : b);
+let remapWait = null;  // 누름을 기다리는 중: { name, held(이미 눌려 있던 패드 버튼) }
+let remapBusy = false; // 기다리는 동안과 잡은 패드 버튼을 뗄 때까지 패드 입력을 Switch 로 보내지 않음
+let remapPadId = null; // 표에 값을 보일 패드: 마지막으로 버튼을 잡은 패드, 없으면 대표 패드
+let remapEatKeyup = '';
+function renderRemap(wait = null, hint) {
+  remapWait = wait;
+  const pad = getPads().find((g) => g.id === remapPadId) ?? primaryPad();
+  const map = pad && padActiveMap(pad.id);
+  const keep = document.activeElement?.dataset?.remap;
+  remapList.replaceChildren(...['A', 'B', 'X', 'Y', ...MAP.slice(4)].map((name) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'action-btn nav-row';
+    row.dataset.remap = name;
+    row.setAttribute('aria-pressed', String(wait?.name === name));
+    const label = document.createElement('span');
+    label.textContent = remapName(name);
+    const val = document.createElement('span');
+    val.className = 'nav-row-val';
+    const parts = [window.keyboardRemap.labels(name).join(' / ')];
+    if (map?.includes(name)) parts.push(t('remapPadBtn', { n: map.indexOf(name) + 1 }));
+    val.textContent = parts.filter(Boolean).join(' · ');
+    row.append(label, val);
+    return row;
+  }));
+  if (keep) remapList.querySelector(`[data-remap="${keep}"]`)?.focus();
+  remapHint.textContent = hint ?? (wait ? t('remapWaiting', { name: remapName(wait.name) })
+    : t('remapHint') + (pad ? ` ${t('remapPadShown', { pad: gpShortName(pad) })}` : ''));
+  remapSum.textContent = t(window.keyboardRemap.custom() || padRemapKeys().length ? 'remapCustom' : 'remapDefault');
+}
+// 17번(DualSense 터치패드 누름)은 흔들기 전용이라 지정 대상에서 뺌
+const pressedPadButtons = () => new Set(getPads().flatMap((p) => p.buttons.map((b, i) => (b.pressed && i !== 17 ? `${p.index}:${i}` : '')).filter(Boolean)));
+function remapPoll() {
+  const now = pressedPadButtons();
+  if (remapWait) {
+    const hit = [...now].find((k) => !remapWait.held.has(k));
+    remapWait.held = now;
+    const [pi, bi] = (hit ?? '').split(':').map(Number);
+    const pad = hit && getPads().find((p) => p.index === pi);
+    if (pad) {
+      setPadButton(pad.id, remapWait.name, bi);
+      remapPadId = pad.id;
+      renderRemap();
+    }
+  } else if (now.size === 0) { remapBusy = false; return; }
+  requestAnimationFrame(remapPoll);
+}
+remapList.addEventListener('click', (e) => {
+  const name = e.target.closest('[data-remap]')?.dataset.remap;
+  if (!name) return;
+  if (remapWait?.name === name) { renderRemap(); return; } // 같은 줄을 다시 누르면 취소
+  renderRemap({ name, held: pressedPadButtons() });
+  if (!remapBusy) { remapBusy = true; requestAnimationFrame(remapPoll); }
+});
+// 기다리는 동안의 키는 대화상자 단축키(Esc 닫기 · Enter 누름)보다 먼저 가로챔. Tab 은 취소하고 포커스 이동, 브라우저 단축키는 그대로
+window.addEventListener('keydown', (e) => {
+  if (!remapWait || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === 'Tab') { renderRemap(); return; }
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  if (e.code === 'Escape') { renderRemap(); return; }
+  remapEatKeyup = e.code; // Space 는 뗄 때 버튼을 눌러 다시 기다리게 되므로 그 뗌도 막음
+  if (window.keyboardRemap.set(remapWait.name, e.code)) renderRemap();
+  else renderRemap(remapWait, t('remapReserved'));
+}, true);
+window.addEventListener('keyup', (e) => {
+  if (e.code && e.code === remapEatKeyup) { remapEatKeyup = ''; e.preventDefault(); }
+}, true);
+document.getElementById('remapReset').addEventListener('click', () => {
+  window.keyboardRemap.reset();
+  padMaps.clear();
+  for (const k of padRemapKeys()) removeStorage(k);
+  renderRemap();
+});
+window.addEventListener('langchange', () => renderRemap());
+renderRemap();
 
 let deadzonePct = readInt('deadzone', 0, 25, 8);
 let deadzone = deadzonePct / 100;
@@ -2540,15 +2660,16 @@ function flushInput(tNow = performance.now()) {
   const keying = ki.buttons.size > 0 || Boolean(ki.shake) || nonZero(ki.l) || nonZero(ki.r);
 
   const buckets = new Map();
-  const activeMap = swapFace ? MAP_SWAPPED : MAP;
   const multi = isMultiSlot();
 
   // 연결된 게임패드마다 자기 자리 버킷에 적재
   // - 자리 순환 조합(multi): SELECT/−(8) + L3(10) + L(4)/R(5) → Switch 미전송
   // - 흔들기 트리거: buttons[17](DualSense 터치패드 클릭, 존재 시) 또는 −(8) + R3(11) 조합(Switch 미전송)
   for (const pad of pads) {
+    if (remapBusy) break;
     const key = gpKey(pad);
-    const btns = new Set(activeMap.filter((_, i) => pad.buttons[i]?.pressed));
+    const activeMap = padActiveMap(pad.id);
+    const btns = new Set(activeMap.filter((b, i) => b && pad.buttons[i]?.pressed));
     let st = gpComboState.get(key);
     if (!st) { st = { prevL: false, prevR: false, suppress: false, shakeSuppress: false }; gpComboState.set(key, st); }
     const hasMinus = Boolean(pad.buttons[8]?.pressed);
@@ -2560,10 +2681,10 @@ function flushInput(tNow = performance.now()) {
       if (hasMinus && hasLS) {
         if (hasL && !st.prevL) { cycleSourceSlot(key, -1); st.suppress = true; }
         if (hasR && !st.prevR) { cycleSourceSlot(key, 1); st.suppress = true; }
-        btns.delete('MINUS'); btns.delete('LS'); btns.delete('L'); btns.delete('R');
+        for (const i of [8, 10, 4, 5]) btns.delete(activeMap[i]);
       } else if (st.suppress) {
         if (!hasMinus && !hasLS && !hasL && !hasR) st.suppress = false;
-        else { btns.delete('MINUS'); btns.delete('LS'); btns.delete('L'); btns.delete('R'); }
+        else { for (const i of [8, 10, 4, 5]) btns.delete(activeMap[i]); }
       }
       st.prevL = hasL;
       st.prevR = hasR;
@@ -2571,15 +2692,15 @@ function flushInput(tNow = performance.now()) {
     let padShake = false;
     if (pad.buttons.length > 17 && pad.buttons[17]?.pressed) {
       padShake = true;
-      btns.delete('CAPTURE');
+      btns.delete(activeMap[17]);
     }
     if (hasMinus && hasRS && !hasLS) {
       padShake = true;
       st.shakeSuppress = true;
-      btns.delete('MINUS'); btns.delete('RS');
+      btns.delete(activeMap[8]); btns.delete(activeMap[11]);
     } else if (st.shakeSuppress) {
       if (!hasMinus && !hasRS) st.shakeSuppress = false;
-      else { btns.delete('MINUS'); btns.delete('RS'); }
+      else { btns.delete(activeMap[8]); btns.delete(activeMap[11]); }
     }
     const gl = [axis(pad.axes[0]), -axis(pad.axes[1])]; // Gamepad API 는 아래가 +, Switch 는 위가 +
     const gr = [axis(pad.axes[2]), -axis(pad.axes[3])];

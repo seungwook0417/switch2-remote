@@ -6,7 +6,7 @@
     'KeyW', 'KeyA', 'KeyS', 'KeyD',
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   ]);
-  const BUTTON_MAP = {
+  const DEFAULT_MAP = {
     KeyT: 'DPAD_UP',
     KeyF: 'DPAD_LEFT',
     KeyG: 'DPAD_DOWN',
@@ -30,9 +30,29 @@
   };
   // 흔들기(모션) 키: G 는 방향키 아래(DPAD_DOWN)에 이미 배정되어 있어 회귀 방지를 위해 미사용 키 M 사용
   const SHAKE_CODE = 'KeyM';
-  const USED_CODES = new Set([...STICK_CODES, ...Object.keys(BUTTON_MAP), SHAKE_CODE]);
   // 자리 빠른 전환 단축키 (기존 컨트롤러 키와 겹치지 않음, Switch 로 전송하지 않음)
   const SLOT_CYCLE_MAP = { BracketLeft: -1, BracketRight: 1 };
+
+  // 버튼 재지정: 이 기기의 localStorage 'remap:kbd' 에 { Switch 버튼: 키 코드 } 로 저장. 바꾼 버튼은 그 키 하나만 씀
+  const REMAP_KEY = 'remap:kbd';
+  const RESERVED = new Set([...STICK_CODES, SHAKE_CODE, ...Object.keys(SLOT_CYCLE_MAP), 'Escape', 'Tab']);
+  const BUTTONS = new Set(Object.values(DEFAULT_MAP));
+  let overrides = {};
+  let BUTTON_MAP = DEFAULT_MAP;
+  let USED_CODES;
+  function applyOverrides() {
+    BUTTON_MAP = Object.fromEntries(Object.entries(DEFAULT_MAP).filter(([, btn]) => !(btn in overrides)));
+    for (const [btn, code] of Object.entries(overrides)) BUTTON_MAP[code] = btn;
+    USED_CODES = new Set([...STICK_CODES, ...Object.keys(BUTTON_MAP), SHAKE_CODE]);
+  }
+  try {
+    for (const [btn, code] of Object.entries(JSON.parse(localStorage.getItem(REMAP_KEY)) ?? {})) {
+      if (BUTTONS.has(btn) && typeof code === 'string' && code && !RESERVED.has(code)) overrides[btn] = code;
+    }
+  } catch {}
+  applyOverrides();
+  const codesOf = (btn) => Object.keys(BUTTON_MAP).filter((c) => BUTTON_MAP[c] === btn);
+  const keyLabel = (code) => ({ Equal: '=', Minus: '-' })[code] ?? code.replace(/^(Key|Digit)/, '');
 
   // e.code 가 비어 있는 환경/합성 이벤트용 e.key 폴백
   const KEY_TO_CODE = {
@@ -54,21 +74,21 @@
   const KEY_TABLE = [
     { label: 'kbdLStick', keys: [['W', ''], ['A', ''], ['S', ''], ['D', '']] },
     { label: 'kbdRStick', keys: [['↑', ''], ['←', ''], ['↓', ''], ['→', '']] },
-    { label: 'kbdDpad', keys: [['T', '↑'], ['F', '←'], ['G', '↓'], ['H', '→']] },
-    { label: 'kbdA', keys: [['Enter', ''], ['L', '']] },
-    { label: 'kbdB', keys: [['Backspace', ''], ['K', '']] },
-    { label: 'kbdX', keys: [['I', '']] },
-    { label: 'kbdY', keys: [['J', '']] },
-    { label: 'kbdL', keys: [['Q', '']] },
-    { label: 'kbdR', keys: [['E', '']] },
-    { label: 'kbdZL', keys: [['1', '']] },
-    { label: 'kbdZR', keys: [['3', '']] },
-    { label: 'kbdLS', keys: [['C', '']] },
-    { label: 'kbdRS', keys: [['V', '']] },
-    { label: 'kbdPlus', keys: [['=', '']] },
-    { label: 'kbdMinus', keys: [['-', '']] },
-    { label: 'kbdHome', keys: [['Home', '']] },
-    { label: 'kbdCapture', keys: [['End', '']] },
+    { label: 'kbdDpad', btns: [['DPAD_UP', '↑'], ['DPAD_LEFT', '←'], ['DPAD_DOWN', '↓'], ['DPAD_RIGHT', '→']] },
+    { label: 'kbdA', btns: [['A', '']] },
+    { label: 'kbdB', btns: [['B', '']] },
+    { label: 'kbdX', btns: [['X', '']] },
+    { label: 'kbdY', btns: [['Y', '']] },
+    { label: 'kbdL', btns: [['L', '']] },
+    { label: 'kbdR', btns: [['R', '']] },
+    { label: 'kbdZL', btns: [['ZL', '']] },
+    { label: 'kbdZR', btns: [['ZR', '']] },
+    { label: 'kbdLS', btns: [['LS', '']] },
+    { label: 'kbdRS', btns: [['RS', '']] },
+    { label: 'kbdPlus', btns: [['PLUS', '']] },
+    { label: 'kbdMinus', btns: [['MINUS', '']] },
+    { label: 'kbdHome', btns: [['HOME', '']] },
+    { label: 'kbdCapture', btns: [['CAPTURE', '']] },
     { label: 'kbdShake', keys: [['M', '']] },
     { label: 'kbdSlotCycle', keys: [['[', '←'], [']', '→']] },
     { label: 'kbdFullscreen', keys: [['Shift+F', ''], ['Alt+Enter', '']] },
@@ -188,7 +208,8 @@
   }
 
   const kbdMapBody = document.getElementById('kbdMapBody');
-  if (kbdMapBody) {
+  function renderKeyTable() {
+    if (!kbdMapBody) return;
     const frag = document.createDocumentFragment();
     for (const row of KEY_TABLE) {
       const tr = document.createElement('tr');
@@ -198,7 +219,8 @@
       th.textContent = typeof t === 'function' ? t(row.label) : row.label;
       const td = document.createElement('td');
       td.className = 'kbd-keys';
-      for (const [keyText, hint] of row.keys) {
+      const keys = row.keys ?? row.btns.flatMap(([btn, hint]) => codesOf(btn).map((c) => [keyLabel(c), hint]));
+      for (const [keyText, hint] of keys) {
         const item = document.createElement('span');
         item.className = 'key-item';
         const kbd = document.createElement('kbd');
@@ -216,6 +238,31 @@
       tr.append(th, td);
       frag.appendChild(tr);
     }
-    kbdMapBody.appendChild(frag);
+    kbdMapBody.replaceChildren(frag);
   }
+  renderKeyTable();
+
+  function saveOverrides() {
+    try {
+      if (Object.keys(overrides).length) localStorage.setItem(REMAP_KEY, JSON.stringify(overrides));
+      else localStorage.removeItem(REMAP_KEY);
+    } catch {}
+    reset();
+    applyOverrides();
+    renderKeyTable();
+  }
+  window.keyboardRemap = {
+    labels: (btn) => codesOf(btn).map(keyLabel),
+    custom: () => Object.keys(overrides).length > 0,
+    // 그 키를 다른 버튼이 쓰고 있었으면 그 버튼은 남은 키, 없으면 이 버튼의 옛 키를 받음(맞바꿈)
+    set(btn, code) {
+      if (!BUTTONS.has(btn) || !code || RESERVED.has(code)) return false;
+      const owner = BUTTON_MAP[code];
+      if (owner && owner !== btn) overrides[owner] = codesOf(owner).find((c) => c !== code) ?? codesOf(btn)[0];
+      overrides[btn] = code;
+      saveOverrides();
+      return true;
+    },
+    reset() { overrides = {}; saveOverrides(); },
+  };
 })();

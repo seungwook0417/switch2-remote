@@ -561,4 +561,81 @@ def test_wake_help_opens_and_closes_by_click_and_keyboard(browser, base, size):
     assert not page.is_visible("#wakeHelpDlg") and page.is_visible("#wakeRegBtn"), "설명만 닫히고 설정은 그대로"
     assert page.evaluate("document.activeElement.id") == "wakeHelpBtn"
     assert page.evaluate("window.__sent") == [], "설명을 여닫는 것만으로는 등록을 시작하지 않음"
+
+
+# 가짜 게임패드: window.__padDown 에 넣은 인덱스가 눌린 표준 패드 하나
+FAKE_PAD = """
+window.__padDown = new Set();
+navigator.getGamepads = () => [{ id: 'Fake Xbox Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0,
+  mapping: 'standard', connected: true, timestamp: performance.now(), axes: [0, 0, 0, 0],
+  buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: window.__padDown.has(i), value: window.__padDown.has(i) ? 1 : 0 })) }];
+"""
+
+
+def _sent_buttons(page, action):
+    """action 을 하는 동안 Switch 로 나간 버튼 묶음들 (빈 묶음 제외)."""
+    page.evaluate("window.__sent.length = 0")
+    action()
+    page.wait_for_timeout(80)
+    return {tuple(json.loads(d).get("b", [])) for _, d in page.evaluate("window.__sent")} - {()}
+
+
+def _pad_tap(page, i):
+    page.evaluate("(i) => { window.__padDown.add(i); window.dispatchEvent(new Event('gamepadconnected')); }", i)
+    page.wait_for_timeout(80)
+    page.evaluate("(i) => window.__padDown.delete(i)", i)
+
+
+def test_button_remap_keyboard_and_gamepad(browser, base):
+    """버튼 재지정: 줄을 누르고 키·패드 버튼을 누르면 그 입력이 그 Switch 버튼으로 나가고, 옛 주인과 맞바뀌며,
+    잡는 동안의 누름은 Switch 로 가지 않고, 다시 열어도 남고, 되돌리면 기본값."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + FAKE_PAD, viewport={"width": 1280, "height": 720}, locale="ko-KR")
+    page.wait_for_timeout(300)
+    assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("Y",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("Y",)}
+
+    page.click("#settingsBtn")
+    assert page.locator("#remapSum").inner_text() == "기본값"
+    page.click('[data-page="pageRemap"]')
+    row_x = page.locator('[data-remap="X"]')
+    row_x.click()
+    assert row_x.get_attribute("aria-pressed") == "true"
+    page.keyboard.press("KeyW")  # 스틱 키는 못 씀: 계속 기다림
+    assert row_x.get_attribute("aria-pressed") == "true"
+    page.keyboard.press("KeyJ")  # J 는 Y 의 키였음 → X 가 J, Y 가 I
+    assert row_x.get_attribute("aria-pressed") == "false"
+    row_x.click()
+    during = _sent_buttons(page, lambda: _pad_tap(page, 2))  # 패드 2번은 Y 였음 → X 가 2번, Y 가 4번
+    page.wait_for_timeout(80)
+    assert during == set() and "J" in row_x.inner_text() and "패드 버튼 3" in row_x.inner_text()
+    assert "I" in page.locator('[data-remap="Y"]').inner_text() and "패드 버튼 4" in page.locator('[data-remap="Y"]').inner_text()
+    row_x.click()
+    page.keyboard.press("Escape")  # 기다리는 중의 Esc 는 취소만, 화면은 그대로
+    assert page.evaluate(VISIBLE, "remapList") and row_x.get_attribute("aria-pressed") == "false"
+    page.click("#settingsBack")
+    assert page.locator("#remapSum").inner_text() == "바꿈"
+    page.click("#settingsClose")
+    assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("X",)}
+    assert _sent_buttons(page, lambda: page.keyboard.press("KeyI", delay=40)) == {("Y",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("X",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 3)) == {("Y",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 0)) == {("B",)}  # 안 바꾼 버튼은 그대로
+
+    page.reload()  # 이 기기에 저장됨
+    page.click("#start")
+    page.wait_for_timeout(300)
+    assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("X",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("X",)}
+    stored = page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('remap:')).sort()")
+    assert stored == ["remap:kbd", "remap:pad:Fake Xbox Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)"]
+
+    page.click("#settingsBtn")
+    page.click('[data-page="pageRemap"]')
+    page.click("#remapReset")
+    page.click("#settingsBack")
+    assert page.locator("#remapSum").inner_text() == "기본값"
+    page.click("#settingsClose")
+    assert page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('remap:'))") == []
+    assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("Y",)}
+    assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("Y",)}
     ctx.close()
