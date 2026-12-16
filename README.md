@@ -26,7 +26,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Rumble and motion**: Switch HD Rumble relayed to gamepads and phones, shake triggers, and tilt control from the phone's sensors.
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser, nothing to install on the client.
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, shows an unstable-network mark, and has a controller-only mode that receives no video.
-- **Wake the Switch 2 from the page**: when the Switch sleeps, a Wake Switch button is the first thing on screen. Needs a one-time [registration](docs/usage.md#wake-the-switch-2) with one of your Switch 2 controllers.
+- **Wake the Switch 2 from the page**: when the Switch sleeps, a Wake Switch button is the first thing on screen. Needs a one-time [registration](#wake-the-switch-2) with one of your Switch 2 controllers.
 - **Stats overlay**: resolution, FPS, bitrate, delay at each step, packet loss, freezes, and input round-trip time.
 
 ## Screenshots
@@ -104,6 +104,43 @@ The gear button opens settings. The first screen holds what you change most (qua
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md): environment variables, volumes, ports, encoding without an Intel GPU
+
+## Wake the Switch 2
+
+When the Switch 2 is asleep, the page shows a **Wake Switch** button in the middle of the screen. Press it, and the server turns the console on and reconnects the controller, so you do not have to walk to the console.
+
+**How it works.** A Switch 2 wakes on a Bluetooth LE signal from a controller registered on it. This project emulates a Switch 1 controller, which cannot send that signal. So the server records the wake signal of one of your own Switch 2 controllers once, and repeats it for 2 seconds each time you press **Wake Switch**.
+
+**What you need**
+
+- One Switch 2 controller that is registered on the console you want to wake (Joy-Con 2 or Switch 2 Pro Controller)
+- A Bluetooth adapter on the server with extended advertising (Bluetooth 5.0 or later)
+- A Switch 2. The first Nintendo Switch does not wake this way
+
+**Register once**
+
+<img src="docs/images/wake-help.webp" alt="The in-page help for Register Switch Wake: what you need, a drawing of the three steps (console asleep, press Register Switch Wake, press the HOME Button within 30 seconds), and what to do when it does not work" width="300" align="right">
+
+1. Put the Switch 2 to sleep.
+2. On the page, open **Settings → Controller** and press **Register Switch Wake**. The **!** button next to it shows these steps with a drawing.
+3. Within 30 seconds, press the HOME Button on that controller. The console turns on, and the row changes from **Not registered** to **Registered**.
+
+The signal is saved in the `/config` volume, so it survives restarts and works from every device that opens the page. To use a different controller, register again.
+
+**Use it**
+
+The **Wake Switch** button shows whenever a seat has a saved Switch address but is not connected. Press it. The console turns on, the server reconnects the controller, and the button disappears. If the page says it is not connected yet, press the button again.
+
+**Limits**
+
+- If the real controller you registered is on and connected at the same moment, the two can conflict. Wake the console while that controller is idle.
+- The server cannot tell sleep from other reasons a seat is disconnected (console powered off, out of range, pairing removed on the console). The button shows in all of those cases, and waking only works from sleep.
+- After the console wakes, the controller can take a few dozen seconds to connect.
+- The controller's address is never shown on the page, in logs, or in Diagnostics.
+
+If registration finds no signal or the button does nothing, see [Troubleshooting](docs/troubleshooting.md).
+
+<br clear="right">
 
 ## Remote access
 

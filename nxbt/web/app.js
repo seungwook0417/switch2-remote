@@ -1201,6 +1201,9 @@ wakeRegBtn.addEventListener('click', () => {
   wakeInfo = { ...wakeInfo, scan: true };
   syncWakeUi();
 });
+const wakeHelpDlg = document.getElementById('wakeHelpDlg');
+document.getElementById('wakeHelpBtn').addEventListener('click', () => wakeHelpDlg.showModal());
+document.getElementById('wakeHelpClose').addEventListener('click', () => wakeHelpDlg.close());
 window.addEventListener('langchange', syncWakeUi);
 syncWakeUi();
 
