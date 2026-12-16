@@ -22,7 +22,7 @@
 ## 볼륨 및 포트
 
 - **`bt` 볼륨** (`nxbt`의 `/var/lib/bluetooth`): 자동 재접속용 BlueZ Switch 주소 캐시와 컨트롤러 종류·페어링 상태(`switch2-remote.json`)를 저장합니다.
-- **`config` 볼륨** (`nxbt`와 `encoder`가 공유하는 `/config`): 화질 프리셋(`/config/quality`: `1080p60`·`1080p60-low`·`720p60`·`720p30`), 저지연 인코딩(`/config/lowlat`: `on`·`off`), 자동 감지된 캡처 포맷 캐시(`/config/capture_format_detected`)를 저장합니다. `/config/quality`나 `/config/lowlat`이 바뀌면 `encoder/run.sh`가 감지해 `ffmpeg`를 재시작합니다.
+- **`config` 볼륨** (`nxbt`와 `encoder`가 공유하는 `/config`): 인코더가 지금 쓰는 화질 프리셋(`/config/quality`: `1080p60`·`1080p60-low`·`720p60`·`720p30`), 설정에서 고른 프리셋(`/config/quality-user`, 자동 화질 조절이 올릴 수 있는 한계), 자동 화질 조절(`/config/autoq`: `on`·`off`), 저지연 인코딩(`/config/lowlat`: `on`·`off`), 자동 감지된 캡처 포맷 캐시(`/config/capture_format_detected`)를 저장합니다. `/config/quality`나 `/config/lowlat`이 바뀌면 `encoder/run.sh`가 감지해 `ffmpeg`를 재시작합니다.
 - **네트워크 포트**: `8080/tcp`(웹 UI·`/ws` 시그널링/폴백·`/whep` 프록시), `8189/udp`(`mediamtx` WebRTC 미디어), 호스트 임시 UDP 포트(`nxbt` `aiortc` 입력·진동 DataChannel, `ICE_URL`을 정하지 않으면 호스트 ICE 후보만 사용). RTSP(`127.0.0.1:8554`)와 mediamtx WHEP(`127.0.0.1:8889`)는 루프백에만 열립니다. 입력이 `WS`로 폴백하지 않고 `UDP`로 동작하려면 LAN 또는 Tailscale 방화벽에서 클라이언트–호스트 간 UDP를 허용해야 합니다.
 
 ## Intel GPU가 없을 때

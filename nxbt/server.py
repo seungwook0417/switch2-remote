@@ -85,6 +85,17 @@ QUALITY_FILE = Path("/config/quality")
 LOWLAT_VALUES = ("on", "off")
 DEFAULT_LOWLAT = "on"
 LOWLAT_FILE = Path("/config/lowlat")
+# 자동 화질 조절: QUALITY_FILE 은 인코더가 지금 쓰는 프리셋, QUALITY_USER_FILE 은 사용자가 고른 프리셋(올릴 수 있는 한계)
+QUALITY_USER_FILE = Path("/config/quality-user")
+AUTOQ_VALUES = ("on", "off")
+DEFAULT_AUTOQ = "on"
+AUTOQ_FILE = Path("/config/autoq")
+NET_BAD_LOSS = 0.02      # 웹의 "네트워크 불안정" 표시와 같은 기준 (5초 구간 영상 손실 · 영상 왕복 시간)
+NET_BAD_RTT_MS = 150
+NET_REPORT_TTL = 12.0    # 시청 기기는 5초마다 보고: 이보다 오래된 보고는 버림
+AUTOQ_DOWN_SEC = 15.0    # 나쁨이 이만큼 이어지면 한 단계 내림
+AUTOQ_UP_SEC = 60.0      # 좋음이 이만큼 이어지면 한 단계 올림
+AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까지 기다리는 시간을 두 배씩 늘리는 한계
 
 
 @dataclass
@@ -131,6 +142,8 @@ inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -
 input_seqs: dict[tuple[int, int], int] = {}  # (client_id, slot_id) -> 마지막 반영 순번(seq)
 imu_samples: dict[tuple[int, int], tuple[list[float], float]] = {}  # (client_id, slot_id) -> ([ax..gz], monotonic 시각)
 imu_shakes: dict[tuple[int, int], float] = {}  # (client_id, slot_id) -> shake 활성 monotonic 시각
+net_reports: dict[int, tuple[bool, bool, float]] = {}  # client_id -> (손실 나쁨, 왕복 시간 나쁨, monotonic 시각)
+_autoq = {"bad_since": None, "good_since": None, "last_up": None, "up_wait": AUTOQ_UP_SEC}
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
 client_pcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCPeerConnection
 client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataChannel ('input')
@@ -321,11 +334,95 @@ def _write_choice(path, allowed, new, label):
 
 
 def read_quality():
+    """인코더가 지금 쓰는 프리셋 (자동 조절로 내려가 있을 수 있음)."""
     return _read_choice(QUALITY_FILE, QUALITIES, DEFAULT_QUALITY)
 
 
+def read_user_quality():
+    """사용자가 고른 프리셋. 자동 조절 이전 버전이 남긴 설정에는 파일이 없어 지금 프리셋을 그대로 씀."""
+    return _read_choice(QUALITY_USER_FILE, QUALITIES, read_quality())
+
+
 def set_quality(new):
+    """사용자가 프리셋을 고름: 바로 그 프리셋으로 돌리고 자동 조절은 처음부터 다시 잼."""
+    _write_choice(QUALITY_USER_FILE, QUALITIES, new, "화질 선택")
     _write_choice(QUALITY_FILE, QUALITIES, new, "화질")
+    autoq_reset()
+
+
+def read_autoq():
+    return _read_choice(AUTOQ_FILE, AUTOQ_VALUES, DEFAULT_AUTOQ)
+
+
+def set_autoq(new):
+    _write_choice(AUTOQ_FILE, AUTOQ_VALUES, new, "자동 화질 조절")
+    autoq_reset()
+    autoq_tick(time.monotonic())  # 끄면 내려가 있던 프리셋을 바로 되돌림
+
+
+def autoq_reset():
+    net_reports.clear()
+    _autoq.update(bad_since=None, good_since=None, last_up=None, up_wait=AUTOQ_UP_SEC)
+
+
+def parse_net(data):
+    """WS 메시지 {"net": {"loss": 0~1, "rtt": ms 또는 null}} 검증 → (손실 나쁨, 왕복 시간 나쁨)."""
+    raw = data["net"]
+    loss, rtt = raw["loss"], raw.get("rtt")
+    if not _valid_ping_val(loss) or not 0 <= loss <= 1 or (rtt is not None and (not _valid_ping_val(rtt) or rtt < 0)):
+        raise ValueError("net")
+    return loss >= NET_BAD_LOSS, rtt is not None and rtt >= NET_BAD_RTT_MS
+
+
+def autoq_tick(now):
+    """자동 화질 조절 한 걸음 (1초마다). 인코더가 하나라 영상을 받는 기기 가운데 가장 나쁜 기기를 기준으로 함.
+    손실이 이어지면 한 단계씩 내리고, 왕복 시간만 긴 경우(거리 때문일 수 있음)는 고른 프리셋에서 한 단계까지만 내림.
+    보고가 없으면(아무도 안 봄 · 화면이 가려짐) 좋음으로 쳐서 고른 프리셋까지 천천히 되돌림."""
+    user, cur = QUALITIES.index(read_user_quality()), QUALITIES.index(read_quality())
+    if read_autoq() != "on" or cur < user:  # 꺼짐 · 고른 것보다 높게 남은 값 → 고른 프리셋으로
+        if cur != user:
+            _write_choice(QUALITY_FILE, QUALITIES, QUALITIES[user], "화질")
+            autoq_reset()
+        return
+    live = [(loss, rtt) for loss, rtt, ts in net_reports.values() if now - ts < NET_REPORT_TTL]
+    bad_loss, bad_rtt = any(r[0] for r in live), any(r[1] for r in live)
+    step = 0
+    if bad_loss or bad_rtt:
+        _autoq["good_since"] = None
+        if not (bad_loss or cur == user):  # 왕복 시간만으로는 더 못 내림: 나중에 손실이 생기면 그때부터 새로 잼
+            _autoq["bad_since"] = None
+        elif _autoq["bad_since"] is None:
+            _autoq["bad_since"] = now
+        elif now - _autoq["bad_since"] >= AUTOQ_DOWN_SEC and cur < len(QUALITIES) - 1:
+            step = 1
+            # 올린 지 얼마 안 돼 다시 나빠졌으면 다음 올림을 더 늦춤 (오르내림 반복 방지). 오래 버텼으면 처음 값으로
+            if _autoq["last_up"] is not None:  # 올린 뒤 처음 내릴 때만 조정 (이어서 더 내려갈 때는 그대로)
+                recent_up = now - _autoq["last_up"] < 2 * _autoq["up_wait"]
+                _autoq["up_wait"] = min(_autoq["up_wait"] * 2, AUTOQ_UP_MAX_SEC) if recent_up else AUTOQ_UP_SEC
+                _autoq["last_up"] = None
+    else:
+        _autoq["bad_since"] = None
+        if _autoq["good_since"] is None:
+            _autoq["good_since"] = now
+        if cur > user and now - _autoq["good_since"] >= _autoq["up_wait"]:
+            step = -1
+            _autoq["last_up"] = now
+    if step:
+        if _read_choice(QUALITY_USER_FILE, QUALITIES, None) is None:  # 이전 버전 설정: 내리기 전에 고른 프리셋을 남김
+            _write_choice(QUALITY_USER_FILE, QUALITIES, QUALITIES[user], "화질 선택")
+        _write_choice(QUALITY_FILE, QUALITIES, QUALITIES[cur + step], "자동 화질")
+        # 인코더가 다시 시작하는 동안의 보고는 버리고 새로 잼
+        net_reports.clear()
+        _autoq["bad_since"] = _autoq["good_since"] = None
+
+
+async def autoq_loop():
+    while True:
+        await asyncio.sleep(1)
+        try:
+            autoq_tick(time.monotonic())
+        except Exception as e:  # 한 번의 오류로 자동 조절이 영영 멈추지 않게
+            print(f"자동 화질 조절 오류: {e}", flush=True)
 
 
 def read_lowlat():
@@ -1350,7 +1447,9 @@ def status_msg(client_id=None, now=None):
         "slots": slot_list,
         "state": s0["state"],  # 하위 호환용(자리 0)
         "mode": s0["mode"],
-        "quality": read_quality(),
+        "quality": read_user_quality(),
+        "qualityNow": read_quality(),  # 자동 조절로 내려가 있으면 quality 와 다름
+        "autoq": read_autoq(),
         "lowlat": read_lowlat(),
     }
     if client_id is not None:
@@ -1576,6 +1675,14 @@ async def ws_handler(req):
                     if not sock.closed:
                         await sock.send_str(status_msg(client_id))
                     continue
+                if "autoq" in data:
+                    set_autoq(data["autoq"])
+                    if not sock.closed:
+                        await sock.send_str(status_msg(client_id))
+                    continue
+                if "net" in data:
+                    net_reports[client_id] = (*parse_net(data), time.monotonic())
+                    continue
                 if "seat" in data:
                     new_seats = parse_seat(data)
                     changed = seats.get(client_id) != new_seats
@@ -1594,6 +1701,7 @@ async def ws_handler(req):
     finally:
         clients.pop(sock, None)
         seats.pop(client_id, None)
+        net_reports.pop(client_id, None)
         reporter.cancel()
         pc = client_pcs.pop(client_id, None)
         client_dcs.pop(client_id, None)
@@ -1670,11 +1778,12 @@ async def start_pump(app):
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
     app["class"] = asyncio.create_task(class_guard())
+    app["autoq"] = asyncio.create_task(autoq_loop())
 
 
 async def stop_pcs(app):
     global _event_loop, _whep_session
-    tasks = [t for k in ("pump", "rumble", "class") if (t := app.get(k)) is not None] + list(_bg_tasks)
+    tasks = [t for k in ("pump", "rumble", "class", "autoq") if (t := app.get(k)) is not None] + list(_bg_tasks)
     for t in tasks:
         t.cancel()
     if tasks:

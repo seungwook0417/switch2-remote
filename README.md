@@ -25,7 +25,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, sent over UDP (WebRTC DataChannel) with a WebSocket fallback.
 - **Rumble and motion**: Switch HD Rumble relayed to gamepads and phones, shake triggers, and tilt control from the phone's sensors.
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser, nothing to install on the client.
-- **Made for bad networks**: reconnects by itself, shows an unstable-network mark, and has a controller-only mode that receives no video.
+- **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, shows an unstable-network mark, and has a controller-only mode that receives no video.
 - **Stats overlay**: resolution, FPS, bitrate, delay at each step, packet loss, freezes, and input round-trip time.
 
 ## Screenshots
@@ -99,7 +99,7 @@ docker compose up -d --build --remove-orphans
 
 ## Settings
 
-The gear button opens settings. The first screen holds what you change most (quality preset, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Latency & stutter, and Display & language.
+The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Latency & stutter, and Display & language.
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md): environment variables, volumes, ports, encoding without an Intel GPU

@@ -217,6 +217,51 @@ def test_network_warning_hidden_until_bad(browser, base):
     assert shown and hidden_again
 
 
+# 가짜 영상 연결: 통계(window.__stats)를 돌려주고 다시 붙기 요청(retry) 횟수를 셈
+FAKE_VIDEO = """() => { clearTimeout(videoRetryTimer); window.__retried = 0; window.__stats = (lost, received) => new Map([
+    ['v', { type: 'inbound-rtp', kind: 'video', packetsLost: lost, packetsReceived: received }],
+    ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.04 }]]);
+  window.__cur = window.__stats(0, 0);
+  pc = { connectionState: 'connected', getStats: async () => window.__cur, retry() { window.__retried++; }, close() {} }; }"""
+STATUS = "(m) => ws.onmessage({ data: JSON.stringify({ slots: [{ state: 'connected', mode: 'pro', users: 0, pairing: false, claimed: { claimers: 0, you: false } }], ...m }) })"
+
+
+def test_auto_quality_report_notice_and_switch(browser, base):
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720}, locale="en-US")
+    page.wait_for_timeout(300)
+    page.evaluate(FAKE_VIDEO)
+    toast = "document.getElementById('slotToast').textContent"
+    hint = "document.getElementById('autoqHint').textContent"
+
+    # 5초 구간 손실·왕복 시간을 서버로 보고: 기준이 되는 첫 검사에서는 보내지 않음
+    page.evaluate("async () => { window.__sent.length = 0; await checkNet(); window.__cur = window.__stats(50, 950); await checkNet(); }")
+    nets = [json.loads(d)["net"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)]
+    assert nets == [{"loss": 0.05, "rtt": 40}]
+
+    # 처음 받은 상태는 알리지 않음. 자동으로 내려가면 새 스트림에 다시 붙고 짧게 알리며, 설정에 지금 화질을 보임
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "autoq": "on"})
+    assert page.evaluate(toast) == "" and page.evaluate("window.__retried") == 0
+    assert page.evaluate("autoqOpt.checked") and "one step" in page.evaluate(hint)
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60-low", "autoq": "on"})
+    assert page.evaluate(toast) == "Auto quality: 1080p 60fps · 6Mbps" and page.evaluate("window.__retried") == 1
+    assert "1080p 60fps · 6Mbps" in page.evaluate(hint) and page.evaluate("qualitySel.value") == "1080p60"
+
+    # 누군가 프리셋을 직접 고른 변경은 다시 붙기만 하고 알리지 않음
+    page.evaluate("hideSlotToast()")
+    page.evaluate(STATUS, {"quality": "720p60", "qualityNow": "720p60", "autoq": "on"})
+    assert page.evaluate(toast) == "" and page.evaluate("window.__retried") == 2
+    assert page.evaluate("qualitySel.value") == "720p60" and "one step" in page.evaluate(hint)
+
+    # 스위치를 끄면 서버로 보내고, 서버 값이 다른 기기에서 바뀌면 스위치에 반영
+    page.click("#settingsBtn")
+    page.evaluate("window.__sent.length = 0")
+    page.click("label[for=autoqOpt]")
+    assert [json.loads(d) for _, d in page.evaluate("window.__sent")] == [{"autoq": "off"}]
+    page.evaluate(STATUS, {"quality": "720p60", "qualityNow": "720p60", "autoq": "on"})
+    assert page.evaluate("autoqOpt.checked")
+    ctx.close()
+
+
 # 설정: 홈에는 자주 쓰는 것과 묶음 목록만, 나머지는 묶음별 화면. 화면 밖으로 넘치거나 가로 스크롤이 생기면 안 됨
 SETTINGS_FIT = """() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect();
   return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; }"""
@@ -231,7 +276,7 @@ def test_settings_home_and_pages(browser, base, size):
     page.click("#settingsBtn")
     title = page.locator("#settingsTitle")
     assert title.inner_text() == "설정" and page.evaluate(SETTINGS_FIT)
-    for cid in ("qualitySel", "statsOpt", "videoOffOpt"):  # 홈에서 바로
+    for cid in ("qualitySel", "autoqOpt", "statsOpt", "videoOffOpt"):  # 홈에서 바로
         assert page.evaluate(VISIBLE, cid)
     assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
     rows = page.locator("#settingsHome [data-page]")
@@ -316,10 +361,11 @@ def test_every_toggle_is_a_switch(browser, base):
     ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
     roles = page.evaluate("[...document.querySelectorAll('#settingsDlg input[type=checkbox]')].map((e) => e.hasAttribute('switch') && e.role === 'switch')")
     page.click("#settingsBtn")
-    page.keyboard.press("Tab")  # 닫기 → 화질 프리셋 → 통계
+    page.keyboard.press("Tab")  # 닫기 → 화질 프리셋 → 자동 화질 조절 → 통계
+    page.keyboard.press("Tab")
     page.keyboard.press("Tab")
     ring = page.evaluate("document.activeElement === statsOpt && statsOpt.matches(':focus-visible') && getComputedStyle(statsOpt).outlineStyle !== 'none' && statsOpt.offsetWidth >= 40")
     page.keyboard.press("Space")
     on = page.evaluate("statsOpt.checked")
     ctx.close()
-    assert len(roles) == 9 and all(roles) and ring and on
+    assert len(roles) == 10 and all(roles) and ring and on

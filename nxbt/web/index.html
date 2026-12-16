@@ -442,6 +442,13 @@
           <option value="720p30" data-i18n="qualityOpt_720p30">720p 30fps · 2.5Mbps (저대역)</option>
         </select>
       </div>
+      <div class="switch-block">
+        <label class="toggle-field" for="autoqOpt">
+          <span data-i18n="autoqToggle">자동 화질 조절</span>
+          <input id="autoqOpt" type="checkbox" switch checked aria-describedby="autoqHint">
+        </label>
+        <p id="autoqHint" class="slot-hint" aria-live="polite" data-i18n="autoqHint">네트워크가 불안정하면 화질을 한 단계씩 낮추고, 안정되면 고른 화질까지 되돌립니다.</p>
+      </div>
       <label class="toggle-field" for="statsOpt">
         <span data-i18n="statsToggle">통계 오버레이</span>
         <input id="statsOpt" type="checkbox" switch>
