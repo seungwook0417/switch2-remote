@@ -355,9 +355,42 @@ settingsBtn.addEventListener('click', () => {
   syncMotionUi();
   syncRumbleVisOpt();
   renderSlotsPanel(true);
+  syncSettingsSums();
   settingsDlg.showModal();
 });
 settingsClose.addEventListener('click', () => settingsDlg.close());
+// 설정 홈 ↔ 묶음별 화면. 한 번에 한 묶음만 보여 스크롤 거리와 잘못 건드릴 일을 줄임
+const settingsTitle = document.getElementById('settingsTitle');
+const settingsBack = document.getElementById('settingsBack');
+function showSettingsPage(id) {
+  const from = settingsDlg.querySelector('.page.on')?.id;
+  for (const p of settingsDlg.querySelectorAll('.page')) p.classList.toggle('on', p.id === id);
+  // 제목도 data-i18n 으로 두어 묶음 화면에서 언어를 바꿔도 따라 바뀜
+  settingsTitle.dataset.i18n = id ? settingsDlg.querySelector('.page.on > legend').dataset.i18n : 'settings';
+  settingsTitle.textContent = i18n.t(settingsTitle.dataset.i18n);
+  settingsDlg.scrollTop = 0;
+  syncSettingsSums();
+  if (settingsDlg.open) (id ? settingsBack : settingsDlg.querySelector(`[data-page="${from}"]:not([hidden])`) || settingsClose).focus();
+}
+settingsDlg.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-page]');
+  if (row) showSettingsPage(row.dataset.page);
+});
+settingsBack.addEventListener('click', () => showSettingsPage(''));
+// 홈의 항목 줄 오른쪽에 그 항목의 대표 값(선택지는 괄호 설명을 뺀 이름, 스위치는 켜짐/꺼짐)을 보임
+function syncSettingsSums() {
+  for (const el of settingsDlg.querySelectorAll('[data-sum]')) {
+    const c = document.getElementById(el.dataset.sum);
+    el.textContent = c.closest('[hidden]') ? '' // 여러 자리일 때의 컨트롤러 종류처럼 숨은 칸은 비움
+      : c.type === 'checkbox' ? t(c.checked ? 'valOn' : 'valOff') : (c.selectedOptions[0]?.textContent || '').split(' (')[0];
+  }
+}
+settingsDlg.addEventListener('change', syncSettingsSums);
+// Esc · 안드로이드 뒤로 · 바깥 탭은 묶음 화면에서 홈으로 한 단계만 (하위 대화상자와 같게)
+settingsDlg.addEventListener('cancel', (e) => {
+  if (settingsDlg.querySelector('.page.on')) { e.preventDefault(); showSettingsPage(''); }
+});
+settingsDlg.addEventListener('close', () => showSettingsPage(''));
 langSel.value = i18n.getLang();
 langSel.addEventListener('change', () => i18n.setLang(langSel.value));
 
@@ -1331,6 +1364,9 @@ function renderSlotShortcutHint(pads = getPads()) {
 function renderSlotsPanel(force = false) {
   const multi = isMultiSlot();
   if (slotsFieldset) slotsFieldset.hidden = !multi;
+  document.getElementById('navSlots').hidden = !multi;
+  queueMicrotask(syncSettingsSums); // 아래에서 자리 선택지·숨김이 바뀐 뒤의 값을 항목 줄에 반영
+  if (!multi && slotsFieldset.classList.contains('on')) showSettingsPage(''); // 자리 화면을 보던 중 1자리로 바뀌면 홈으로
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
   reconnectBtn.hidden = multi;
@@ -1720,6 +1756,7 @@ window.addEventListener('langchange', () => {
   renderSeatBar(true);
   syncFullscreenUi();
   syncMotionUi();
+  syncSettingsSums();
   if (seatDlg?.open) renderSeatPicker(true);
 });
 
@@ -2026,7 +2063,7 @@ function connectWs() {
       switchState = m.state;
       if (!Array.isArray(m.slots) && m.state !== 'connected') stopAllRumble();
     }
-    if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) modeSel.value = mode; }
+    if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) { modeSel.value = mode; syncSettingsSums(); } }
     if (m.quality && m.quality !== quality) { quality = m.quality; qualitySel.value = quality; }
     if ((m.lowlat === 'on' || m.lowlat === 'off') && m.lowlat !== lowlat) {
       lowlat = m.lowlat;

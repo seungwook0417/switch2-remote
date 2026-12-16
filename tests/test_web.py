@@ -194,3 +194,111 @@ def test_network_warning_hidden_until_bad(browser, base):
     hidden_again = page.evaluate("document.getElementById('netWarn').hidden")
     ctx.close()
     assert shown and hidden_again
+
+
+# 설정: 홈에는 자주 쓰는 것과 묶음 목록만, 나머지는 묶음별 화면. 화면 밖으로 넘치거나 가로 스크롤이 생기면 안 됨
+SETTINGS_FIT = """() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect();
+  return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; }"""
+VISIBLE = "(id) => document.getElementById(id).checkVisibility()"
+
+
+@pytest.mark.parametrize("size", [(844, 390), (390, 844), (882, 344), (829, 690)])  # 폰 가로·세로, 폴드 접힘 가로·펼침
+def test_settings_home_and_pages(browser, base, size):
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": size[0], "height": size[1]}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.click("#settingsBtn")
+    title = page.locator("#settingsTitle")
+    assert title.inner_text() == "설정" and page.evaluate(SETTINGS_FIT)
+    for cid in ("qualitySel", "statsOpt", "videoOffOpt"):  # 홈에서 바로
+        assert page.evaluate(VISIBLE, cid)
+    assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
+    rows = page.locator("#settingsHome [data-page]")
+    for i in range(rows.count()):  # 묶음마다: 들어가면 그 묶음만 보이고 제목이 바뀌며, 뒤로 누르면 홈
+        name = rows.nth(i).locator("span").first.inner_text()
+        rows.nth(i).click()
+        assert title.inner_text() == name and page.locator("#settingsDlg .page.on").count() == 1
+        assert page.evaluate(SETTINGS_FIT) and not page.evaluate(VISIBLE, "qualitySel")
+        page.click("#settingsBack")
+        assert title.inner_text() == "설정"
+    page.click('[data-page="pageLatency"]')
+    assert page.evaluate(VISIBLE, "jbufSel")
+    page.keyboard.press("Escape")  # 뒤로 한 단계 = 홈, 한 번 더 = 닫힘
+    assert page.evaluate("settingsDlg.open") and page.evaluate(VISIBLE, "qualitySel")
+    page.keyboard.press("Escape")
+    assert not page.evaluate("settingsDlg.open")
+    page.click("#settingsBtn")  # 묶음 화면에서 닫아도 다음엔 홈부터, 슬라이더 하위 화면도 그대로
+    page.click('[data-page="pageController"]')
+    page.click("#deadzoneBtn")
+    assert page.evaluate("deadzoneDlg.open")
+    page.click("#deadzoneBack")
+    page.click("#settingsClose")
+    page.click("#settingsBtn")
+    assert page.evaluate(VISIBLE, "qualitySel")
+    page.click("#tpLayoutBtn")
+    assert page.evaluate("document.getElementById('tpLayoutDlg').open")
+    ctx.close()
+
+
+def test_settings_title_follows_language(browser, base):
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.click("#settingsBtn")
+    page.click('[data-page="pageDisplay"]')
+    page.select_option("#langSel", "en")
+    title = page.locator("#settingsTitle").inner_text()
+    ctx.close()
+    assert title == "Display & language"
+
+
+def test_every_i18n_key_in_page_exists(browser, base):
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
+    missing = page.evaluate("""(() => { const keys = [...document.querySelectorAll('[data-i18n], [data-i18n-aria]')]
+      .flatMap((e) => [e.dataset.i18n, e.dataset.i18nAria]).filter(Boolean);
+      return ['ko', 'en'].flatMap((l) => { i18n.setLang(l); return keys.filter((k) => !i18n.has(k) || t(k) === k).map((k) => l + ':' + k); }); })()""")
+    ctx.close()
+    assert missing == []
+
+
+SUMS = "Object.fromEntries([...document.querySelectorAll('#settingsHome [data-sum]')].map((e) => [e.dataset.sum, e.textContent]))"
+
+
+def test_settings_rows_show_current_values(browser, base):
+    """항목 줄 오른쪽 값: 처음 값, 바꾸면 바로, 언어를 바꿔도 따라감. 좁은 화면에서는 줄 밖으로 넘치지 않음."""
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": 882, "height": 344}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.click("#settingsBtn")
+    first = page.evaluate(SUMS)
+    page.click('[data-page="pageLatency"]')
+    page.select_option("#jbufSel", "40")
+    page.click("#settingsBack")
+    page.click('[data-page="pageKeyboard"]')
+    page.click("label[for=kbdOpt]")
+    page.click("#settingsBack")
+    changed = page.evaluate(SUMS)
+    page.click('[data-page="pageDisplay"]')
+    page.select_option("#langSel", "en")
+    page.click("#settingsBack")
+    en = page.evaluate(SUMS)
+    page.evaluate("document.querySelector('[data-sum=langSel]').textContent = 'x'.repeat(200)")
+    fits = page.evaluate("""[...document.querySelectorAll('#settingsHome .nav-row')].every((r) => r.scrollWidth <= r.clientWidth
+      && r.getBoundingClientRect().height < 60)""") and page.evaluate(SETTINGS_FIT)
+    ctx.close()
+    assert first == {"deviceSeatSel": "미선택", "mode": "", "motionOpt": "꺼짐", "kbdOpt": "켜짐", "jbufSel": "자동", "langSel": "한국어"}
+    assert changed["jbufSel"] == "40ms" and changed["kbdOpt"] == "꺼짐"
+    assert en["kbdOpt"] == "Off" and en["motionOpt"] == "Off" and en["langSel"] == "English"
+    assert fits
+
+
+def test_every_toggle_is_a_switch(browser, base):
+    """켜기/끄기 칸은 모두 스위치(체크박스 의미 유지 + role=switch), 키보드로 바꾸면 저장까지."""
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
+    roles = page.evaluate("[...document.querySelectorAll('#settingsDlg input[type=checkbox]')].map((e) => e.hasAttribute('switch') && e.role === 'switch')")
+    page.click("#settingsBtn")
+    page.keyboard.press("Tab")  # 닫기 → 화질 프리셋 → 통계
+    page.keyboard.press("Tab")
+    ring = page.evaluate("document.activeElement === statsOpt && statsOpt.matches(':focus-visible') && getComputedStyle(statsOpt).outlineStyle !== 'none' && statsOpt.offsetWidth >= 40")
+    page.keyboard.press("Space")
+    on = page.evaluate("statsOpt.checked")
+    ctx.close()
+    assert len(roles) == 9 and all(roles) and ring and on
