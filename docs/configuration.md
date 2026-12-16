@@ -115,6 +115,7 @@ The token above gives full control: input on every seat, settings, pairing. To l
 - The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.
 - A link is stored in the friend's browser like the admin token. Do not open a link in the browser you use as admin: it replaces the stored admin token, and you would have to open your admin address again.
-- A viewer on a watch or seat link still counts for [auto quality](usage.md#settings-panel): with several viewers the worst connection decides.
+- A player on a seat link counts for [auto quality](usage.md#settings-panel) like any viewer. A watch link does not: a spectator's bad connection never lowers the quality for the people playing.
+- One link carries up to 16 video sessions at a time; opening more closes the oldest.
 
 Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.

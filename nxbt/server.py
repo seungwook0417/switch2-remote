@@ -106,6 +106,7 @@ AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까�
 # 친구에게 줄 링크(관전 · 자리 N): TOKEN 을 켠 설치에서만 쓰임. 관리자(TOKEN 으로 들어온 사람)만 만들고 지움
 LINKS_FILE = Path("/config/links")
 MAX_LINKS = 32
+MAX_LINK_VIDEO = 16  # 링크 하나로 동시에 볼 수 있는 영상 세션 (다시 붙을 때마다 하나씩 늘어 오래된 것부터 끊김)
 ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 ADMIN_KEYS = ("pair", "reconnect", "wake", "wake_reg", "mode", "quality", "lowlat", "autoq", "link_add", "link_del")
 
@@ -390,14 +391,23 @@ async def del_link(k):
         raise ValueError("link")
     links[:] = [ln for ln in links if ln["k"] != k]
     save_cfg(links, LINKS_FILE)
-    for sock, cid in list(clients.items()):
-        if client_auth.get(cid, ADMIN)[2] == k and not sock.closed:
-            try:
-                await sock.send_str(json.dumps({"denied": True}))  # 다시 붙지 않게
-                await sock.close()
-            except (ConnectionError, RuntimeError):
-                pass
+    gone = [(sock, cid) for sock, cid in clients.items() if client_auth.get(cid, ADMIN)[2] == k]
+    for _, cid in gone:  # 입력 채널부터: 느린 소켓 닫기를 기다리는 동안 입력이 들어오지 않게
+        pc = client_pcs.pop(cid, None)
+        client_dcs.pop(cid, None)
+        if pc is not None:
+            _spawn_bg(_close_pc(pc))
+    # shortcut: 영상 세션 주소는 메모리에만 있어 nxbt 만 재시작하면 그 전에 연 영상은 못 끊음(다시 붙을 수는 없음), 필요해지면 mediamtx 세션 목록과 대조
     await _kick_whep(link_whep.pop(k, []))
+
+    async def drop(sock):
+        try:
+            await sock.send_str(json.dumps({"denied": True}))  # 다시 붙지 않게
+        except (ConnectionError, RuntimeError):
+            pass
+        await sock.close()
+
+    await asyncio.gather(*(drop(sock) for sock, _ in gone), return_exceptions=True)
 
 
 async def _kick_whep(urls):
@@ -1323,8 +1333,8 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
     """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영 (선택 m/shake 포함).
     관전 링크는 입력 없음, 자리 링크는 그 자리에만."""
     sid = parse_slot(data)
-    if who[0] != "admin" and (who[0] != "seat" or sid != who[1]):
-        return False
+    if who[0] != "admin" and (who[0] != "seat" or sid != who[1] or all(ln["k"] != who[2] for ln in links)):
+        return False  # 마지막 조건: 지워진 링크로 아직 붙어 있는 접속
     has_pad = ("b" in data or "l" in data or "r" in data)
     has_m = "m" in data
     has_shake = "shake" in data
@@ -2117,6 +2127,8 @@ async def ws_handler(req):
                         await sock.send_str(status_msg(client_id))
                     continue
                 if "net" in data:
+                    if role == "watch":  # 관전 기기의 나쁜 연결이 조작하는 사람의 화질을 낮추지 않게
+                        continue
                     net_reports[client_id] = (*parse_net(data), time.monotonic())
                     continue
                 if "seat" in data:
@@ -2201,7 +2213,9 @@ async def whep(req):
             if who[2] and r.headers.get("Location"):  # 링크로 연 영상 세션: 링크를 지울 때 끊으려고 주소를 기억
                 url = urljoin(WHEP, r.headers["Location"])
                 if any(ln["k"] == who[2] for ln in links):
-                    link_whep[who[2]] = (link_whep.get(who[2], []) + [url])[-64:]
+                    urls = link_whep.get(who[2], []) + [url]
+                    link_whep[who[2]] = urls[-MAX_LINK_VIDEO:]
+                    await _kick_whep(urls[:-MAX_LINK_VIDEO])  # 기억에서 밀려난 세션은 끊어 둠: 지울 때 못 끊는 영상이 남지 않게
                 else:  # 응답을 기다리는 사이에 지워진 링크
                     await _kick_whep([url])
             return web.Response(status=r.status, body=await r.read(),

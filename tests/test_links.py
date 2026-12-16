@@ -45,16 +45,21 @@ def test_links_need_admin_token_and_persist(env, monkeypatch):
     assert server.auth(_req(k=watch)) == server.ADMIN
 
 
-def test_watch_link_has_no_input_no_seat_no_settings(env):
-    fake, watch, _ = env
+def test_watch_link_has_no_input_no_seat_no_settings(env, monkeypatch):
+    fake, watch, seat1 = env
+    nets = []
+    monkeypatch.setattr(server, "parse_net", lambda data: nets.append(data) or (True, True))
     server.slots[0].addrs = ["AA:BB:CC:DD:EE:FF"]
     created = len(fake.created)
-    sent = _run_ws([PRESS, {**PRESS, "s": 1}, {"m": [0, 0, 1, 0, 0, 0]}, {"seat": [0, 1]}, {"dc_offer": {"type": "offer", "sdp": "v=0"}},
+    sent = _run_ws([PRESS, {**PRESS, "s": 1}, {"m": [0, 0, 1, 0, 0, 0]}, {"seat": [0, 1]}, {"net": {"loss": 0.5, "rtt": 900}}, {"dc_offer": {"type": "offer", "sdp": "v=0"}},
                     {"quality": "720p30"}, {"lowlat": "off"}, {"autoq": "off"}, {"mode": "joycon_l"},
                     {"pair": True}, {"reconnect": True}, {"wake": True}, {"wake_reg": True}], _req(k=watch))
     st = _status(sent)
     assert st["role"] == "watch" and "own" not in st
     assert fake.sent == [] and not server.inputs and not server.imu_samples
+    assert nets == []  # 관전의 네트워크 보고는 자동 화질에 안 들어감 (자리 링크는 들어감)
+    _run_ws([{"net": {"loss": 0.5, "rtt": 900}}], _req(k=seat1))
+    assert len(nets) == 1
     assert all(s["claimed"]["claimers"] == 0 and s["users"] == 0 for s in st["slots"])
     assert (st["quality"], st["lowlat"], st["autoq"]) == ("1080p60", "on", "on")
     assert len(fake.created) == created and not server.slots[0].pair and server.slots[0].mode == "pro"
@@ -76,6 +81,7 @@ def test_seat_link_plays_only_its_seat(env):
     assert server.apply_client_input(9, {**PRESS, "s": 0}, who=("seat", 1, seat1)) is False
     assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("seat", 1, seat1)) is True
     assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("watch", None, "x")) is False
+    assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("seat", 1, "deleted-link-token")) is False
 
 
 def test_whep_ice_for_any_link_diag_admin_only(env, monkeypatch):
@@ -127,6 +133,11 @@ def test_whep_ice_for_any_link_diag_admin_only(env, monkeypatch):
     # 링크를 지우면: 그 링크의 영상 세션을 끊고, 토큰은 더는 통하지 않음
     asyncio.run(server.del_link(watch))
     assert deleted == ["http://127.0.0.1:8889/switch/whep/sess-1"] and watch not in server.link_whep
+    # 한 링크로 영상을 계속 새로 열면 오래된 세션부터 끊음 (기억 못 하는 세션이 남지 않게)
+    del deleted[:]
+    for _ in range(server.MAX_LINK_VIDEO):
+        asyncio.run(server.whep(req(seat1)))
+    assert len(server.link_whep[seat1]) == server.MAX_LINK_VIDEO and len(deleted) == 1
     assert asyncio.run(server.whep(req(watch)))["status"] == 401
     assert _run_ws([PRESS], _req(k=watch)) == [{"denied": True}]
     assert server.load_links() == [{"k": seat1, "role": "seat", "slot": 1}]

@@ -7,7 +7,7 @@
 - TURN credentials reach the browser only through `/ice`, which requires the access token and refuses other sites
 
 ### Sharing
-- Watch and seat links (Settings → Share Links, only when `TOKEN` is set): the admin, who opened the page with `TOKEN`, creates a link that only watches (video and sound, no input, takes no seat) or one that plays a single seat. Neither can change quality, low-latency encoding, auto quality, controller type, pairing, reconnect, or wake, and neither can read `/diag`. The server checks the role on every request; the page also hides what a link cannot use
+- Watch and seat links (Settings → Share Links, only when `TOKEN` is set): the admin, who opened the page with `TOKEN`, creates a link that only watches (video and sound, no input, takes no seat) or one that plays a single seat. Neither can change quality, low-latency encoding, auto quality, controller type, pairing, reconnect, or wake, and neither can read `/diag`. A watch link's connection does not count for auto quality. The server checks the role on every request; the page also hides what a link cannot use
 - Deleting a link disconnects everyone using it. Links are stored in `/config/links`. Without `TOKEN` nothing changes: everyone is an admin and there are no links
 
 ### Video and audio
