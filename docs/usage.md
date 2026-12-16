@@ -10,6 +10,27 @@
 - **Input behavior**: The client prefers an unordered, no-retransmit WebRTC DataChannel (UDP via `aiortc`) and falls back to WebSocket (`/ws`) automatically. Return-to-neutral packets and 100 ms keepalives are also sent over WebSocket (deduplicated by sequence number) so a lost UDP packet cannot leave buttons held. On the bridge, incoming inputs are applied immediately to NXBT, while a 120 Hz loop maintains held packets and resets to neutral if no input arrives for 0.3 seconds. Window blur or tab switching also clears active touch and keyboard state. For sticks, non-zero input takes priority in order: touch → keyboard → gamepad.
 - **Top buttons and status line**: During play on landscape phones, tablets, and PC windows, the top buttons, status line, and seat bar hide after 3 seconds and return on a tap, click, mouse move, or state change; the first tap only reveals them. On screens where the controller sits below the video, they move off the picture and stay visible. A small **Unstable network** mark appears at the top left when video packet loss reaches 2%, or video or input round-trip time reaches 150 ms (checked every 5 seconds, even with the stats overlay off). Video quality is not changed automatically.
 
+## iPad + DualSense
+
+The recommended way to play: pair a DualSense with the iPad (hold **PS + Create** until the light bar flashes, then select it in **Settings → Bluetooth**; iPadOS 14.5 or later), open the page in Safari over HTTPS, and press any button on the controller.
+
+| DualSense | Switch |
+|---|---|
+| Cross / Circle / Square / Triangle | `B` / `A` / `Y` / `X` (by position; **Swap A/B layout** makes it `A` / `B` / `X` / `Y`) |
+| L1 / R1 | `L` / `R` |
+| L2 / R2 | `ZL` / `ZR` |
+| Create / Options | `−` / `+` |
+| L3 / R3, D-pad, sticks | Same |
+| Create + Options | `HOME` |
+| Create + R3 (hold) | Shake |
+
+Known limits on iPad:
+
+- **PS button**: iPadOS uses it for its own functions, so use **Create + Options** for HOME.
+- **Capture**: no controller button. Show the on-screen controller with the top-right controller button and tap Capture there.
+- **Rumble**: not supported, because WebKit has no `vibrationActuator` on iPadOS ([WebKit bug 263022](https://bugs.webkit.org/show_bug.cgi?id=263022)). Visual rumble feedback turns on instead.
+- **Motion**: the DualSense gyro cannot be read by a browser. Shake works with **Create + R3**; tilt control uses the iPad's own sensors, not the controller's.
+
 ## Settings Panel
 
 Open settings from the gear button at the top right. The first screen (home) holds the settings you change most, followed by a list of sections; each section row shows its current value and opens its own screen. Back (`Esc`, Android back, or a tap outside) returns from a section to home. On wide screens (phone in landscape, unfolded foldable) home uses two columns.
