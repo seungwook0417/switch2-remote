@@ -35,7 +35,7 @@ services:
     build: ./encoder
     network_mode: host
     devices:
-      - /dev/video0
+      - ${VIDEO_DEVICE:-/dev/video0}
       - /dev/dri
       - /dev/snd
     environment:
