@@ -8,6 +8,10 @@ const seatRadios = document.getElementById('seatRadios');
 const seatHelpBtn = document.getElementById('seatHelpBtn');
 const slotToast = document.getElementById('slotToast');
 const startBtn = document.getElementById('start');
+const fsToggle = document.getElementById('fsToggle');
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(navigator.userAgent);
 
 function readStorage(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -150,24 +154,35 @@ async function startVideo() {
   pc = me;
   const unsync = avUnsync;
   const stream = new MediaStream();
-  const audioStream = unsync && audio ? new MediaStream() : null;
-  video.srcObject = stream;
+  let audioStream = null;
+  // 빈 MediaStream 을 load 전에 srcObject 에 미리 할당하면 Chromium 에서 <audio> readyState=0 이 풀리지 않아
+  // 문서 load 이벤트(탭 로딩 스피너)가 영구 지연되므로 첫 트랙 수신 시점에 srcObject 를 연결
+  if (video.srcObject) video.srcObject = null;
   if (audio) {
-    audio.srcObject = audioStream;
+    if (audio.srcObject) audio.srcObject = null;
     audio.muted = video.muted;
     audio.volume = video.volume;
-    if (audioStream && document.body.classList.contains('playing')) audio.play().catch(() => {});
   }
   me.addTransceiver('video', { direction: 'recvonly' });
   me.addTransceiver('audio', { direction: 'recvonly' });
   me.ontrack = (e) => {
+    if (pc !== me) return;
     if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
     if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
-    if (audioStream && e.track.kind === 'audio') {
-      audioStream.addTrack(e.track);
+    if (unsync && audio && e.track.kind === 'audio') {
+      if (!audioStream) {
+        audioStream = new MediaStream([e.track]);
+        audio.srcObject = audioStream;
+      } else {
+        audioStream.addTrack(e.track);
+      }
       if (document.body.classList.contains('playing')) audio.play().catch(() => {});
     } else {
       stream.addTrack(e.track);
+      if (video.srcObject !== stream) {
+        video.srcObject = stream;
+        if (document.body.classList.contains('playing')) video.play().catch(() => {});
+      }
     }
   };
   const retry = () => { if (pc !== me) return; restartVideo(2000); };
@@ -257,6 +272,7 @@ const motionHelpClose = document.getElementById('motionHelpClose');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
 const avUnsyncOpt = document.getElementById('avUnsyncOpt');
+const autoFullscreenOpt = document.getElementById('autoFullscreenOpt');
 const statsOpt = document.getElementById('statsOpt');
 
 // 네이티브 <input type="checkbox" switch> 미지원 브라우저(Chromium/Firefox)용 role="switch" + CSS 폴백
@@ -281,6 +297,7 @@ settingsBtn.addEventListener('click', () => {
   if (quality) qualitySel.value = quality;
   if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
   if (avUnsyncOpt) avUnsyncOpt.checked = avUnsync;
+  syncFullscreenUi();
   syncMotionUi();
   syncRumbleVisOpt();
   renderSlotsPanel(true);
@@ -1572,6 +1589,7 @@ window.addEventListener('langchange', () => {
   renderStats();
   renderSlotsPanel(true);
   renderSeatBar(true);
+  syncFullscreenUi();
   syncMotionUi();
   if (seatDlg?.open) renderSeatPicker(true);
 });
@@ -1918,9 +1936,6 @@ let pendingStickTimer = null;
 //     gx = 앞축 회전(우측 롤+) = +gsy, gy = 왼축 회전(앞숙임+) = -gsx, gz = 위축 회전(좌회전+) = +gsz
 const G_ACCEL = 9.80665;
 const IMU_REST_SAMPLE = [0, 0, 1, 0, 0, 0];
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isAndroid = /Android/i.test(navigator.userAgent);
 const canUseMotion = () => Boolean(window.isSecureContext) && typeof DeviceMotionEvent !== 'undefined';
 
 let motionOn = false;
@@ -2464,6 +2479,90 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('blur', sendNeutral);
 
+// --- PC 창모드 · 전체 화면 전환 · 시작 시 전체화면 설정 ---
+// PC(포인터 fine + hover, 모바일 OS 제외)에서는 창모드가 기본, 모바일/터치는 시작 시 전체화면 기본
+const isDesktopEnv = () => Boolean(window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches) && !isIOS && !isAndroid;
+const canFullscreen = () => Boolean(
+  (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true) &&
+  (typeof document.documentElement.requestFullscreen === 'function' ||
+   typeof document.documentElement.webkitRequestFullscreen === 'function')
+);
+const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+let autoFullscreenPref = readStorage('autoFullscreen'); // '1' | '0' | null(기기 기본)
+if (autoFullscreenPref !== '1' && autoFullscreenPref !== '0') autoFullscreenPref = null;
+
+function isAutoFullscreenOn() {
+  if (autoFullscreenPref === '1') return true;
+  if (autoFullscreenPref === '0') return false;
+  return !isDesktopEnv();
+}
+
+function syncStartBtnLabel() {
+  if (!startBtn) return;
+  const key = isAutoFullscreenOn() && canFullscreen() ? 'start' : 'startWindowed';
+  startBtn.dataset.i18n = key;
+  startBtn.textContent = t(key);
+}
+
+function syncFullscreenUi() {
+  const supported = canFullscreen();
+  if (fsToggle) {
+    fsToggle.hidden = !supported;
+    fsToggle.setAttribute('aria-pressed', String(isFullscreen()));
+  }
+  if (autoFullscreenOpt) {
+    autoFullscreenOpt.disabled = !supported;
+    autoFullscreenOpt.checked = supported && isAutoFullscreenOn();
+  }
+  syncStartBtnLabel();
+}
+
+async function enterFullscreen() {
+  if (!canFullscreen() || isFullscreen()) return false;
+  try {
+    if (typeof document.documentElement.requestFullscreen === 'function') {
+      await document.documentElement.requestFullscreen();
+      return true;
+    }
+    if (typeof document.documentElement.webkitRequestFullscreen === 'function') {
+      document.documentElement.webkitRequestFullscreen();
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function toggleFullscreen() {
+  if (!canFullscreen()) return false;
+  try {
+    if (isFullscreen()) {
+      const p = document.exitFullscreen?.() ?? document.webkitExitFullscreen?.();
+      Promise.resolve(p).catch(() => {});
+    } else {
+      const p = document.documentElement.requestFullscreen?.() ?? document.documentElement.webkitRequestFullscreen?.();
+      Promise.resolve(p).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+window.toggleFullscreen = toggleFullscreen;
+
+fsToggle?.addEventListener('click', (e) => {
+  toggleFullscreen();
+  // 포인터 클릭 후 포커스가 남으면 Enter(Switch A)가 전체화면 버튼을 다시 누르므로 포인터 클릭만 해제
+  if (e.detail > 0) fsToggle.blur();
+});
+autoFullscreenOpt?.addEventListener('change', () => {
+  autoFullscreenPref = autoFullscreenOpt.checked ? '1' : '0';
+  writeStorage('autoFullscreen', autoFullscreenPref);
+  syncStartBtnLabel();
+});
+document.addEventListener('fullscreenchange', syncFullscreenUi);
+document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+
 startBtn.addEventListener('click', async () => {
   video.muted = false;
   if (audio) audio.muted = false;
@@ -2471,7 +2570,7 @@ startBtn.addEventListener('click', async () => {
   if (audio?.srcObject) audio.play().catch(() => {});
   document.body.classList.add('playing');
   wakeSeatBar();
-  await document.documentElement.requestFullscreen?.().catch(() => {});
+  if (isAutoFullscreenOn()) await enterFullscreen();
   lockAndroidLandscape();
   await navigator.wakeLock?.request('screen').catch(() => {});
   maybePromptSeat();
@@ -2479,6 +2578,7 @@ startBtn.addEventListener('click', async () => {
 });
 
 applyDeadzone(deadzonePct, false);
+syncFullscreenUi();
 syncMotionUi();
 syncRumbleVisOpt();
 setStatsEnabled(statsOn, false);

@@ -8,6 +8,8 @@ Self-hosted browser (PWA) remote play for Nintendo Switch 2 using WebRTC video s
 
 <p align="center"><img src="docs/images/tablet.png" alt="Playing a Switch 2 game in a tablet browser with the on-screen controller" width="820"></p>
 
+> **No custom firmware, no console modification.** It works with a stock Switch 2 on its official firmware: video comes from the HDMI output through a capture card, and input arrives as a regular Bluetooth controller. Nothing is installed on the Switch.
+
 - Emulates a Pro Controller or sideways Joy-Con L/R directly over Bluetooth via NXBT (no external receiver needed), with multi-player seat switching up to 4 adapters
 - Streams 1080p60 HDMI (`nv12` / `yuyv422` / `mjpeg` auto-detected) and 10 ms Opus USB audio over WebRTC (Intel VAAPI H.264 + Opus via mediamtx WHEP), with low-latency encoding and A/V unsync options
 - Supports physical gamepads (250 Hz polling), a customizable on-screen touch controller, and keyboard input over WebRTC DataChannel (UDP) with WebSocket fallback

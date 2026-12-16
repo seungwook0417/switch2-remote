@@ -28,7 +28,7 @@
   }
   /* --- 왼쪽 위 상태 줄과 통계 오버레이 --- */
   #hud { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top));
-         max-width: calc(100vw - 120px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+         max-width: calc(100vw - 172px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
          display: flex; flex-direction: column; align-items: flex-start; gap: 4px; z-index: 2; pointer-events: none; }
   #status { padding: 4px 8px; border-radius: 4px; background: rgb(0 0 0 / .6); font-size: 12px; font-variant-numeric: tabular-nums;
             overflow-wrap: anywhere; }
@@ -46,11 +46,13 @@
                 z-index: 2; display: flex; gap: 8px; }
   #topActions button { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
                        border: 1px solid #555; border-radius: 8px; background: rgb(0 0 0 / .6); color: #ccc; cursor: pointer; }
-  #tpToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
+  #tpToggle[aria-pressed="true"], #fsToggle[aria-pressed="true"] { color: #fff; border-color: #999; }
+  #fsToggle .icon-exit, #fsToggle[aria-pressed="true"] .icon-enter { display: none; }
+  #fsToggle[aria-pressed="true"] .icon-exit { display: block; }
   /* --- 상단 중앙 자리 전환 바 (2자리 이상일 때만 표시) --- */
   #seatBar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2;
              display: inline-flex; align-items: center; gap: 3px; padding: 4px;
-             max-width: calc(100vw - 236px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+             max-width: calc(100vw - 340px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
              box-sizing: border-box; border: 1px solid rgb(255 255 255 / .2); border-radius: 11px;
              background: rgb(14 14 14 / .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
              opacity: .94; }
@@ -342,6 +344,10 @@
   <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
   </button>
+  <button id="fsToggle" type="button" data-i18n-aria="fullscreen" aria-label="전체 화면" aria-pressed="false" aria-keyshortcuts="Shift+F Alt+Enter">
+    <svg class="icon-enter" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+    <svg class="icon-exit" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
+  </button>
   <button id="settingsBtn" type="button" data-i18n-aria="settings" aria-label="설정">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
   </button>
@@ -476,6 +482,10 @@
   </fieldset>
   <fieldset>
     <legend data-i18n="secDisplay">화면</legend>
+    <label class="toggle-field" for="autoFullscreenOpt">
+      <span data-i18n="autoFullscreen">시작할 때 전체화면</span>
+      <input id="autoFullscreenOpt" type="checkbox" switch>
+    </label>
     <label class="toggle-field" for="statsOpt">
       <span data-i18n="statsToggle">통계 오버레이</span>
       <input id="statsOpt" type="checkbox">
