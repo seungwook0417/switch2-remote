@@ -22,7 +22,7 @@
 ## Volumes and Ports
 
 - **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type/pairing state (`switch2-remote.json`).
-- **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), and detected capture format cache (`/config/capture_format_detected`). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
+- **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset the encoder is running (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), the preset picked in settings (`/config/quality-user`, the ceiling for auto quality), the auto quality toggle (`/config/autoq`: `on` / `off`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), and detected capture format cache (`/config/capture_format_detected`). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
 - **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only unless `ICE_URL` is set). RTSP (`127.0.0.1:8554`) and mediamtx WHEP (`127.0.0.1:8889`) stay on loopback. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
 
 ## Without an Intel GPU

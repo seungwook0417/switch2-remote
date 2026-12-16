@@ -345,6 +345,8 @@ const motionHelpDlg = document.getElementById('motionHelpDlg');
 const motionHelpClose = document.getElementById('motionHelpClose');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
+const autoqOpt = document.getElementById('autoqOpt');
+const autoqHint = document.getElementById('autoqHint');
 const avUnsyncOpt = document.getElementById('avUnsyncOpt');
 const videoOffOpt = document.getElementById('videoOffOpt');
 const autoFullscreenOpt = document.getElementById('autoFullscreenOpt');
@@ -370,6 +372,7 @@ settingsBtn.addEventListener('click', () => {
   window.resetTouchInput?.();
   langSel.value = i18n.getLang();
   if (quality) qualitySel.value = quality;
+  syncAutoqUi();
   if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
   if (avUnsyncOpt) avUnsyncOpt.checked = avUnsync;
   syncFullscreenUi();
@@ -432,6 +435,8 @@ let ws;
 let switchState = 'unknown';
 let mode = null;
 let quality = null;
+let qualityNow = null; // 인코더가 지금 쓰는 프리셋: 자동 조절로 내려가 있으면 quality 와 다름
+let autoq = null;
 let lowlat = null;
 let slotsInfo = []; // [{ state, mode, users, pairing, claimed }, ...]
 let youId = null;
@@ -1100,7 +1105,7 @@ function hideSlotToast() {
   }
   slotToast.textContent = '';
 }
-function showSlotToast(text) {
+function showSlotToast(text, ms = 1000) {
   if (!slotToast || document.querySelector('dialog[open]')) return;
   clearTimeout(toastTimer);
   if (supportsPopover) {
@@ -1109,7 +1114,7 @@ function showSlotToast(text) {
     slotToast.classList.add('show');
   }
   slotToast.textContent = text;
-  toastTimer = setTimeout(hideSlotToast, 1000);
+  toastTimer = setTimeout(hideSlotToast, ms);
 }
 
 function openConfirm({ title, msg, okLabel, action }) {
@@ -1413,6 +1418,20 @@ qualitySel.addEventListener('change', () => {
   ws.send(JSON.stringify({ quality: qualitySel.value }));
   // 인코더 재시작 직후 새 스트림에 바로 붙도록 한 번 재연결 유도
   pc?.retry();
+});
+
+// 자동 화질 조절: 서버가 모든 시청 기기의 보고(checkNet)를 보고 프리셋을 내리고 올림. 스위치는 서버 설정이라 모든 기기에 같이 적용
+function qualityLabel(q) { return t(`qualityOpt_${q.replace('-', '_')}`).split(' (')[0]; }
+function syncAutoqUi() {
+  autoqOpt.checked = (autoq ?? 'on') === 'on';
+  const lowered = autoqOpt.checked && quality && qualityNow && qualityNow !== quality;
+  autoqHint.textContent = lowered ? t('autoqNow', { q: qualityLabel(qualityNow) }) : t('autoqHint');
+}
+autoqOpt.addEventListener('change', () => {
+  if (ws?.readyState !== WebSocket.OPEN) { syncAutoqUi(); return; }
+  autoq = autoqOpt.checked ? 'on' : 'off';
+  ws.send(JSON.stringify({ autoq }));
+  syncAutoqUi();
 });
 
 lowlatOpt?.addEventListener('change', () => {
@@ -1752,7 +1771,12 @@ async function checkNet() {
     else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
   });
   const same = netPrev && netPrev.pc === cur;
-  netWarnEl.hidden = !isNetBad(same ? Math.max(0, lost - netPrev.lost) : 0, same ? Math.max(0, received - netPrev.received) : 0, videoRtt, inputRtt);
+  const dLost = same ? Math.max(0, lost - netPrev.lost) : 0, dRecv = same ? Math.max(0, received - netPrev.received) : 0;
+  netWarnEl.hidden = !isNetBad(dLost, dRecv, videoRtt, inputRtt);
+  // 자동 화질 조절용 보고: 같은 연결에서 5초 구간을 잰 경우만 (다시 연결한 직후의 첫 값은 보내지 않음)
+  if (same && cur && dLost + dRecv > 0 && ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ net: { loss: dLost / (dLost + dRecv), rtt: Number.isFinite(videoRtt) ? Math.round(videoRtt) : null } }));
+  }
   netPrev = report ? { pc: cur, lost, received } : null;
 }
 setInterval(checkNet, 5000);
@@ -1780,6 +1804,7 @@ window.addEventListener('langchange', () => {
   renderSeatBar(true);
   syncFullscreenUi();
   syncMotionUi();
+  syncAutoqUi();
   syncSettingsSums();
   if (seatDlg?.open) renderSeatPicker(true);
 });
@@ -2088,7 +2113,19 @@ function connectWs() {
       if (!Array.isArray(m.slots) && m.state !== 'connected') stopAllRumble();
     }
     if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) { modeSel.value = mode; syncSettingsSums(); } }
-    if (m.quality && m.quality !== quality) { quality = m.quality; qualitySel.value = quality; }
+    const picked = Boolean(m.quality) && m.quality !== quality; // 누군가 프리셋을 직접 고름
+    if (picked) { quality = m.quality; qualitySel.value = quality; syncAutoqUi(); }
+    if ((m.autoq === 'on' || m.autoq === 'off') && m.autoq !== autoq) { autoq = m.autoq; syncAutoqUi(); }
+    if (m.qualityNow && m.qualityNow !== qualityNow) {
+      const first = qualityNow === null;
+      qualityNow = m.qualityNow;
+      syncAutoqUi();
+      if (!first) {
+        pc?.retry(); // 인코더가 다시 시작함: 멈춤 감지(3초)를 기다리지 않고 새 스트림에 붙음
+        // 자동으로 바뀐 경우만 알림 (직접 고른 프리셋으로 바뀐 것은 알리지 않음)
+        if (!picked) showSlotToast(t('toastAutoq', { q: qualityLabel(qualityNow) }), 3000);
+      }
+    }
     if ((m.lowlat === 'on' || m.lowlat === 'off') && m.lowlat !== lowlat) {
       lowlat = m.lowlat;
       if (lowlatOpt) lowlatOpt.checked = lowlat === 'on';

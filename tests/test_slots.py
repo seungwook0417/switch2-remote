@@ -167,6 +167,9 @@ def _setup_env(tmp):
     server.CFG = bt_dir / "switch2-remote.json"
     server.QUALITY_FILE = tmp / "quality"
     server.LOWLAT_FILE = tmp / "lowlat"
+    server.QUALITY_USER_FILE = tmp / "quality-user"
+    server.AUTOQ_FILE = tmp / "autoq"
+    server.autoq_reset()
     os.environ.pop("PAIR", None)
     os.environ.pop("SLOTS", None)
     return bt_dir, sys_bt
@@ -463,6 +466,111 @@ def test_lowlat_setting_and_dc_fallback():
         assert sent_msgs == [{"dc_unavailable": True}]
 
 
+def _run_autoq(t0, sec, reports):
+    """가짜 통계로 sec 초 동안 1초마다 자동 조절을 돌림. reports: {client_id: (손실 비율, 왕복 시간 ms)} — 5초마다 보고."""
+    for i in range(int(sec)):
+        now = t0 + i
+        if i % 5 == 0:
+            for cid, (loss, rtt) in reports.items():
+                server.net_reports[cid] = (*server.parse_net({"net": {"loss": loss, "rtt": rtt}}), now)
+        server.autoq_tick(now)
+    return t0 + sec
+
+
+def test_auto_quality_steps():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        GOOD, LOSSY, FAR = (0.0, 30), (0.05, 30), (0.0, 200)
+        server.set_quality("1080p60-low")
+        status = lambda: json.loads(server.status_msg())  # noqa: E731
+
+        # 좋으면 그대로, 손실이 15초 못 미치게 이어지면 그대로
+        t = _run_autoq(0.0, 120, {1: GOOD})
+        t = _run_autoq(t, 14, {1: LOSSY})
+        assert server.read_quality() == "1080p60-low"
+        t = _run_autoq(t, 30, {1: GOOD})  # 잠깐 나빴다 좋아지면 처음부터 다시 잼
+        t = _run_autoq(t, 14, {1: LOSSY})
+        assert server.read_quality() == "1080p60-low"
+
+        # 손실이 이어지면 한 단계씩 내림. 고른 프리셋(quality)은 그대로, 지금 프리셋(qualityNow)만 바뀜
+        t = _run_autoq(t, 5, {1: LOSSY})
+        assert server.read_quality() == "720p60"
+        assert (status()["quality"], status()["qualityNow"], status()["autoq"]) == ("1080p60-low", "720p60", "on")
+        t = _run_autoq(t, 20, {1: LOSSY})
+        assert server.read_quality() == "720p30"
+        t = _run_autoq(t, 60, {1: LOSSY})  # 가장 낮은 프리셋 아래로는 안 내려감
+        assert server.read_quality() == "720p30"
+
+        # 60초 좋으면 한 단계씩 올리되 고른 프리셋보다 높이지 않음
+        t = _run_autoq(t, 55, {1: GOOD})
+        assert server.read_quality() == "720p30"
+        t = _run_autoq(t, 10, {1: GOOD})
+        assert server.read_quality() == "720p60"
+        t = _run_autoq(t, 65, {1: GOOD})
+        assert server.read_quality() == "1080p60-low"
+        t = _run_autoq(t, 600, {1: GOOD})
+        assert server.read_quality() == "1080p60-low"
+
+        # 반복 방지: 올린 직후 다시 내려가면 다음 올림은 두 배(120초) 기다림
+        t = _run_autoq(t, 20, {1: LOSSY})
+        assert server.read_quality() == "720p60"
+        t = _run_autoq(t, 65, {1: GOOD})
+        assert server.read_quality() == "1080p60-low"
+        t = _run_autoq(t, 20, {1: LOSSY})
+        assert server.read_quality() == "720p60" and server._autoq["up_wait"] == 120
+        t = _run_autoq(t, 100, {1: GOOD})
+        assert server.read_quality() == "720p60"
+        t = _run_autoq(t, 30, {1: GOOD})
+        assert server.read_quality() == "1080p60-low"
+
+        # 왕복 시간만 길면(손실 없음) 고른 프리셋에서 한 단계까지만 내리고, 긴 동안은 올리지 않음
+        t = _run_autoq(t, 300, {1: FAR})
+        assert server.read_quality() == "720p60"
+
+        # 직접 프리셋을 고르면 바로 그 프리셋으로, 잘못된 보고는 거부
+        server.set_quality("1080p60")
+        assert server.read_quality() == "1080p60" and server._autoq["up_wait"] == server.AUTOQ_UP_SEC
+        for bad in ({"net": 1}, {"net": {"loss": 2}}, {"net": {"loss": True}}, {"net": {"loss": 0.1, "rtt": "x"}}, {"net": {"rtt": 5}}):
+            try:
+                server.parse_net(bad)
+                assert False, f"잘못된 net 허용됨: {bad!r}"
+            except (ValueError, TypeError, KeyError):
+                pass
+
+
+def test_auto_quality_viewers_and_switch():
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        GOOD, LOSSY = (0.0, 30), (0.05, 30)
+        assert server.read_autoq() == "on"  # 기본값 켬
+
+        # 여러 명이 보면 가장 나쁜 기기 기준: 한 명만 나빠도 내리고, 그 기기가 좋아져야 올림
+        t = _run_autoq(0.0, 20, {1: GOOD, 2: LOSSY, 3: GOOD})
+        assert server.read_quality() == "1080p60-low"
+        t = _run_autoq(t, 30, {1: GOOD, 2: LOSSY, 3: GOOD})
+        assert server.read_quality() == "720p60"
+        # 나쁜 기기가 나가면(보고가 끊기면) 남은 기기 기준으로 되돌림. 아무도 안 봐도 고른 프리셋까지 돌아감
+        server.net_reports.pop(2)
+        t = _run_autoq(t, 70, {1: GOOD, 3: GOOD})
+        assert server.read_quality() == "1080p60-low"
+        t = _run_autoq(t, 70, {})
+        assert server.read_quality() == "1080p60"
+
+        # 끄면 나빠도 그대로. 내려가 있을 때 끄면 고른 프리셋으로 바로 돌아감
+        t = _run_autoq(t, 20, {1: LOSSY})
+        assert server.read_quality() == "1080p60-low"
+        server.set_autoq("off")
+        t = _run_autoq(t, 2, {1: LOSSY})
+        assert server.read_quality() == "1080p60" and json.loads(server.status_msg())["autoq"] == "off"
+        t = _run_autoq(t, 120, {1: LOSSY})
+        assert server.read_quality() == "1080p60"
+
+        # 이전 버전이 남긴 설정(quality 파일만 있음)은 그 프리셋을 고른 것으로 봄
+        server.QUALITY_USER_FILE.unlink()
+        server.QUALITY_FILE.write_text("720p60\n")
+        assert server.read_user_quality() == "720p60"
+
+
 def test_ws_handler_immediate_and_lowlat():
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
@@ -471,6 +579,8 @@ def test_ws_handler_immediate_and_lowlat():
 
         incoming = [
             json.dumps({"lowlat": "off"}),
+            json.dumps({"autoq": "off"}),
+            json.dumps({"net": {"loss": 0.5, "rtt": None}}),
             json.dumps({"b": ["A"], "l": [50, -50], "r": [0, 0], "seq": 1}),
             json.dumps({"b": ["B"], "l": [0, 0], "r": [0, 0], "seq": 1}),  # 중복 seq 무시
             json.dumps({"ping": 12.5}),
@@ -509,6 +619,8 @@ def test_ws_handler_immediate_and_lowlat():
         # lowlat=off 가 파일과 상태 회신에 반영됨
         assert server.read_lowlat() == "off"
         assert any(m.get("lowlat") == "off" for m in outgoing)
+        # autoq=off 저장, net 보고는 입력으로 처리되지 않고 연결이 끝나면 지워짐
+        assert server.read_autoq() == "off" and server.net_reports == {}
         assert any(m.get("pong") == 12.5 for m in outgoing)
         # WS 입력 1회 즉시 반영 + 연결 종료 시 중립 1회 즉시 반영 (중복 seq=1 은 무시 → 총 2회)
         assert len(fake.sent) == 2
@@ -970,6 +1082,8 @@ TESTS = [
     test_seat_claims_and_validation,
     test_immediate_input_and_seq,
     test_lowlat_setting_and_dc_fallback,
+    test_auto_quality_steps,
+    test_auto_quality_viewers_and_switch,
     test_ws_handler_immediate_and_lowlat,
     test_cross_origin_refused,
     test_pair_cancel_and_manual_reconnect,
