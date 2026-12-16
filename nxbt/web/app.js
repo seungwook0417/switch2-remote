@@ -2961,6 +2961,7 @@ function diagRows(d) {
   else add('input', 'bad', t('diagInputNone'), 'server');
   const https = location.protocol === 'https:';
   add('access', https ? 'ok' : 'warn', join(https ? 'HTTPS' : 'HTTP', d && t(d.token ? 'diagTokenOn' : 'diagTokenOff')), 'https');
+  if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
   if (d) add('version', 'ok', d.version);
   return rows;
 }

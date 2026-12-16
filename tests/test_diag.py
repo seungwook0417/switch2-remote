@@ -37,6 +37,7 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     _write(tmp_path / "SYS_RFKILL" / "rfkill0" / "hard", "0")
     _write(tmp_path / "encoder_state", "1080p60 nv12 on")
     monkeypatch.setattr(server, "TOKEN", "s3cret-token")
+    monkeypatch.setattr(server, "ICE_SERVERS", [{"urls": "turn:turn.example.net:3478", "username": "u", "credential": "p4ss"}])
     slots = server.init(nx_inst=FakeNxbt(["/org/bluez/hci0"]))
     slots[0].addrs = [SWITCH]
     server.enc_progress.datagram_received(b"frame=600\nfps=59.1\ntotal_size=N/A\nprogress=continue\n", None)
@@ -51,10 +52,10 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     assert rep["slots"] == [{"state": "connected", "mode": "pro", "pairing": False}]
     assert rep["encoder"] == {"running": True, "fps": 60.0, "preset": "1080p60", "lowlat": "on"}
     assert rep["stream"] == {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 10000, "viewers": 1}
-    assert rep["token"] is True
+    assert rep["token"] is True and rep["ice"] == "turn"
     # 버그 신고에 그대로 붙이는 내용: 주소 · MAC · 토큰이 없어야 함
     text = json.dumps(rep)
-    assert "s3cret" not in text and MAC.lower() not in text.lower() and SWITCH not in text
+    assert "s3cret" not in text and "example.net" not in text and "p4ss" not in text and MAC.lower() not in text.lower() and SWITCH not in text
     assert not re.search(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|\d+\.\d+\.\d+\.\d+", text, re.I)
 
 
@@ -66,7 +67,7 @@ def test_report_when_nothing_is_there(tmp_path, monkeypatch):
     assert rep["capture"] == {"devices": [], "format": None}
     assert rep["bluetooth"] == {"adapters": 0, "blocked": False}
     assert rep["encoder"] == {"running": False, "fps": None, "preset": None, "lowlat": None}
-    assert rep["stream"] == {"api": False} and rep["token"] is False
+    assert rep["stream"] == {"api": False} and rep["token"] is False and rep["ice"] is None
     # API 는 살아 있는데 경로가 없음(인코더가 아직 안 붙음)
     server.diag_stream({**MTX, "bytesReceived": 10}, 990.0)
     server.diag_stream({**MTX, "bytesReceived": 5010}, 991.0)
