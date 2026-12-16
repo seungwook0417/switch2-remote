@@ -441,6 +441,8 @@ let autoq = null;
 let lowlat = null;
 let slotsInfo = []; // [{ state, mode, users, pairing, claimed }, ...]
 let youId = null;
+let role = 'admin'; // 서버가 알려 줌: 'admin' | 'watch'(관전 링크) | 'seat'(자리 링크, ownSeat 에만 입력). 검사는 서버가 함
+let ownSeat = 0;
 let pendingAction = null;
 const modeLabel = (m) => t(`mode_${m}`);
 const modeKeys = (m) => t(m === 'pro' ? 'keysPro' : 'keysJoycon');
@@ -557,6 +559,7 @@ function hasSavedSeatChoice() {
 }
 
 function getSourceSlot(key) {
+  if (role === 'seat') return ownSeat;
   const count = slotCount();
   if (count <= 1) return 0;
   if (sourceSlots.has(key)) {
@@ -665,6 +668,7 @@ function primarySourceKey(pads) {
 
 function computeClaimedSeats(pads = getPads()) {
   if (!isMultiSlot()) return [];
+  if (role !== 'admin') return role === 'seat' ? [ownSeat] : [];
   if (!hasSavedSeatChoice() && (!document.body.classList.contains('playing') || seatDlg?.open)) {
     return [];
   }
@@ -1058,7 +1062,7 @@ function openSeatPicker() {
 }
 
 function maybePromptSeat() {
-  if (seatPromptDone || !isMultiSlot() || !document.body.classList.contains('playing')) return;
+  if (role !== 'admin' || seatPromptDone || !isMultiSlot() || !document.body.classList.contains('playing')) return;
   if (hasSavedSeatChoice() || document.querySelector('dialog[open]')) return;
   openSeatPicker();
 }
@@ -1533,6 +1537,8 @@ modeDlg.addEventListener('close', () => {
     } else {
       modeSel.value = mode ?? 'pro';
     }
+  } else if (action.type === 'linkDel') {
+    if (ok) ws.send(JSON.stringify({ link_del: action.value }));
   } else if (action.type === 'pair' && ok) {
     ws.send(JSON.stringify(isMultiSlot() ? { pair: true, s: sid } : { pair: true }));
     if (settingsDlg.open) settingsDlg.close();
@@ -2275,6 +2281,13 @@ function connectWs() {
       });
     }
     if (typeof m.you === 'number') youId = m.you;
+    if (m.role && (m.role !== role || (m.own ?? 0) !== ownSeat)) {
+      role = m.role;
+      ownSeat = m.own ?? 0;
+      document.body.dataset.role = role; // 쓸 수 없는 설정 · 버튼은 CSS 가 숨김
+      if (role !== 'admin') showSettingsPage('');
+    }
+    if (Array.isArray(m.slots)) renderLinks(m.links);
     if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
     if (typeof m.wake_reg === 'string') { wakeRegKey = `wakeReg_${m.wake_reg}`; syncWakeUi(); }
     if (m.wake && typeof m.wake === 'object') { wakeInfo = m.wake; syncWakeUi(); }
@@ -2494,7 +2507,7 @@ function lockAndroidLandscape() {
 }
 
 function sendMotionFrame(sample = latestMotionSample, { force = false } = {}) {
-  if (!sample) return;
+  if (!sample || role === 'watch') return;
   if (!force && performance.now() - latestMotionAt > 300) return;
   const dcOpen = isDcOpen();
   const wsOpen = ws?.readyState === WebSocket.OPEN;
@@ -2636,7 +2649,7 @@ function getBucket(buckets, sid) {
 function sendInputPacket(baseObj, { forceWs = false, alsoWs = false } = {}) {
   const wsOpen = ws?.readyState === WebSocket.OPEN;
   const dcOpen = isDcOpen();
-  if (!wsOpen && !dcOpen) return null;
+  if ((!wsOpen && !dcOpen) || role === 'watch') return null;
   const wire = JSON.stringify({ ...baseObj, seq: ++inputSeq });
   let sentVia = null;
   if (!forceWs && dcOpen) {
@@ -2863,6 +2876,7 @@ function renderFrame(tNow) {
     sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
     text = t('statusLine', { sw, video: videoText, path, pad: padText });
   }
+  if (role === 'watch') text = t('statusLineWatch', { sw, video: videoText });
   if (statusEl.textContent !== text) { statusEl.textContent = text; wakeChrome(); }
   requestAnimationFrame(renderFrame);
 }
@@ -3255,6 +3269,74 @@ document.getElementById('diagCopyBtn').addEventListener('click', async () => {
   }
 });
 window.addEventListener('langchange', renderDiag);
+
+// --- 링크 공유 (서버에 TOKEN 이 있고 관리자일 때만 서버가 목록을 보냄): 관전 · 자리별 링크 만들기 · 복사 · 지우기 ---
+const navLinks = document.getElementById('navLinks');
+const linkList = document.getElementById('linkList');
+const linkKindSel = document.getElementById('linkKindSel');
+const linkMsg = document.getElementById('linkMsg');
+const linkText = document.getElementById('linkText');
+let linksNow = null;
+let linksSig = null;
+const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { n: ln.slot + 1 }));
+function renderLinks(links = linksNow) {
+  linksNow = Array.isArray(links) ? links : null;
+  navLinks.hidden = !linksNow;
+  if (!linksNow) return;
+  const sig = `${i18n.getLang()}|${slotCount()}|${JSON.stringify(linksNow)}`;
+  if (sig === linksSig) return;
+  linksSig = sig;
+  document.getElementById('linksSum').textContent = linksNow.length ? t('linksCount', { n: linksNow.length }) : t('valNone');
+  const kind = linkKindSel.value || 'watch';
+  linkKindSel.replaceChildren(new Option(t('linkWatch'), 'watch'),
+    ...Array.from({ length: slotCount() }, (_, i) => new Option(t('linkSeat', { n: i + 1 }), String(i))));
+  linkKindSel.value = kind;
+  const hadFocus = linkList.contains(document.activeElement);
+  linkList.replaceChildren(...linksNow.map((ln) => {
+    const li = document.createElement('li');
+    li.className = 'link-row';
+    const name = document.createElement('span');
+    name.textContent = `${linkName(ln)} · …${ln.k.slice(-4)}`; // 끝 4글자: 같은 종류의 링크를 가려내는 표시
+    li.append(name);
+    for (const [act, key] of [['copy', 'linkCopy'], ['del', 'linkDel']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'action-btn';
+      b.dataset.linkAct = act;
+      b.dataset.k = ln.k;
+      b.textContent = t(key);
+      b.setAttribute('aria-label', `${t(key)}: ${name.textContent}`);
+      li.append(b);
+    }
+    return li;
+  }));
+  if (hadFocus) document.getElementById('linkAddBtn').focus(); // 지운 줄에 있던 초점
+}
+document.getElementById('linkAddBtn').addEventListener('click', () => {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ link_add: linkKindSel.value === 'watch' ? 'watch' : Number(linkKindSel.value) }));
+});
+linkList.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-link-act]');
+  const ln = b && linksNow.find((l) => l.k === b.dataset.k);
+  if (!ln) return;
+  if (b.dataset.linkAct === 'del') {
+    openConfirm({ title: t('linkDelTitle', { name: linkName(ln) }), msg: t('linkDelMsg'), okLabel: t('linkDel'), action: { type: 'linkDel', value: ln.k } });
+    return;
+  }
+  const url = `${location.origin}${location.pathname}?k=${encodeURIComponent(ln.k)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    linkText.hidden = true;
+    linkMsg.textContent = t('linkCopied', { name: linkName(ln) });
+  } catch { // 평문 http 에서는 클립보드 API 가 없음: 주소를 보여 주고 골라 둠
+    linkText.value = url;
+    linkText.hidden = false;
+    linkText.select();
+    linkMsg.textContent = t('linkCopyManual');
+  }
+});
+window.addEventListener('langchange', () => { linksSig = null; renderLinks(); });
 
 startVideo();
 connectWs();

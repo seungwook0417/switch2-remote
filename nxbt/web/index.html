@@ -39,6 +39,9 @@
   /* 네트워크 불안정 표시: 상태 줄이 숨은 동안에도 남는 작은 알림 */
   #netWarn { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgb(0 0 0 / .6);
              color: #f2cf66; font-size: 11px; font-weight: 600; }
+  /* 관전 · 자리 링크로 들어온 화면: 쓸 수 없는 것을 숨김 (서버도 같은 요청을 거절함) */
+  body:is([data-role="watch"], [data-role="seat"]) :is([data-admin], #navSlots, #seatBar),
+  body[data-role="watch"] [data-play] { display: none !important; }
   #netWarn[hidden] { display: none; }
   #netWarn::before { content: ""; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
   #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; min-block-size: 44px; min-inline-size: 44px;
@@ -236,6 +239,10 @@
   /* 버튼 재지정: 누름을 기다리는 줄 (호버 색보다 우선, 고대비에서는 굵은 테두리로 구분) */
   .action-btn.nav-row[aria-pressed="true"] { border-color: #fff; background: #333; box-shadow: inset 0 0 0 1px #fff; }
   @media (forced-colors: active) { .action-btn.nav-row[aria-pressed="true"] { border-width: 3px; } }
+  .link-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a; font-size: 13px; }
+  .link-row > span { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .link-row .action-btn { width: auto; flex: none; }
+  .link-text { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; padding: 8px 10px; border: 1px solid #555; border-radius: 8px; background: #111; color: #ddd; font: 12px ui-monospace, monospace; }
   /* 진단: 한 줄에 상태(글자 + 색) · 이름 · 값, 문제일 때만 아래에 해결 힌트 */
   .diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .diag-row { display: grid; grid-template-columns: 4em auto minmax(0, 1fr); gap: 4px 8px; align-items: baseline;
@@ -419,7 +426,7 @@
 <audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
-<button id="wakeBtn" type="button" data-i18n="wakeSwitch" hidden>스위치 깨우기</button>
+<button id="wakeBtn" type="button" data-i18n="wakeSwitch" data-admin hidden>스위치 깨우기</button>
 <div id="hud">
   <div id="netWarn" role="status" data-i18n="netWarn" hidden>네트워크 불안정</div>
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
@@ -435,7 +442,7 @@
 </div>
 <div id="slotToast" popover="manual" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="topActions">
-  <button id="tpToggle" type="button" data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
+  <button id="tpToggle" type="button" data-play data-i18n-aria="touchpad" aria-label="화면 컨트롤러" aria-pressed="false">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="14" r="1" fill="currentColor"/></svg>
   </button>
   <button id="fsToggle" type="button" data-i18n-aria="fullscreen" aria-label="전체 화면" aria-pressed="false" aria-keyshortcuts="Shift+F Alt+Enter">
@@ -460,7 +467,7 @@
   <div id="settingsHome">
     <fieldset>
       <legend data-i18n="secQuick">자주 쓰는 설정</legend>
-      <div class="field">
+      <div class="field" data-admin>
         <label for="qualitySel" data-i18n="qualityPreset">화질 프리셋</label>
         <select id="qualitySel" name="quality">
           <option value="1080p60" data-i18n="qualityOpt_1080p60">1080p 60fps · 10Mbps (기본)</option>
@@ -469,7 +476,7 @@
           <option value="720p30" data-i18n="qualityOpt_720p30">720p 30fps · 2.5Mbps (저대역)</option>
         </select>
       </div>
-      <div class="switch-block">
+      <div class="switch-block" data-admin>
         <label class="toggle-field" for="autoqOpt">
           <span data-i18n="autoqToggle">자동 화질 조절</span>
           <input id="autoqOpt" type="checkbox" switch checked aria-describedby="autoqHint">
@@ -480,14 +487,14 @@
         <span data-i18n="statsToggle">통계 오버레이</span>
         <input id="statsOpt" type="checkbox" switch>
       </label>
-      <div class="switch-block">
+      <div class="switch-block" data-play>
         <label class="toggle-field" for="videoOffOpt">
           <span data-i18n="videoOffToggle">컨트롤러 전용 (영상 끄기)</span>
           <input id="videoOffOpt" type="checkbox" switch aria-describedby="videoOffHint">
         </label>
         <p id="videoOffHint" class="slot-hint" data-i18n="videoOffHint">화면은 TV나 PC로 보고 이 기기는 패드로만 쓸 때. 영상과 소리를 받지 않아 배터리와 데이터를 아낍니다.</p>
       </div>
-      <button id="reconnectBtn" type="button" class="action-btn" data-i18n="reconnectNow" disabled>지금 다시 연결</button>
+      <button id="reconnectBtn" type="button" class="action-btn" data-i18n="reconnectNow" data-admin disabled>지금 다시 연결</button>
     </fieldset>
     <nav class="nav-list" data-i18n-aria="secMore" aria-label="설정 항목">
       <button type="button" class="action-btn nav-row" data-page="slotsFieldset" id="navSlots" hidden>
@@ -495,27 +502,27 @@
         <span class="nav-row-val" data-sum="deviceSeatSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageController">
+      <button type="button" class="action-btn nav-row" data-page="pageController" data-play>
         <span data-i18n="secController">컨트롤러</span>
         <span class="nav-row-val" data-sum="mode"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageMotion">
+      <button type="button" class="action-btn nav-row" data-page="pageMotion" data-play>
         <span data-i18n="secMotion">모션</span>
         <span class="nav-row-val" data-sum="motionOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button id="tpLayoutBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
+      <button id="tpLayoutBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog" data-play>
         <span data-i18n="secTouch">화면 컨트롤러</span>
         <span class="nav-row-val"><span id="tpScaleSum">100%</span> · <span id="tpOpacitySum">60%</span></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageKeyboard">
+      <button type="button" class="action-btn nav-row" data-page="pageKeyboard" data-play>
         <span data-i18n="secKeyboard">키보드</span>
         <span class="nav-row-val" data-sum="kbdOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageRemap">
+      <button type="button" class="action-btn nav-row" data-page="pageRemap" data-play>
         <span data-i18n="secRemap">버튼 재지정</span>
         <span id="remapSum" class="nav-row-val"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
@@ -530,7 +537,12 @@
         <span class="nav-row-val" data-sum="langSel"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageDiag">
+      <button type="button" class="action-btn nav-row" data-page="pageLinks" id="navLinks" data-admin hidden>
+        <span data-i18n="secLinks">링크 공유</span>
+        <span id="linksSum" class="nav-row-val"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button type="button" class="action-btn nav-row" data-page="pageDiag" data-admin>
         <span data-i18n="secDiag">진단</span>
         <span id="diagSum" class="nav-row-val"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
@@ -556,7 +568,7 @@
   </fieldset>
   <fieldset id="pageController" class="page">
     <legend data-i18n="secController">컨트롤러</legend>
-    <div class="field" id="singleModeField">
+    <div class="field" id="singleModeField" data-admin>
       <label for="mode" data-i18n="controllerMode">컨트롤러 종류</label>
       <select id="mode">
         <option value="pro" data-i18n="modeOpt_pro">Pro 컨트롤러</option>
@@ -564,8 +576,8 @@
         <option value="joycon_r" data-i18n="modeOpt_joycon_r">조이콘 R (옆으로)</option>
       </select>
     </div>
-    <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
-    <div class="switch-block">
+    <button id="pairBtn" type="button" class="action-btn" data-i18n="repair" data-admin>다시 페어링</button>
+    <div class="switch-block" data-admin>
       <div class="wake-reg-row">
         <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
           <span data-i18n="wakeReg">스위치 깨우기 등록</span>
@@ -643,7 +655,7 @@
         <option value="40" data-i18n="jbufOpt_40">40ms (끊김 줄이기)</option>
       </select>
     </div>
-    <div class="switch-block">
+    <div class="switch-block" data-admin>
       <label class="toggle-field" for="lowlatOpt">
         <span data-i18n="lowlatToggle">저지연 인코딩</span>
         <input id="lowlatOpt" type="checkbox" switch checked aria-describedby="lowlatHint">
@@ -675,6 +687,18 @@
         <option value="en" lang="en">English</option>
       </select>
     </div>
+  </fieldset>
+  <fieldset id="pageLinks" class="page">
+    <legend data-i18n="secLinks">링크 공유</legend>
+    <p class="slot-hint" data-i18n="linksHint">친구에게 줄 링크입니다. 관전은 영상과 소리만 받고, 자리 링크는 그 자리만 조작합니다. 둘 다 설정은 바꿀 수 없습니다. 지금 쓰는 주소(관리자)는 주지 마세요.</p>
+    <ul id="linkList" class="diag-list"></ul>
+    <p id="linkMsg" class="slot-hint" role="status" aria-live="polite"></p>
+    <input id="linkText" class="link-text" name="linkText" readonly hidden data-i18n-aria="linkTextLabel" aria-label="링크 주소">
+    <div class="field">
+      <label for="linkKindSel" data-i18n="linkKind">링크 종류</label>
+      <select id="linkKindSel" name="linkKind"></select>
+    </div>
+    <button id="linkAddBtn" type="button" class="action-btn" data-i18n="linkAdd">링크 만들기</button>
   </fieldset>
   <fieldset id="pageDiag" class="page">
     <legend data-i18n="secDiag">진단</legend>

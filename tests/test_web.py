@@ -279,7 +279,7 @@ def test_settings_home_and_pages(browser, base, size):
     for cid in ("qualitySel", "autoqOpt", "statsOpt", "videoOffOpt"):  # 홈에서 바로
         assert page.evaluate(VISIBLE, cid)
     assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
-    rows = page.locator("#settingsHome [data-page]")
+    rows = page.locator("#settingsHome [data-page]:not([hidden])")  # 링크 공유 줄은 서버가 목록을 줄 때만 보임
     for i in range(rows.count()):  # 묶음마다: 들어가면 그 묶음만 보이고 제목이 바뀌며, 뒤로 누르면 홈
         name = rows.nth(i).locator("span").first.inner_text()
         rows.nth(i).click()
