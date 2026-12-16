@@ -41,7 +41,15 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # nxbt 는 입력이 안 바뀌면 입력 리포트를 132틱(약 0.5초)에 한 번만 보냄. Switch 는 입력 리포트를 받은 직후에만
  # 출력(진동) 리포트를 보내므로 진동이 전달되지 않음: 실제 컨트롤러처럼 4틱(약 16ms, 60Hz)마다 보냄
  && sed -i 's/elif self.tick >= 132:/elif self.tick >= 4:/' $f \
- && grep -q 'elif self.tick >= 4:' $f && python -m py_compile $f \
+ && grep -q 'elif self.tick >= 4:' $f \
+ # 접속 대기 중인 컨트롤러를 제거해도 감시 스레드(non-daemon) 때문에 프로세스가 끝나지 않고 남아 0.1초마다 D-Bus 를 조회함.
+ # 컨트롤러 프로세스들은 관리 프로세스의 D-Bus 연결 하나를 같이 쓰므로 응답이 뒤섞여 연결이 끊기고 관리 프로세스가 죽음: daemon 으로
+ && sed -i 's/Thread(target = self.connection_reset_watchdog)/Thread(target=self.connection_reset_watchdog, daemon=True)/' $f \
+ && grep -q 'connection_reset_watchdog, daemon=True)' $f && python -m py_compile $f \
+ # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 D-Bus 연결을 동시에 쓰지 않게)
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
+ && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \
+ && grep -q '_children\[index\]\.join(5)' $f && python -m py_compile $f \
  # protocol.py 패치:
  # - 진동 켜기(0x48) ACK 0x82 → 0x80 (joycontrol 준수)
  # - IMU 감도 설정(0x41) 서브커맨드 ACK 0x80 0x41 추가
