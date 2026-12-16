@@ -1497,7 +1497,8 @@ def diag_bluetooth():
         _sys_text(d / "type") == "bluetooth" and "1" in (_sys_text(d / "soft"), _sys_text(d / "hard"))
         for d in _sys_dirs(SYS_RFKILL, "rfkill")
     )
-    return {"adapters": len(_sys_dirs(SYS_BT, "hci")), "blocked": blocked}
+    # hci0:11 처럼 연결마다 생기는 항목은 어댑터가 아님
+    return {"adapters": sum(d.name[3:].isdigit() for d in _sys_dirs(SYS_BT, "hci")), "blocked": blocked}
 
 
 class EncoderProgress(asyncio.DatagramProtocol):
@@ -1536,14 +1537,16 @@ def diag_stream(path, now):
         return {"api": False}
     got = path.get("bytesReceived")
     t0, b0, _ = _mtx_rate
-    if isinstance(got, int) and (t0 is None or now - t0 >= 1 or got < b0):
+    if not isinstance(got, int) or not path.get("ready"):
+        _mtx_rate[:] = [None, 0, None]  # 송출이 끊기면 예전 비트레이트를 남기지 않음
+    elif t0 is None or now - t0 >= 1 or got < b0:
         kbps = round((got - b0) * 8 / (now - t0) / 1000) if t0 is not None and got >= b0 and now - t0 < 30 else None
         _mtx_rate[:] = [now, got, kbps]
-    readers = path.get("readers")
+    readers, tracks = path.get("readers"), path.get("tracks")
     return {
         "api": True,
         "ready": bool(path.get("ready")),
-        "codecs": [str(c)[:16] for c in path.get("tracks") or []][:4],
+        "codecs": [str(c)[:16] for c in tracks][:4] if isinstance(tracks, list) else [],
         "kbps": _mtx_rate[2],
         "viewers": len(readers) if isinstance(readers, list) else 0,
     }
@@ -1877,7 +1880,9 @@ async def fetch_mtx_path():
     """mediamtx API 에서 switch 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None."""
     try:
         async with _get_whep_session().get(MTX_PATH_API, timeout=aiohttp.ClientTimeout(total=2)) as r:
-            return await r.json() if r.status == 200 else {}  # 404: API 는 살아 있고 경로가 아직 없음
+            if r.status == 404:  # API 는 살아 있고 경로가 아직 없음(인코더가 안 붙음)
+                return {}
+            return await r.json() if r.status == 200 else None
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
         return None
 

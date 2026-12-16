@@ -29,6 +29,7 @@ def _write(path, text):
 def test_report_from_running_services(tmp_path, monkeypatch):
     sys_bt = _env(tmp_path, monkeypatch)
     _write(sys_bt / "hci0" / "address", MAC.lower())
+    (sys_bt / "hci0_11").mkdir()  # 연결 항목(실제 이름은 hci0:11, 윈도우에서 ':' 를 못 써서): 어댑터로 세지 않음
     for node in ("video0", "video1"):  # 캡처 장치 하나가 노드 두 개를 만듦
         _write(tmp_path / "SYS_V4L" / node / "name", "ShadowCast 3 Pro")
     _write(tmp_path / "SYS_RFKILL" / "rfkill0" / "type", "bluetooth")
@@ -67,6 +68,10 @@ def test_report_when_nothing_is_there(tmp_path, monkeypatch):
     assert rep["encoder"] == {"running": False, "fps": None, "preset": None, "lowlat": None}
     assert rep["stream"] == {"api": False} and rep["token"] is False
     # API 는 살아 있는데 경로가 없음(인코더가 아직 안 붙음)
+    server.diag_stream({**MTX, "bytesReceived": 10}, 990.0)
+    server.diag_stream({**MTX, "bytesReceived": 5010}, 991.0)
+    assert server._mtx_rate[2] == 40  # 송출이 끊기면 아래에서 지워짐
+    assert server.diag_stream({"ready": True, "tracks": 7, "readers": None}, 992.0)["codecs"] == []
     assert server.diag_stream({}, 1000.0) == {"api": True, "ready": False, "codecs": [], "kbps": None, "viewers": 0}
 
 

@@ -3004,12 +3004,12 @@ async function refreshDiag() {
     const res = await fetch(withToken('diag'), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     diagData = res.ok ? await res.json() : null;
   } catch { diagData = null; }
-  renderDiag();
+  try { renderDiag(); } catch { diagData = null; renderDiag(); } // 모양이 다른 응답(옛 서버 · 프록시)은 응답 없음으로
 }
 
 // 버그 신고용 글: 화면에 보이는 줄 그대로. 서버는 주소 · MAC · 토큰을 보내지 않지만, 장치 이름 등에 섞여 들어와도 가림
 function redactPrivate(text) {
-  let out = text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b|\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, '[hidden]');
+  let out = text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{1,4}:+){1,7}[0-9a-f]{1,4}\b/gi, '[hidden]');
   for (const secret of [location.hostname, accessToken]) if (secret) out = out.split(secret).join('[hidden]');
   return out;
 }

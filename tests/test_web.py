@@ -426,16 +426,17 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     ctx.close()
     assert [levels[k] for k in ("capture", "bluetooth", "encoder", "stream")] == ["bad", "bad", "bad", "warn"]
 
-    ctx, page, _ = _open_diag(browser, base, None)
-    page.click('[data-page="pageDiag"]')
-    rows = page.evaluate(DIAG_ROWS)
-    ctx.close()
+    for data in (None, {"version": "old"}):  # 서버가 없거나 모양이 다른 응답
+        ctx, page, _ = _open_diag(browser, base, data)
+        page.click('[data-page="pageDiag"]')
+        rows = page.evaluate(DIAG_ROWS)
+        ctx.close()
     assert rows[0] == ["server", "bad", "응답 없음"] and "capture" not in [r[0] for r in rows]
 
 
 def test_diagnostics_copy_hides_private_values(browser, base):
     """복사한 글에는 주소 · IP · MAC · 토큰이 없어야 함. 클립보드를 못 쓰면(평문 http) 글을 보여 줘 직접 복사하게 함."""
-    leaky = {**DIAG_OK, "capture": {"devices": ["Cam 192.0.2.7 aa:bb:cc:dd:ee:ff tok3n-secret"], "format": "nv12"}}
+    leaky = {**DIAG_OK, "capture": {"devices": ["Cam 192.0.2.7 aa:bb:cc:dd:ee:ff fd7a:115c:a1e0::1234 tok3n-secret"], "format": "nv12"}}
     clip = "Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { if (window.__noClip) throw new Error('no'); window.__clip = s; } } });"
     ctx, page, _ = _open_diag(browser, base + "?k=tok3n-secret", leaky, INIT + FAKE_NET + clip)
     page.click('[data-page="pageDiag"]')
@@ -447,9 +448,9 @@ def test_diagnostics_copy_hides_private_values(browser, base):
     page.wait_for_function("!diagText.hidden")
     manual = page.evaluate("[diagText.value, diagCopyMsg.textContent, document.activeElement === diagText]")
     ctx.close()
-    for secret in ("192.0.2.7", "aa:bb:cc:dd:ee:ff", "tok3n-secret", "127.0.0.1"):
+    for secret in ("192.0.2.7", "aa:bb:cc:dd:ee:ff", "fd7a", "tok3n-secret", "127.0.0.1"):
         assert secret not in text
-    assert "[OK]   캡처 장치: Cam [hidden] [hidden] [hidden] · nv12 · 59.9 fps" in text
+    assert "[OK]   캡처 장치: Cam [hidden] [hidden] [hidden] [hidden] · nv12 · 59.9 fps" in text
     assert "[WARN] 접속 방식: HTTP · 토큰 사용" not in text and "[WARN] 접속 방식: HTTP · 토큰 없음" in text
     assert text.startswith("switch2-remote diagnostics\n") and "\nBrowser: Mozilla/" in text
     assert msg.startswith("복사했습니다") and not shown
