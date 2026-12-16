@@ -978,6 +978,75 @@ def test_imu_slot_apply_and_pipe():
             os.close(w_fd)
 
 
+def test_retry_backoff_and_retry_now():
+    """끊긴 동안 재시도 간격이 45초에서 두 배씩 300초까지 늘고 연결되면 45초로 돌아옴. retry_now 는 끊긴 자리만 즉시 재시도."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        slot = server.init(nx_inst=fake)[0]
+        slot.addrs = ["AA:BB:CC:DD:EE:FF"]
+        down = True
+        orig_create = fake.create_controller
+
+        def _create(*a, **kw):
+            idx = orig_create(*a, **kw)
+            if down:
+                fake.state[idx]["state"] = "connecting"
+            return idx
+
+        fake.create_controller = _create
+        fake.state[slot.idx]["state"] = "connecting"
+        clock = [1000.0]
+        orig_time, orig_hz = server.time, server.HZ
+        server.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        server.HZ = 200
+        slot.last_seen = clock[0]
+
+        async def _run():
+            nonlocal down
+            task = asyncio.create_task(server.pump())
+
+            async def _advance(sec):
+                clock[0] += sec
+                await asyncio.sleep(0.1)
+
+            try:
+                for wait, nxt in ((46, 90), (91, 180), (181, 300), (301, 300)):
+                    n = len(fake.created)
+                    await _advance(wait - 2)
+                    assert len(fake.created) == n, "간격이 차기 전에는 재생성하지 않음"
+                    await _advance(2)
+                    assert len(fake.created) == n + 1 and slot.retry_after == nxt
+                # 즉시 재시도: 앞선 시도 직후·페어링 대기 중에는 건너뜀
+                n = len(fake.created)
+                assert not server.retry_now(slot)
+                clock[0] += server.RETRY_NOW_GAP_SEC + 1
+                slot.pair = True
+                assert not server.retry_now(slot)
+                slot.pair = False
+                assert server.retry_now(slot)
+                assert not server.retry_now(slot), "동시에 여러 접속이 와도 재생성은 한 번만 예약"
+                await asyncio.sleep(0.1)
+                assert len(fake.created) == n + 1 and slot.retry_after == 300
+                # 연결되면 간격 초기화, 연결된 자리는 즉시 재시도 대상 아님
+                down = False
+                fake.state[slot.idx]["state"] = "connected"
+                await _advance(server.RETRY_NOW_GAP_SEC + 1)
+                assert slot.retry_after == server.RETRY_SEC and not server.retry_now(slot)
+                assert len(fake.created) == n + 1
+            finally:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+        try:
+            asyncio.run(_run())
+        finally:
+            server.time, server.HZ = orig_time, orig_hz
+
+
 def test_pump_survives_exception():
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
@@ -1103,6 +1172,7 @@ TESTS = [
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,
     test_imu_slot_apply_and_pipe,
+    test_retry_backoff_and_retry_now,
     test_pump_survives_exception,
     test_pump_exits_after_persistent_failure,
 ]
