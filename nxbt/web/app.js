@@ -358,6 +358,28 @@ settingsBtn.addEventListener('click', () => {
   settingsDlg.showModal();
 });
 settingsClose.addEventListener('click', () => settingsDlg.close());
+// 설정 홈 ↔ 묶음별 화면. 한 번에 한 묶음만 보여 스크롤 거리와 잘못 건드릴 일을 줄임
+const settingsTitle = document.getElementById('settingsTitle');
+const settingsBack = document.getElementById('settingsBack');
+function showSettingsPage(id) {
+  const from = settingsDlg.querySelector('.page.on')?.id;
+  for (const p of settingsDlg.querySelectorAll('.page')) p.classList.toggle('on', p.id === id);
+  // 제목도 data-i18n 으로 두어 묶음 화면에서 언어를 바꿔도 따라 바뀜
+  settingsTitle.dataset.i18n = id ? settingsDlg.querySelector('.page.on > legend').dataset.i18n : 'settings';
+  settingsTitle.textContent = i18n.t(settingsTitle.dataset.i18n);
+  settingsDlg.scrollTop = 0;
+  if (settingsDlg.open) (id ? settingsBack : settingsDlg.querySelector(`[data-page="${from}"]:not([hidden])`) || settingsClose).focus();
+}
+settingsDlg.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-page]');
+  if (row) showSettingsPage(row.dataset.page);
+});
+settingsBack.addEventListener('click', () => showSettingsPage(''));
+// Esc · 안드로이드 뒤로 · 바깥 탭은 묶음 화면에서 홈으로 한 단계만 (하위 대화상자와 같게)
+settingsDlg.addEventListener('cancel', (e) => {
+  if (settingsDlg.querySelector('.page.on')) { e.preventDefault(); showSettingsPage(''); }
+});
+settingsDlg.addEventListener('close', () => showSettingsPage(''));
 langSel.value = i18n.getLang();
 langSel.addEventListener('change', () => i18n.setLang(langSel.value));
 
@@ -1331,6 +1353,8 @@ function renderSlotShortcutHint(pads = getPads()) {
 function renderSlotsPanel(force = false) {
   const multi = isMultiSlot();
   if (slotsFieldset) slotsFieldset.hidden = !multi;
+  document.getElementById('navSlots').hidden = !multi;
+  if (!multi && slotsFieldset.classList.contains('on')) showSettingsPage(''); // 자리 화면을 보던 중 1자리로 바뀌면 홈으로
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
   reconnectBtn.hidden = multi;

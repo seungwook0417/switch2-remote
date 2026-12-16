@@ -194,3 +194,66 @@ def test_network_warning_hidden_until_bad(browser, base):
     hidden_again = page.evaluate("document.getElementById('netWarn').hidden")
     ctx.close()
     assert shown and hidden_again
+
+
+# 설정: 홈에는 자주 쓰는 것과 묶음 목록만, 나머지는 묶음별 화면. 화면 밖으로 넘치거나 가로 스크롤이 생기면 안 됨
+SETTINGS_FIT = """() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect();
+  return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; }"""
+VISIBLE = "(id) => document.getElementById(id).checkVisibility()"
+
+
+@pytest.mark.parametrize("size", [(844, 390), (390, 844), (882, 344), (829, 690)])  # 폰 가로·세로, 폴드 접힘 가로·펼침
+def test_settings_home_and_pages(browser, base, size):
+    ctx, page = _open(browser, base + "?demoSlots=3", viewport={"width": size[0], "height": size[1]}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.wait_for_timeout(200)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.click("#settingsBtn")
+    title = page.locator("#settingsTitle")
+    assert title.inner_text() == "설정" and page.evaluate(SETTINGS_FIT)
+    for cid in ("qualitySel", "statsOpt", "videoOffOpt"):  # 홈에서 바로
+        assert page.evaluate(VISIBLE, cid)
+    assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
+    rows = page.locator("#settingsHome [data-page]")
+    for i in range(rows.count()):  # 묶음마다: 들어가면 그 묶음만 보이고 제목이 바뀌며, 뒤로 누르면 홈
+        name = rows.nth(i).inner_text().strip()
+        rows.nth(i).click()
+        assert title.inner_text() == name and page.locator("#settingsDlg .page.on").count() == 1
+        assert page.evaluate(SETTINGS_FIT) and not page.evaluate(VISIBLE, "qualitySel")
+        page.click("#settingsBack")
+        assert title.inner_text() == "설정"
+    page.click('[data-page="pageLatency"]')
+    assert page.evaluate(VISIBLE, "jbufSel")
+    page.keyboard.press("Escape")  # 뒤로 한 단계 = 홈, 한 번 더 = 닫힘
+    assert page.evaluate("settingsDlg.open") and page.evaluate(VISIBLE, "qualitySel")
+    page.keyboard.press("Escape")
+    assert not page.evaluate("settingsDlg.open")
+    page.click("#settingsBtn")  # 묶음 화면에서 닫아도 다음엔 홈부터, 슬라이더 하위 화면도 그대로
+    page.click('[data-page="pageController"]')
+    page.click("#deadzoneBtn")
+    assert page.evaluate("deadzoneDlg.open")
+    page.click("#deadzoneBack")
+    page.click("#settingsClose")
+    page.click("#settingsBtn")
+    assert page.evaluate(VISIBLE, "qualitySel")
+    page.click("#tpLayoutBtn")
+    assert page.evaluate("document.getElementById('tpLayoutDlg').open")
+    ctx.close()
+
+
+def test_settings_title_follows_language(browser, base):
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, locale="ko-KR")
+    page.click("#settingsBtn")
+    page.click('[data-page="pageDisplay"]')
+    page.select_option("#langSel", "en")
+    title = page.locator("#settingsTitle").inner_text()
+    ctx.close()
+    assert title == "Display & language"
+
+
+def test_every_i18n_key_in_page_exists(browser, base):
+    ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
+    missing = page.evaluate("""(() => { const keys = [...document.querySelectorAll('[data-i18n], [data-i18n-aria]')]
+      .flatMap((e) => [e.dataset.i18n, e.dataset.i18nAria]).filter(Boolean);
+      return ['ko', 'en'].flatMap((l) => { i18n.setLang(l); return keys.filter((k) => !i18n.has(k) || t(k) === k).map((k) => l + ':' + k); }); })()""")
+    ctx.close()
+    assert missing == []
