@@ -145,3 +145,52 @@ def test_seat_bar_hides_over_video_when_idle(browser, base):
     for width, height, touch in ((844, 390, True), (1280, 720, False), (800, 721, True)):
         bar = _seat_bar(browser, base, width, height, touch, 3600)
         assert bar["opacity"] == 0 and bar["pointerEvents"] == "none", (width, height, bar)
+
+
+def test_token_from_address_is_stored_and_sent(browser, base):
+    """주소의 ?k= 를 저장하고 주소 표시줄에서 지운 뒤 /ws·/whep 에 붙여야 함. 저장한 값은 ?k= 없이 열어도 쓰임."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 720})
+    ctx.add_init_script(INIT)
+    page = ctx.new_page()
+    for url in (base + "?k=a%20b&demoSlots=0", base):
+        wss, posts = [], []
+        page.on("websocket", lambda ws: wss.append(ws.url))
+        page.on("request", lambda rq: posts.append(rq.url) if rq.method == "POST" else None)
+        page.goto(url)
+        page.wait_for_timeout(1500)
+        assert "k=" not in page.url
+        assert wss and wss[0].endswith("/ws?k=a%20b") and posts and posts[0].endswith("/whep?k=a%20b")
+    ctx.close()
+
+
+def test_controller_only_mode_never_opens_video(browser, base):
+    """컨트롤러 전용: 시작·앱 복귀·재연결 감시(restartVideo)가 불려도 /whep 요청이 없어야 함. 끄면 다시 연결."""
+    ctx = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
+    ctx.add_init_script(INIT + "try { localStorage.setItem('videoOff', '1'); } catch {}")
+    page = ctx.new_page()
+    posts = []
+    page.on("request", lambda rq: posts.append(rq.url) if rq.method == "POST" else None)
+    page.goto(base)
+    page.click("#start")
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate(SET_HIDDEN, False)
+    page.evaluate("restartVideo(0)")
+    page.wait_for_timeout(2500)
+    assert posts == [] and page.evaluate("pc") is None
+    page.evaluate("document.getElementById('videoOffOpt').click()")
+    page.wait_for_timeout(1500)
+    ctx.close()
+    assert posts
+
+
+def test_network_warning_hidden_until_bad(browser, base):
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 1280, "height": 720})
+    assert page.evaluate("document.getElementById('netWarn').hidden")
+    page.evaluate("inputRtt = 300; checkNet()")
+    page.wait_for_timeout(100)
+    shown = not page.evaluate("document.getElementById('netWarn').hidden")
+    page.evaluate("inputRtt = 12; checkNet()")
+    page.wait_for_timeout(100)
+    hidden_again = page.evaluate("document.getElementById('netWarn').hidden")
+    ctx.close()
+    assert shown and hidden_again

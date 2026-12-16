@@ -279,6 +279,7 @@ Note that the overlay measures network, browser decode/display, and input RTT; i
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
+| `TOKEN` | `nxbt` | (unset) | Access token. When set, only devices that send a matching `?k=<token>` can watch and control. See [Security Notice](#security-notice) |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
 
@@ -339,9 +340,24 @@ Important caveats:
 ## Security Notice
 
 > [!WARNING]
-> **No built-in authentication.** `switch2-remote` has no login, password, or token check. Anyone who can reach port `8080` (or its proxied URL) can watch your Switch screen, send controller inputs, change video quality, and trigger Bluetooth re-pairing.
+> **No authentication by default.** `switch2-remote` has no login or password, and the access token only works once you turn it on (below). Anyone who can reach port `8080` (or its proxied URL) can watch your Switch screen, send controller inputs, change video quality, and trigger Bluetooth re-pairing.
 >
 > Use this only inside a trusted **LAN** or private **Tailscale** network. Do not expose port `8080` directly to the public internet. If you expose it through a reverse proxy, enforce authentication on the proxy and bind the bridge with `HOST=127.0.0.1`.
+
+### Access Token (Optional)
+
+With a token set, only devices that know it can watch and control. It is off by default.
+
+1. Pick a hard-to-guess value and deploy with it (for example `openssl rand -hex 16`). Put `TOKEN=<token>` in `.env` to avoid typing it each time.
+
+   ```bash
+   TOKEN=<token> docker --context home compose up -d --build --remove-orphans
+   ```
+
+2. On each device, open the address once with the token appended: `http://<server-ip>:8080/?k=<token>`. The browser stores the token and removes it from the address bar, so afterwards the plain address or the home screen app works (open it once in the same browser before adding it to the home screen).
+3. Without a token, or with a wrong one, the status line at the top left shows `Access token required`. After changing the token, open the new address once on each device.
+
+The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws` and `/whep` only; the static page still loads.
 
 Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.
 

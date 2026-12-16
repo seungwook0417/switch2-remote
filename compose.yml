@@ -9,7 +9,7 @@ services:
     network_mode: host
     privileged: true
     command: serve
-    environment: [PAIR, SLOTS, HOST, PORT]   # 재페어링: PAIR=1 deploy (그립/순서 변경 화면을 연 상태에서)
+    environment: [PAIR, SLOTS, HOST, PORT, TOKEN]   # 재페어링: PAIR=1 deploy (그립/순서 변경 화면을 연 상태에서)
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
       - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정

@@ -36,6 +36,11 @@
   body.playing #status { opacity: .25; }
   #stats { padding: 5px 8px; border-radius: 4px; background: rgb(0 0 0 / .65); color: #e5e5e5;
            font-size: 11px; line-height: 1.45; font-variant-numeric: tabular-nums; white-space: pre-line; }
+  /* 네트워크 불안정 표시: 상태 줄이 숨은 동안에도 남는 작은 알림 */
+  #netWarn { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgb(0 0 0 / .6);
+             color: #f2cf66; font-size: 11px; font-weight: 600; }
+  #netWarn[hidden] { display: none; }
+  #netWarn::before { content: ""; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
   #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; min-block-size: 44px; min-inline-size: 44px;
            padding: 14px 22px; z-index: 3; border: 1px solid #555; border-radius: 8px; background: #111; color: #fff;
            font: inherit; font-size: 16px; cursor: pointer; }
@@ -215,6 +220,7 @@
   }
   .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
+  .action-btn:disabled, .slot-card-actions button:disabled { opacity: .45; cursor: default; }
   .nav-row { display: flex; align-items: center; gap: 8px; text-align: start; }
   .nav-row > :first-child { flex: 1; min-inline-size: 0; }
   .nav-row-val { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -374,6 +380,7 @@
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
 <div id="hud">
+  <div id="netWarn" role="status" data-i18n="netWarn" hidden>네트워크 불안정</div>
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
   <div id="stats" hidden></div>
 </div>
@@ -434,6 +441,7 @@
       </select>
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+    <button id="reconnectBtn" type="button" class="action-btn" data-i18n="reconnectNow" disabled>지금 다시 연결</button>
     <label class="toggle-field" for="swapAbOpt">
       <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
       <input id="swapAbOpt" type="checkbox">
@@ -531,6 +539,13 @@
       <span data-i18n="autoFullscreen">시작할 때 전체화면</span>
       <input id="autoFullscreenOpt" type="checkbox" switch>
     </label>
+    <div class="switch-block">
+      <label class="toggle-field" for="videoOffOpt">
+        <span data-i18n="videoOffToggle">컨트롤러 전용 (영상 끄기)</span>
+        <input id="videoOffOpt" type="checkbox" switch aria-describedby="videoOffHint">
+      </label>
+      <p id="videoOffHint" class="slot-hint" data-i18n="videoOffHint">화면은 TV나 PC로 보고 이 기기는 패드로만 쓸 때. 영상과 소리를 받지 않아 배터리와 데이터를 아낍니다.</p>
+    </div>
     <label class="toggle-field" for="statsOpt">
       <span data-i18n="statsToggle">통계 오버레이</span>
       <input id="statsOpt" type="checkbox">

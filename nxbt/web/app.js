@@ -29,6 +29,20 @@ function readInt(key, min, max, fallback) {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
 }
 
+// --- 접속 토큰(서버가 TOKEN 을 켰을 때만 필요): 주소의 ?k= 를 한 번 받아 저장하고 /ws·/whep 에 붙임.
+// 홈 화면에 추가한 앱은 시작 주소에 ?k= 가 없으므로 저장한 값을 씀. 주소 표시줄에서는 지움 ---
+const accessToken = (() => {
+  const url = new URL(location.href);
+  const k = url.searchParams.get('k');
+  if (!k) return readStorage('token') || '';
+  writeStorage('token', k);
+  url.searchParams.delete('k');
+  try { history.replaceState(null, '', url); } catch {}
+  return k;
+})();
+const withToken = (path) => (accessToken ? `${path}?k=${encodeURIComponent(accessToken)}` : path);
+let accessDenied = false; // 토큰이 없거나 틀림: 다시 붙어도 같으므로 재시도하지 않음
+
 // --- 영상: mediamtx WHEP (브리지가 /whep 로 프록시) ---
 let videoStateKey = 'video_connecting';
 let pc = null;
@@ -51,6 +65,7 @@ function applyJbuf() {
   renderStats();
 }
 netInfo?.addEventListener?.('change', applyJbuf);
+let videoOff = readStorage('videoOff') === '1'; // 컨트롤러 전용: 영상·소리를 받지 않음 (화면은 TV·PC 로 볼 때)
 
 // 원격 answer SDP 의 audio m-line msid(stream id)를 video 와 다른 값으로 분리해 브라우저 A/V 립싱크 대기를 해제
 function unsyncAudioMsid(sdp) {
@@ -167,6 +182,9 @@ function restartVideo(delayMs = 0) {
 async function startVideo() {
   clearTimeout(videoRetryTimer);
   videoRetryTimer = null;
+  if (accessDenied) { videoStateKey = 'video_denied'; return; }
+  // 영상을 여는 길은 여기 하나: 재연결 감시·복귀 처리가 불러도 꺼 둔 동안에는 연결하지 않음
+  if (videoOff) { videoStateKey = 'video_off'; return; }
   const me = new RTCPeerConnection();
   pc = me;
   const unsync = avUnsync;
@@ -224,7 +242,8 @@ async function startVideo() {
     });
     if (pc !== me) return;
     // 응답 없는 요청이 재연결을 영영 붙잡지 않도록 10초 제한
-    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(withToken('whep'), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    if (res.status === 401) { accessDenied = true; restartVideo(0); return; }
     if (!res.ok) throw new Error(`whep ${res.status}`);
     const rawSdp = await res.text();
     if (pc !== me) return;
@@ -289,6 +308,7 @@ const padPanels = seatHelpDlg ? [...seatHelpDlg.querySelectorAll('[role="tabpane
 const singleModeField = document.getElementById('singleModeField');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
+const reconnectBtn = document.getElementById('reconnectBtn');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
@@ -305,6 +325,7 @@ const motionHelpClose = document.getElementById('motionHelpClose');
 const qualitySel = document.getElementById('qualitySel');
 const lowlatOpt = document.getElementById('lowlatOpt');
 const avUnsyncOpt = document.getElementById('avUnsyncOpt');
+const videoOffOpt = document.getElementById('videoOffOpt');
 const autoFullscreenOpt = document.getElementById('autoFullscreenOpt');
 const statsOpt = document.getElementById('statsOpt');
 
@@ -1071,6 +1092,21 @@ function openSlotPairConfirm(slotId) {
 modeSel.addEventListener('change', () => openSlotModeConfirm(0, modeSel.value));
 pairBtn.addEventListener('click', () => openSlotPairConfirm(0));
 
+// 지금 다시 연결 / 페어링 취소: 한 버튼이 자리 상태에 따라 바뀜. 연결된 자리는 끊을 이유가 없어 비활성
+function syncReconnectBtn(btn, info) {
+  const key = info?.pairing ? 'pairCancel' : 'reconnectNow';
+  if (btn.dataset.i18n !== key) { btn.dataset.i18n = key; btn.textContent = t(key); }
+  btn.disabled = !info || info.state === 'connected' || info.state === 'initializing';
+}
+function sendReconnect(sid) {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  const msg = slotsInfo[sid]?.pairing ? { pair: false } : { reconnect: true };
+  ws.send(JSON.stringify(isMultiSlot() ? { ...msg, s: sid } : msg));
+  if (settingsDlg.open) settingsDlg.close(); // 다시 페어링과 같게: 닫고 결과(상태 줄)를 보게
+  showSlotToast(t('reconnecting'));
+}
+reconnectBtn.addEventListener('click', () => sendReconnect(0));
+
 // 설정 패널 '자리' fieldset: 2자리 이상일 때만 표시, 1자리일 때는 기존 단일 컨트롤러 UI 유지
 let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
@@ -1213,6 +1249,8 @@ function updateSlotCardsInPlace() {
     if (sel && !modeDlg.open && document.activeElement !== sel && info.mode) {
       sel.value = info.mode;
     }
+    const rc = card.querySelector('button[data-reconnect]');
+    if (rc) syncReconnectBtn(rc, info);
   }
 }
 
@@ -1268,7 +1306,12 @@ function renderSlotCards(force = false) {
     btn.setAttribute('aria-label', t('slotRepairAria', { slot: slotName(i) }));
     btn.addEventListener('click', () => openSlotPairConfirm(i));
 
-    actions.append(sel, btn);
+    const rc = document.createElement('button');
+    rc.type = 'button';
+    rc.dataset.reconnect = String(i);
+    rc.addEventListener('click', () => sendReconnect(i));
+
+    actions.append(sel, btn, rc);
     card.append(head, actions);
     frag.appendChild(card);
   }
@@ -1290,6 +1333,8 @@ function renderSlotsPanel(force = false) {
   if (slotsFieldset) slotsFieldset.hidden = !multi;
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
+  reconnectBtn.hidden = multi;
+  if (!multi) syncReconnectBtn(reconnectBtn, slotsInfo[0]);
   if (!multi) {
     lastDeviceSeatSig = '';
     lastSourcesSig = '';
@@ -1344,6 +1389,13 @@ if (jbufSel) {
     applyJbuf();
   });
 }
+
+videoOffOpt.checked = videoOff;
+videoOffOpt.addEventListener('change', () => {
+  videoOff = videoOffOpt.checked;
+  writeStorage('videoOff', videoOff ? '1' : '0');
+  restartVideo(0);
+});
 
 modeDlg.addEventListener('close', () => {
   const choice = modeDlg.returnValue;
@@ -1618,6 +1670,33 @@ async function sampleStats() {
   } catch {}
 }
 
+// --- 네트워크 불안정 표시: 통계 창을 켜지 않아도 5초마다 영상 패킷 손실·왕복 시간과 입력 왕복 시간을 봄 ---
+const netWarnEl = document.getElementById('netWarn');
+const NET_BAD_LOSS = 0.02; // 5초 구간 손실 2% 이상
+const NET_BAD_RTT_MS = 150;
+function isNetBad(lost, received, videoRttMs, inputRttMs) {
+  const total = lost + received;
+  return (total > 0 && lost / total >= NET_BAD_LOSS) || videoRttMs >= NET_BAD_RTT_MS || inputRttMs >= NET_BAD_RTT_MS;
+}
+console.assert(!isNetBad(0, 3000, 20, 15) && !isNetBad(0, 0, NaN, null), 'isNetBad: good or unknown');
+console.assert(isNetBad(60, 2940, 20, 15) && isNetBad(0, 3000, 150, 15) && isNetBad(0, 0, NaN, 200), 'isNetBad: loss, video rtt, input rtt');
+let netPrev = null;
+async function checkNet() {
+  if (document.hidden) { netPrev = null; return; }
+  if (!statsOn) sendInputPing(); // 통계 창이 꺼져 있으면 입력 왕복 시간을 여기서 잼 (다음 검사 때 반영)
+  const cur = pc?.connectionState === 'connected' ? pc : null; // 컨트롤러 전용 모드에서는 입력 왕복 시간만
+  let lost = 0, received = 0, videoRtt = NaN;
+  const report = cur ? await cur.getStats().catch(() => null) : null;
+  report?.forEach((r) => {
+    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = r.packetsLost ?? 0; received = r.packetsReceived ?? 0; }
+    else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
+  });
+  const same = netPrev && netPrev.pc === cur;
+  netWarnEl.hidden = !isNetBad(same ? Math.max(0, lost - netPrev.lost) : 0, same ? Math.max(0, received - netPrev.received) : 0, videoRtt, inputRtt);
+  netPrev = report ? { pc: cur, lost, received } : null;
+}
+setInterval(checkNet, 5000);
+
 function setStatsEnabled(on, save = true) {
   statsOn = Boolean(on);
   statsOpt.checked = statsOn;
@@ -1632,8 +1711,6 @@ function setStatsEnabled(on, save = true) {
     renderStats();
     sampleStats();
     statsTimer = setInterval(sampleStats, 1000);
-  } else {
-    inputRtt = null;
   }
 }
 statsOpt.addEventListener('change', () => setStatsEnabled(statsOpt.checked));
@@ -1894,12 +1971,12 @@ function applySlotsInfo(nextSlots) {
 let wsHeardAt = 0;
 function onWsClosed() {
   lastSentSeatJson = null;
-  switchState = 'bridge_closed';
+  switchState = accessDenied ? 'denied' : 'bridge_closed';
   inputRtt = null;
   closeInputDc();
   renderStats();
   stopAllRumble();
-  setTimeout(connectWs, 1000);
+  if (!accessDenied) setTimeout(connectWs, 1000);
 }
 // 서버는 1초마다 상태를 보냄: 4초 넘게 조용하면 죽은 연결(망 전환 등)로 보고 버린 뒤 새로 연결.
 // 죽은 소켓은 close() 해도 onclose 가 한참 뒤에 오므로 기다리지 않고 바로 정리
@@ -1912,7 +1989,7 @@ setInterval(() => {
 }, 1000);
 
 function connectWs() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withToken('/ws')}`);
   ws.onopen = () => {
     wsHeardAt = performance.now();
     lastSentSeatJson = null;
@@ -1925,6 +2002,7 @@ function connectWs() {
   ws.onmessage = (e) => {
     wsHeardAt = performance.now();
     const m = JSON.parse(e.data);
+    if (m.denied) { accessDenied = true; restartVideo(0); return; } // 곧 서버가 닫음 → onWsClosed
     handlePong(m);
     if (m.dc_unavailable) {
       dcUnavailable = true;

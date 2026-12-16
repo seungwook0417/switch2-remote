@@ -148,13 +148,13 @@ class _MissingNode:
         return False
 
 
-def _req(origin=None, host="192.168.0.2:8080", forwarded=None):
+def _req(origin=None, host="192.168.0.2:8080", forwarded=None, k=None):
     headers = {}
     if origin:
         headers["Origin"] = origin
     if forwarded:
         headers["X-Forwarded-Host"] = forwarded
-    return types.SimpleNamespace(headers=headers, host=host)
+    return types.SimpleNamespace(headers=headers, host=host, query={"k": k} if k is not None else {})
 
 
 def _setup_env(tmp):
@@ -547,6 +547,88 @@ def test_cross_origin_refused():
         assert slots[0].addrs == ["AA:BB:CC:DD:EE:FF"] and not slots[0].pair and len(fake.created) == 2
 
 
+def _run_ws(messages, req=None):
+    """가짜 WebSocket 으로 메시지를 넣고, 백그라운드 재생성이 끝날 시간을 준 뒤 보낸 응답을 돌려줌."""
+    sent = []
+
+    class _WS:
+        def __init__(self, *a, **kw):
+            self.closed = False
+
+        async def prepare(self, req):
+            return self
+
+        async def send_str(self, data):
+            sent.append(json.loads(data))
+
+        async def close(self, **kw):
+            self.closed = True
+
+        def __aiter__(self):
+            self._it = iter(messages)
+            return self
+
+        async def __anext__(self):
+            try:
+                raw = next(self._it)
+            except StopIteration:
+                await asyncio.sleep(0.2)
+                self.closed = True
+                raise StopAsyncIteration
+            await asyncio.sleep(0.1)
+            return types.SimpleNamespace(type=server.aiohttp.WSMsgType.TEXT, data=json.dumps(raw))
+
+    orig = server.web.WebSocketResponse
+    server.web.WebSocketResponse = _WS
+    try:
+        asyncio.run(server.ws_handler(req or _req()))
+    finally:
+        server.web.WebSocketResponse = orig
+    return sent
+
+
+def test_pair_cancel_and_manual_reconnect():
+    """다시 페어링을 눌러도 이전 재접속 주소를 보관했다가 취소하면 그 주소로 다시 연결. reconnect 는 지금 재시도."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0", "/org/bluez/hci1"])
+        slots = server.init(nx_inst=fake)
+        slots[0].addrs = ["AA:BB:CC:DD:EE:FF"]
+        _run_ws([{"pair": True, "s": 0}])
+        assert slots[0].pair and slots[0].addrs == [] and fake.created[-1][3] is None
+        _run_ws([{"pair": False, "s": 0}])
+        assert not slots[0].pair and slots[0].addrs == ["AA:BB:CC:DD:EE:FF"]
+        assert fake.created[-1][3] == ["AA:BB:CC:DD:EE:FF"]
+        assert json.loads(server.CFG.read_text())["slots"][0]["pair"] is False
+        before = len(fake.created)
+        _run_ws([{"reconnect": True, "s": 0}, {"reconnect": "yes", "s": 1}, {"reconnect": True, "s": 9}])
+        assert len(fake.created) == before + 1 and fake.created[-1][3] == ["AA:BB:CC:DD:EE:FF"]
+
+
+def test_access_token():
+    """TOKEN 을 켜면 ?k= 가 맞는 요청만 받음: 틀리면 WS 는 denied 를 알리고 닫고 입력을 무시, /whep 는 401."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        server.init(nx_inst=fake)
+        press = {"b": ["A"], "l": [0, 0], "r": [0, 0]}
+        statuses = []
+        orig_resp, orig_token = server.web.Response, server.TOKEN
+        server.web.Response = lambda **kw: statuses.append(kw["status"]) or kw
+        server.TOKEN = "s3cret"
+        try:
+            for k in (None, "", "wrong", "s3cre"):
+                assert _run_ws([press], _req(k=k)) == [{"denied": True}]
+                asyncio.run(server.whep(_req(k=k)))
+            assert statuses == [401] * 4 and fake.sent == [] and not server.clients
+            assert any("slots" in m for m in _run_ws([press], _req(k="s3cret")))
+            assert fake.sent and fake.sent[0][1]["A"] is True
+            server.TOKEN = ""  # 기본(꺼짐): k 없이도 통과
+            assert server.token_ok(_req())
+        finally:
+            server.web.Response, server.TOKEN = orig_resp, orig_token
+
+
 def test_rumble_pipeline_and_transport():
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
@@ -859,6 +941,8 @@ TESTS = [
     test_lowlat_setting_and_dc_fallback,
     test_ws_handler_immediate_and_lowlat,
     test_cross_origin_refused,
+    test_pair_cancel_and_manual_reconnect,
+    test_access_token,
     test_rumble_pipeline_and_transport,
     test_imu_parse_clamp_and_pack,
     test_imu_merge_timeout_and_shake_waveform,
