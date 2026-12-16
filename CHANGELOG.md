@@ -18,6 +18,7 @@
 - `mediamtx` API enabled on `127.0.0.1:9997` and encoder progress sent to `127.0.0.1:8990/udp`, both loopback only, for the Diagnostics screen. If you keep your own compose file, add `MTX_API: "yes"` and `MTX_APIADDRESS: 127.0.0.1:9997`
 
 ### Controller
+- Wake a sleeping Switch 2 from the page: a Wake Switch button shows first when the Switch looks asleep, sends the wake signal of one of your Switch 2 controllers, and reconnects right away. Register once under Settings → Controller → Register Switch Wake. Needs a Bluetooth adapter with extended advertising
 - While the Switch stays unreachable (for example asleep), the reconnect retry now backs off from 45 seconds up to 5 minutes instead of recreating the controller every 45 seconds, which could stall the Bluetooth daemon and restart the bridge every few minutes. Opening the page retries right away, and the interval returns to 45 seconds once connected
 - A failed controller recreation now logs its traceback
 

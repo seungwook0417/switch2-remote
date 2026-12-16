@@ -1166,6 +1166,44 @@ function sendReconnect(sid) {
 }
 reconnectBtn.addEventListener('click', () => sendReconnect(0));
 
+// 스위치 깨우기: 서버가 절전(재접속 주소는 있는데 연결 안 됨)으로 보고 깨우기가 등록돼 있으면 버튼을 화면 가운데에 보임
+const wakeBtn = document.getElementById('wakeBtn');
+const wakeRegBtn = document.getElementById('wakeRegBtn');
+const wakeRegVal = document.getElementById('wakeRegVal');
+const wakeRegHint = document.getElementById('wakeRegHint');
+const WAKE_WAIT_MS = 20000; // 깨운 뒤 서버의 재접속 두 번(바로, 15초 뒤)을 기다리는 시간
+let wakeInfo = { reg: false, scan: false, asleep: false };
+let wakeSentAt = 0; // 깨우기를 보낸 시각 (0 = 기다리는 것 없음)
+let wakeRegKey = 'wakeRegHint';
+function setI18n(el, key) {
+  if (el.dataset.i18n !== key) { el.dataset.i18n = key; el.textContent = t(key); }
+}
+function syncWakeUi() {
+  if (wakeSentAt && !wakeInfo.asleep) { wakeSentAt = 0; showSlotToast(t('wakeDone'), 3000); }
+  if (wakeSentAt && performance.now() - wakeSentAt >= WAKE_WAIT_MS) { wakeSentAt = 0; showSlotToast(t('wakeNoConn'), 4000); }
+  wakeBtn.hidden = !(wakeInfo.reg && wakeInfo.asleep);
+  wakeBtn.disabled = wakeSentAt > 0;
+  setI18n(wakeBtn, wakeSentAt ? 'wakeSending' : 'wakeSwitch');
+  wakeRegVal.textContent = t(wakeInfo.reg ? 'wakeRegOn' : 'wakeRegOff');
+  wakeRegBtn.disabled = wakeInfo.scan;
+  setI18n(wakeRegHint, wakeInfo.scan ? 'wakeRegScan' : wakeRegKey);
+}
+wakeBtn.addEventListener('click', () => {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ wake: true }));
+  wakeSentAt = performance.now();
+  syncWakeUi();
+  setTimeout(syncWakeUi, WAKE_WAIT_MS);
+});
+wakeRegBtn.addEventListener('click', () => {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ wake_reg: true }));
+  wakeInfo = { ...wakeInfo, scan: true };
+  syncWakeUi();
+});
+window.addEventListener('langchange', syncWakeUi);
+syncWakeUi();
+
 // 설정 패널 '자리' fieldset: 2자리 이상일 때만 표시, 1자리일 때는 기존 단일 컨트롤러 UI 유지
 let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
@@ -2105,6 +2143,9 @@ function connectWs() {
       });
     }
     if (typeof m.you === 'number') youId = m.you;
+    if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
+    if (typeof m.wake_reg === 'string') { wakeRegKey = `wakeReg_${m.wake_reg}`; syncWakeUi(); }
+    if (m.wake && typeof m.wake === 'object') { wakeInfo = m.wake; syncWakeUi(); }
     if (Array.isArray(m.slots)) {
       applySlotsInfo(demoSlotsCount > 0 ? makeDemoSlots(demoSlotsCount) : m.slots);
     }

@@ -458,3 +458,52 @@ def test_diagnostics_copy_hides_private_values(browser, base):
     assert text.startswith("switch2-remote diagnostics\n") and "\nBrowser: Mozilla/" in text
     assert msg.startswith("복사했습니다") and not shown
     assert manual == [text, "자동 복사가 안 됩니다. 아래 글을 길게 눌러 복사하세요.", True]
+
+
+def test_wake_button_shows_first_when_asleep_and_registers(browser, base):
+    """절전(추정)이고 등록돼 있을 때만 스위치 깨우기 버튼이 화면에 보이고, 누르면 요청을 보내며 연결되면 사라짐. 등록은 설정 → 컨트롤러."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 844, "height": 390}, locale="en-US")
+    page.wait_for_timeout(300)
+    toast = "document.getElementById('slotToast').textContent"
+    slot = {"state": "connecting", "mode": "pro", "users": 0, "pairing": False, "claimed": {"claimers": 0, "you": False}}
+
+    def status(reg, asleep, scan=False):
+        st = dict(slot, state="connecting" if asleep else "connected")
+        page.evaluate(STATUS, {"slots": [st], "state": st["state"], "wake": {"reg": reg, "scan": scan, "asleep": asleep}})
+
+    assert not page.is_visible("#wakeBtn")
+    status(False, True)  # 등록 전에는 깨울 수 없으므로 버튼 없음
+    assert not page.is_visible("#wakeBtn")
+    status(True, True)
+    assert page.is_visible("#wakeBtn") and page.text_content("#wakeBtn") == "Wake Switch"
+    box = page.locator("#wakeBtn").bounding_box()
+    assert abs(box["x"] + box["width"] / 2 - 422) < 2 and box["height"] >= 44, "화면 가운데, 누르기 충분한 크기"
+    page.evaluate("window.__sent.length = 0")
+    page.click("#wakeBtn")
+    assert [json.loads(d) for _, d in page.evaluate("window.__sent")] == [{"wake": True}]
+    assert page.is_disabled("#wakeBtn") and page.text_content("#wakeBtn") == "Waking…"
+    status(True, False)  # 깨어나 연결됨
+    assert not page.is_visible("#wakeBtn") and page.evaluate(toast) == "Switch connected"
+
+    # 서버가 거절하면 이유를 알리고 버튼을 다시 누를 수 있게 함
+    status(True, True)
+    page.click("#wakeBtn")
+    page.evaluate(STATUS, {"wake": "busy"})
+    assert page.is_enabled("#wakeBtn") and page.evaluate(toast) == "Try again in a moment"
+    page.evaluate("hideSlotToast()")
+
+    # 등록: 설정 → 컨트롤러. 현재 값과 진행 상태를 보임
+    status(False, True)
+    page.click("#settingsBtn")
+    page.click("[data-page=pageController]")
+    assert page.text_content("#wakeRegVal") == "Not registered"
+    page.evaluate("window.__sent.length = 0")
+    page.click("#wakeRegBtn")
+    assert [json.loads(d) for _, d in page.evaluate("window.__sent")] == [{"wake_reg": True}]
+    assert page.is_disabled("#wakeRegBtn") and "Waiting" in page.text_content("#wakeRegHint")
+    page.evaluate(STATUS, {"wake_reg": "ok"})
+    status(True, True)
+    assert page.text_content("#wakeRegVal") == "Registered" and page.is_enabled("#wakeRegBtn")
+    assert page.text_content("#wakeRegHint").startswith("Registered.")
+    assert page.evaluate(SETTINGS_FIT)
+    ctx.close()

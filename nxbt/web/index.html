@@ -46,6 +46,13 @@
            font: inherit; font-size: 16px; cursor: pointer; }
   #start:focus-visible { outline-offset: 3px; }
   body.playing #start { display: none; }
+  /* 스위치 깨우기: 절전일 때 가장 먼저 보이게 시작 버튼 바로 위(재생 중엔 화면 가운데)에 둠 */
+  #wakeBtn { position: fixed; left: 50%; top: 50%; translate: -50% calc(-100% - 36px); min-block-size: 44px; padding: 14px 22px; z-index: 3;
+             border: 1px solid #fff; border-radius: 8px; background: #fff; color: #111; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  body.playing #wakeBtn { translate: -50% -50%; }
+  #wakeBtn[hidden] { display: none; }
+  #wakeBtn:disabled { opacity: .6; cursor: default; }
+  #wakeBtn:focus-visible { outline-offset: 3px; }
   /* --- 오른쪽 위 도구 버튼 (44px 이상 터치 타깃) --- */
   #topActions { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top));
                 z-index: 2; display: flex; gap: 8px; }
@@ -406,6 +413,7 @@
 <audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
+<button id="wakeBtn" type="button" data-i18n="wakeSwitch" hidden>스위치 깨우기</button>
 <div id="hud">
   <div id="netWarn" role="status" data-i18n="netWarn" hidden>네트워크 불안정</div>
   <div id="status" role="status" data-i18n="connecting">연결 중…</div>
@@ -546,6 +554,13 @@
       </select>
     </div>
     <button id="pairBtn" type="button" class="action-btn" data-i18n="repair">다시 페어링</button>
+    <div class="switch-block">
+      <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
+        <span data-i18n="wakeReg">스위치 깨우기 등록</span>
+        <span id="wakeRegVal" class="nav-row-val"></span>
+      </button>
+      <p id="wakeRegHint" class="slot-hint" aria-live="polite" data-i18n="wakeRegHint">절전 중인 Switch 2를 이 화면에서 깨우려면 한 번 등록합니다. 스위치를 절전으로 둔 뒤 이 버튼을 누르고, 30초 안에 Joy-Con 2나 Switch 2 Pro 컨트롤러의 HOME 버튼을 누르세요.</p>
+    </div>
     <label class="toggle-field" for="swapAbOpt">
       <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
       <input id="swapAbOpt" type="checkbox" switch>

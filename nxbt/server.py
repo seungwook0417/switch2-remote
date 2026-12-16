@@ -51,6 +51,9 @@ PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 RETRY_MAX_SEC = 300 # 계속 끊겨 있으면(스위치 절전 등) 재시도 간격을 두 배씩 여기까지 늘림: 잦은 재생성이 bluetoothd 를 멈추게 함
 RETRY_NOW_GAP_SEC = 15  # 즉시 재시도는 앞선 시도(접속 타임아웃 약 10초)가 끝난 뒤에만
+WAKE_ADV_SEC = 2    # 깨우기 광고를 내보내는 시간
+WAKE_GAP_SEC = 10   # 깨우기는 이 간격에 한 번만
+WAKE_SCAN_SEC = 30  # 깨우기 등록: 컨트롤러의 깨우기 광고를 기다리는 최대 시간
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
 RUMBLE_FALLBACK_POLL_SEC = 0.005  # 파이프 미사용 시 200Hz 폴링 폴백
@@ -281,8 +284,25 @@ def known_addresses(hci, mac=None):
     return addrs
 
 
+def parse_wake(raw):
+    """설정의 wake 항목 검증: 깨우기 광고를 보낼 주소와 제조사 데이터(회사 ID 뒤 24바이트, hex)."""
+    if (isinstance(raw, dict) and isinstance(raw.get("addr"), str) and _is_mac(raw["addr"])
+            and isinstance(raw.get("data"), str) and re.fullmatch(r"[0-9a-f]{48}", raw["data"])):
+        return {"addr": raw["addr"].upper(), "data": raw["data"]}
+    return None
+
+
 def normalize_cfg(raw):
-    """설정 정규화: 새 {"slots":[...]} 형식과 구 단일 {"mode","pair"} 형식 모두 수용."""
+    """설정 정규화: 자리 목록 + (등록돼 있으면) 깨우기 정보."""
+    out = _normalize_slots(raw)
+    wake = parse_wake(raw.get("wake")) if isinstance(raw, dict) else None
+    if wake:
+        out["wake"] = wake
+    return out
+
+
+def _normalize_slots(raw):
+    """새 {"slots":[...]} 형식과 구 단일 {"mode","pair"} 형식 모두 수용."""
     if isinstance(raw, dict) and isinstance(raw.get("slots"), list) and raw["slots"]:
         out = []
         for entry in raw["slots"]:
@@ -1035,14 +1055,179 @@ def schedule_recreate(slot, fn, *args, **kwargs):
     _spawn_bg(_run())
 
 
-def retry_now(slot, now=None):
-    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True."""
+def retry_now(slot, now=None, force=False):
+    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True.
+    force: 앞선 시도와의 간격 제한을 무시 (깨우기 직후)."""
     ts = time.monotonic() if now is None else now
     if (slot.recreating or slot.pair or not slot.addrs or slot_state(slot) == "connected"
-            or ts - slot.last_seen < RETRY_NOW_GAP_SEC):
+            or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
         return False
     schedule_recreate(slot, recreate_slot, slot, reason="retry-now")
     return True
+
+
+# --- 스위치 깨우기 ---
+# Switch 2 는 본체에 등록된 Switch 2 컨트롤러가 보내는 BLE 광고(Nintendo 0x0553, wake 플래그 0x81)로 절전에서 깨어난다.
+# 등록: 그 컨트롤러가 실제로 보내는 광고를 한 번 받아 주소와 데이터를 저장. 실행: 같은 광고를 그 주소(LE random 주소)로 2초 송신.
+# 어댑터의 public 주소와 NXBT 페어링은 건드리지 않는다. 주소는 화면·로그·진단에 내지 않는다.
+_wake_at = float("-inf")
+_wake_scanning = False
+_BTMON_ADDR_RE = re.compile(r"Address: ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})")
+_SCAN_ON = (  # 확장 스캔: 받기만(passive), 60ms 마다 30ms
+    ["0x08", "0x0041", "00", "00", "01", "00", "60", "00", "30", "00"],
+    ["0x08", "0x0042", "01", "00", "00", "00", "00", "00"],
+)
+_SCAN_OFF = ["0x08", "0x0042", "00", "00", "00", "00", "00", "00"]
+
+
+class WakeAdvFinder:
+    """btmon 출력 줄을 받아 깨우기 광고를 찾으면 (보낸 주소, 제조사 데이터 hex) 를 돌려줌."""
+
+    def __init__(self):
+        self.addr = None
+        self.nintendo = False
+
+    def feed(self, line):
+        line = _ANSI_RE.sub("", line)
+        m = _BTMON_ADDR_RE.search(line)
+        if m:
+            self.addr, self.nintendo = m.group(1), False
+        elif "Company: Nintendo" in line:
+            self.nintendo = True
+        elif self.nintendo and "Data: " in line:
+            self.nintendo = False
+            data = line.split("Data: ", 1)[1].strip()
+            if self.addr and re.fullmatch(r"[0-9a-f]{48}", data) and data[18:20] == "81":
+                return self.addr, data
+        return None
+
+
+def wake_cmds(addr, data):
+    """깨우기 광고의 HCI 명령(hcitool cmd 인자) 목록: (시작, 정리). 확장 광고 세트 1, 레거시 ADV_IND, 20~40ms."""
+    adv = ["02", "01", "06", "1B", "FF", "53", "05"] + [data[i:i + 2].upper() for i in range(0, 48, 2)]
+    start = [
+        ["0x08", "0x0036", *"01 13 00 20 00 00 40 00 00 07 01 00 00 00 00 00 00 00 00 7F 01 00 01 00 00".split()],
+        ["0x08", "0x0035", "01", *addr.split(":")[::-1]],  # 이 세트에만 쓰는 random 주소: public 주소는 그대로
+        ["0x08", "0x0037", "01", "03", "01", "1F", *adv],
+        ["0x08", "0x0039", "01", "01", "01", "00", "00", "00"],
+    ]
+    stop = [["0x08", "0x0039", "00", "01", "01", "00", "00", "00"], ["0x08", "0x003C", "01"]]
+    return start, stop
+
+
+def _hci(hci, args):
+    """HCI 명령 하나 실행. 응답 상태가 성공(00)이 아니면 OSError (확장 광고 미지원 어댑터 등)."""
+    out = subprocess.run(["hcitool", "-i", hci, "cmd", *args], capture_output=True, text=True, timeout=5).stdout
+    last = out.split("\n")[-2].split() if out.count("\n") >= 2 else []
+    if len(last) < 4 or last[3] != "00":
+        raise OSError(f"HCI {args[1]} 실패 (응답 {' '.join(last[:4]) or '없음'})")
+
+
+def send_wake(hci, addr, data):
+    start, stop = wake_cmds(addr, data)
+    for c in stop:  # 앞선 실행이 남긴 세트가 있으면 지움
+        try:
+            _hci(hci, c)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        for c in start:
+            _hci(hci, c)
+        time.sleep(WAKE_ADV_SEC)
+    finally:
+        for c in stop:
+            try:
+                _hci(hci, c)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+
+async def wake_switch(now=None):
+    """깨우기 광고를 보내고 끊긴 자리를 곧바로 다시 연결. 결과: sent / unregistered / busy / failed."""
+    global _wake_at
+    ts = time.monotonic() if now is None else now
+    wake = cfg.get("wake")
+    if not wake:
+        return "unregistered"
+    if _wake_scanning or ts - _wake_at < WAKE_GAP_SEC:
+        return "busy"
+    _wake_at = ts
+    try:
+        await asyncio.to_thread(send_wake, slots[0].hci, wake["addr"], wake["data"])
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"깨우기 송신 실패: {e}", flush=True)
+        return "failed"
+    print("깨우기 광고 송신", flush=True)
+    for slot in slots:
+        slot.retry_after = RETRY_NOW_GAP_SEC  # 다시 잠들기 전에 붙도록 15·30·60초… 로 촘촘히 재시도
+        retry_now(slot, force=True)
+    return "sent"
+
+
+async def register_wake():
+    """등록된 Switch 2 컨트롤러가 보내는 깨우기 광고를 최대 WAKE_SCAN_SEC 동안 기다려 저장. 결과: ok / timeout / busy / failed."""
+    global _wake_scanning
+    if _wake_scanning:
+        return "busy"
+    _wake_scanning = True
+    hci, mon, found = slots[0].hci, None, None
+    try:
+        mon = await asyncio.create_subprocess_exec(
+            "btmon", "-i", hci, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        for c in _SCAN_ON:
+            await asyncio.to_thread(_hci, hci, c)
+        finder = WakeAdvFinder()
+
+        async def _read():
+            async for raw in mon.stdout:
+                hit = finder.feed(raw.decode(errors="replace"))
+                if hit:
+                    return hit
+            return None
+
+        found = await asyncio.wait_for(_read(), WAKE_SCAN_SEC)
+    except asyncio.TimeoutError:
+        pass
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"깨우기 등록 실패: {e}", flush=True)
+        return "failed"
+    finally:
+        _wake_scanning = False
+        try:
+            await asyncio.to_thread(_hci, hci, _SCAN_OFF)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if mon is not None:
+            try:
+                mon.kill()
+            except ProcessLookupError:
+                pass
+            await mon.wait()
+    if not found:
+        return "timeout"
+    cfg["wake"] = {"addr": found[0], "data": found[1]}
+    save_cfg()
+    print("깨우기 등록됨", flush=True)
+    return "ok"
+
+
+def wake_status():
+    """웹에 알릴 깨우기 상태. asleep: 재접속 주소가 있는데 연결이 안 된 자리가 있음 = 스위치가 꺼졌거나 절전 (추정)."""
+    return {
+        "reg": "wake" in cfg,
+        "scan": _wake_scanning,
+        "asleep": any(s.addrs and not s.pair and slot_state(s) != "connected" for s in slots),
+    }
+
+
+async def _wake_reply(sock, key, coro):
+    res = await coro
+    if not sock.closed:
+        try:
+            await sock.send_str(json.dumps({key: res}))
+            await sock.send_str(status_msg(clients.get(sock)))
+        except (ConnectionError, RuntimeError):
+            pass
 
 
 async def _probe_addrs(slot):
@@ -1479,6 +1664,7 @@ def status_msg(client_id=None, now=None):
         "qualityNow": read_quality(),  # 자동 조절로 내려가 있으면 quality 와 다름
         "autoq": read_autoq(),
         "lowlat": read_lowlat(),
+        "wake": wake_status(),
     }
     if client_id is not None:
         msg["you"] = client_id
@@ -1791,6 +1977,14 @@ async def ws_handler(req):
                     if data["reconnect"] is True:
                         sid = parse_slot(data)
                         schedule_recreate(slots[sid], recreate_slot, slots[sid], pair=False, reason="manual")
+                    continue
+                if "wake" in data:
+                    if data["wake"] is True:
+                        _spawn_bg(_wake_reply(sock, "wake", wake_switch()))
+                    continue
+                if "wake_reg" in data:
+                    if data["wake_reg"] is True:
+                        _spawn_bg(_wake_reply(sock, "wake_reg", register_wake()))
                     continue
                 if "mode" in data:
                     new_mode = data["mode"]

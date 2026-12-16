@@ -1047,6 +1047,166 @@ def test_retry_backoff_and_retry_now():
             server.time, server.HZ = orig_time, orig_hz
 
 
+_WAKE_ADDR = "AA:BB:CC:11:22:33"
+_WAKE_DATA = "0100037e056620000181665544332211" + "0f00000000000000"
+_BTMON_WAKE = [
+    "> HCI Event: LE Meta Event (0x3e) plen 57                  #99 [hci0] 37.252517\n",
+    "      LE Extended Advertising Report (0x0d)\n",
+    "            Data status: \x1b[0;32mComplete\x1b[0m\n",
+    "          Address type: Public (0x00)\n",
+    f"          Address: {_WAKE_ADDR} (Nintendo Co.,Ltd)\n",
+    "          Direct address: 00:00:00:00:00:00 (OUI 00-00-00)\n",
+    "        Flags: 0x06\n",
+    "        Company: Nintendo Co., Ltd. (1363)\n",
+    f"          Data: {_WAKE_DATA}\n",
+]
+
+
+def test_wake_adv_and_commands():
+    """btmon 출력에서 깨우기 광고만 골라내고, 보낼 HCI 명령 바이트가 실기에서 통한 것과 같음."""
+    finder = server.WakeAdvFinder()
+    assert [finder.feed(x) for x in _BTMON_WAKE][-1] == (_WAKE_ADDR, _WAKE_DATA)
+    # wake 플래그(0x81)가 없는 재연결 광고, Nintendo 가 아닌 광고는 무시
+    reconnect = [x.replace("000181", "000100") for x in _BTMON_WAKE]
+    other = [x.replace("Nintendo Co., Ltd. (1363)", "Apple, Inc. (76)") for x in _BTMON_WAKE]
+    for lines in (reconnect, other):
+        finder = server.WakeAdvFinder()
+        assert not any(finder.feed(x) for x in lines)
+
+    start, stop = server.wake_cmds(_WAKE_ADDR, _WAKE_DATA)
+    assert [" ".join(c) for c in start] == [
+        "0x08 0x0036 01 13 00 20 00 00 40 00 00 07 01 00 00 00 00 00 00 00 00 7F 01 00 01 00 00",
+        "0x08 0x0035 01 33 22 11 CC BB AA",
+        "0x08 0x0037 01 03 01 1F 02 01 06 1B FF 53 05 01 00 03 7E 05 66 20 00 01 81 66 55 44 33 22 11"
+        " 0F 00 00 00 00 00 00 00",
+        "0x08 0x0039 01 01 01 00 00 00",
+    ]
+    assert [" ".join(c) for c in stop] == ["0x08 0x0039 00 01 01 00 00 00", "0x08 0x003C 01"]
+
+    # 응답 상태가 00 이 아니면 실패로 처리 (레거시 명령을 거부하는 어댑터의 0x0C 등)
+    orig_run = server.subprocess.run
+    try:
+        for status, ok in (("00", True), ("0C", False)):
+            server.subprocess.run = lambda *a, **kw: types.SimpleNamespace(
+                stdout=f"< HCI Command: ogf 0x08, ocf 0x0039, plen 6\n  01 01 01 00 00 00 \n"
+                       f"> HCI Event: 0x0e plen 4\n  02 39 20 {status} \n")
+            try:
+                server._hci("hci0", stop[0])
+                assert ok
+            except OSError:
+                assert not ok
+    finally:
+        server.subprocess.run = orig_run
+
+    # 시작 명령이 실패해도 광고 끄기·세트 삭제는 반드시 실행
+    calls = []
+
+    def _fail_enable(hci, args):
+        calls.append(args[1] + (":on" if args[1] == "0x0039" and args[2] == "01" else ""))
+        if calls[-1] == "0x0037":
+            raise OSError("simulated")
+
+    orig_hci, orig_time = server._hci, server.time
+    server._hci = _fail_enable
+    server.time = types.SimpleNamespace(sleep=lambda s: calls.append("sleep"), monotonic=orig_time.monotonic)
+    try:
+        try:
+            server.send_wake("hci0", _WAKE_ADDR, _WAKE_DATA)
+            assert False, "실패가 전파돼야 함"
+        except OSError:
+            pass
+        assert calls == ["0x0039", "0x003C", "0x0036", "0x0035", "0x0037", "0x0039", "0x003C"]
+    finally:
+        server._hci, server.time = orig_hci, orig_time
+
+
+def test_wake_register_status_and_rate_limit():
+    """등록 저장/불러오기, 절전 추정 상태, 깨우기 뒤 즉시 재접속, 10초 제한. 주소는 상태 보고에 싣지 않음."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        slot = server.init(nx_inst=fake)[0]
+        slot.addrs = ["AA:BB:CC:DD:EE:FF"]
+        assert server.wake_status() == {"reg": False, "scan": False, "asleep": False}
+        fake.state[slot.idx]["state"] = "connecting"
+        assert server.wake_status()["asleep"]
+        slot.pair = True  # 페어링 대기는 절전으로 보지 않음
+        assert not server.wake_status()["asleep"]
+        slot.pair = False
+        assert asyncio.run(server.wake_switch()) == "unregistered"
+
+        hci_calls = []
+
+        class _Mon:
+            def __init__(self, lines, hang=False):
+                self.killed = False
+
+                async def _gen():
+                    for x in lines:
+                        yield x.encode()
+                    if hang:
+                        await asyncio.sleep(5)
+
+                self.stdout = _gen()
+
+            def kill(self):
+                self.killed = True
+
+            async def wait(self):
+                return 0
+
+        mons = []
+
+        async def _spawn(*a, **kw):
+            mons.append(_Mon(*spawn_args))
+            return mons[-1]
+
+        orig = (server.asyncio.create_subprocess_exec, server._hci, server.send_wake, server.WAKE_SCAN_SEC)
+        server.asyncio.create_subprocess_exec = _spawn
+        server._hci = lambda hci, args: hci_calls.append(args[1] + ":" + args[2])
+        try:
+            # 광고가 안 오면 시간 초과: 검색을 끄고 아무것도 저장하지 않음
+            server.WAKE_SCAN_SEC = 0.05
+            spawn_args = ([], True)
+            assert asyncio.run(server.register_wake()) == "timeout"
+            assert hci_calls[-1] == "0x0042:00" and mons[-1].killed and "wake" not in server.cfg
+            assert not server.wake_status()["scan"]
+            server.WAKE_SCAN_SEC = 5
+            spawn_args = (_BTMON_WAKE, True)
+            assert asyncio.run(server.register_wake()) == "ok"
+            assert hci_calls[-3:] == ["0x0041:00", "0x0042:01", "0x0042:00"] and mons[-1].killed
+            saved = json.loads(server.CFG.read_text())
+            assert saved["wake"] == {"addr": _WAKE_ADDR, "data": _WAKE_DATA}
+            assert server.load_cfg()["wake"] == saved["wake"]
+            assert "wake" not in server.normalize_cfg({"slots": saved["slots"], "wake": {"addr": "x", "data": "y"}})
+            status = server.status_msg()
+            assert json.loads(status)["wake"] == {"reg": True, "scan": False, "asleep": True}
+            assert _WAKE_ADDR not in status and _WAKE_DATA not in status
+
+            sent = []
+            server.send_wake = lambda hci, addr, data: sent.append((hci, addr, data))
+
+            async def _wake(now):
+                res = await server.wake_switch(now=now)
+                await asyncio.sleep(0.1)  # 예약된 재생성이 끝날 시간
+                return res
+
+            n = len(fake.created)
+            assert asyncio.run(_wake(100.0)) == "sent" and sent == [("hci0", _WAKE_ADDR, _WAKE_DATA)]
+            assert len(fake.created) == n + 1, "깨운 직후 간격 제한 없이 재접속"
+            assert slot.retry_after == server.RETRY_NOW_GAP_SEC
+            assert asyncio.run(_wake(105.0)) == "busy" and len(sent) == 1
+            server.send_wake = lambda *a: (_ for _ in ()).throw(OSError("no ext adv"))
+            assert asyncio.run(_wake(111.0)) == "failed"
+            # WebSocket 으로 요청하면 결과를 그 접속에 돌려줌
+            server._wake_at = float("-inf")
+            server.send_wake = lambda hci, addr, data: sent.append((hci, addr, data))
+            assert {"wake": "sent"} in _run_ws([{"wake": True}, {"wake": "yes"}]) and len(sent) == 2
+        finally:
+            (server.asyncio.create_subprocess_exec, server._hci, server.send_wake, server.WAKE_SCAN_SEC) = orig
+            server._wake_at = float("-inf")
+
+
 def test_pump_survives_exception():
     with tempfile.TemporaryDirectory() as d:
         _setup_env(Path(d))
@@ -1173,6 +1333,8 @@ TESTS = [
     test_imu_merge_timeout_and_shake_waveform,
     test_imu_slot_apply_and_pipe,
     test_retry_backoff_and_retry_now,
+    test_wake_adv_and_commands,
+    test_wake_register_status_and_rate_limit,
     test_pump_survives_exception,
     test_pump_exits_after_persistent_failure,
 ]
