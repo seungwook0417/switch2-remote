@@ -201,7 +201,8 @@ async function startVideo() {
       setTimeout(done, 2000);
     });
     if (pc !== me) return;
-    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp });
+    // 응답 없는 요청이 재연결을 영영 붙잡지 않도록 10초 제한
+    const res = await fetch('whep', { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error(`whep ${res.status}`);
     const rawSdp = await res.text();
     if (pc !== me) return;
@@ -224,9 +225,17 @@ audio?.addEventListener('pause', () => {
   if (document.body.classList.contains('playing') && audio.srcObject) audio.play().catch(() => {});
 });
 // 연결은 살아 있는데 화면이 3초 넘게 멈추면 영상만 다시 연결
-let lastTime = -1, stalls = 0;
+let lastTime = -1, stalls = 0, waits = 0;
 setInterval(() => {
-  if (!pc || pc.connectionState !== 'connected' || document.hidden) { stalls = 0; return; }
+  if (document.hidden) { stalls = waits = 0; return; }
+  if (pc?.connectionState !== 'connected') {
+    stalls = 0;
+    // 재생 중인데 연결 시도가 15초 넘게 끝나지 않으면(응답 없음 · ICE 정체 · 예외로 pc 없음) 처음부터 다시
+    waits = document.body.classList.contains('playing') ? waits + 1 : 0;
+    if (waits >= 15) { waits = 0; restartVideo(0); }
+    return;
+  }
+  waits = 0;
   stalls = video.currentTime === lastTime ? stalls + 1 : 0;
   lastTime = video.currentTime;
   if (stalls === 1) {
@@ -2472,6 +2481,8 @@ document.addEventListener('visibilitychange', () => {
     prevStats = null;
     stopRvfc();
   } else {
+    // 재생 중 앱 전환에서 돌아왔을 때 영상이 붙어 있지 않으면 기다리지 않고 바로 다시 연결
+    if (document.body.classList.contains('playing') && pc?.connectionState !== 'connected') restartVideo(0);
     syncInputLoop();
     syncMotionSendLoop();
     if (statsOn) startRvfc();
