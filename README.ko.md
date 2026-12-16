@@ -135,7 +135,7 @@ flowchart LR
 
 ## 라이선스와 감사
 
-[MIT](LICENSE). 릴리즈 내용은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
+[MIT](LICENSE). 단 `nxbt/hd_rumble.py`는 [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt)이며, 이 파일이 들어간 배포물(`nxbt` 도커 이미지 포함)은 GPL-2.0 조건을 따릅니다. 릴리즈 내용은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
 
 이 프로젝트가 쓰는 것:
 
@@ -143,7 +143,7 @@ flowchart LR
 - [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT): WebRTC(WHEP) 서버
 - [FFmpeg](https://ffmpeg.org) (LGPL/GPL), [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) 이미지 사용: 캡처와 인코딩
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause), [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): 입력 DataChannel과 웹 서버
-- [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0): `nxbt/hd_rumble.py`는 이 프로젝트의 HD 진동 디코더를 Python으로 옮긴 것입니다
-- [Eden](https://eden-emu.dev) / yuzu (GPL): `nxbt/hd_rumble.py`의 진동 주파수 감쇠는 이들의 SDL 드라이버를 따릅니다
+- [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py`는 이 프로젝트의 HD 진동 디코더를 Python으로 옮긴 것입니다
+- yuzu (GPL-2.0-or-later): `nxbt/hd_rumble.py`의 진동 주파수 감쇠는 yuzu의 SDL 드라이버를 따릅니다
 
 Nintendo Switch, Joy-Con, Pro Controller는 Nintendo의 상표입니다. 이 프로젝트는 Nintendo와 제휴·승인·후원 관계가 없습니다.

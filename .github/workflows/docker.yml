@@ -32,6 +32,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          # 저장소는 MIT, nxbt/hd_rumble.py 만 GPL-2.0-only (nxbt 이미지에 들어감)
+          labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
       # amd64 만: 인코더가 Intel VAAPI 를 쓰고 nxbt 이미지의 intel-media-va-driver 는 arm64 패키지가 없음
       - uses: docker/build-push-action@v6
         with:

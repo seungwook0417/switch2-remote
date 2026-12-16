@@ -1,3 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (c) 2020-2026 ndeadly (MissionControl: HD rumble decoder, GPL-2.0-only)
+# Copyright 2018 Citra Emulator Project (yuzu: rumble frequency attenuation, GPL-2.0-or-later, used here under GPL-2.0)
+# Copyright (c) 2026 seungwook0417 (Python port)
+#
+# This program is free software; you can redistribute it and/or modify it under the terms and
+# conditions of the GNU General Public License, version 2, as published by the Free Software Foundation.
+# This program is distributed in the hope it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE-GPL-2.0.txt.
+#
+# 이 저장소의 다른 파일은 MIT 이고, 이 파일만 GPL-2.0-only 이다.
 """Nintendo Switch HD 진동 디코더 및 dual-rumble 변환 (순수 Python, 외부 의존성 없음).
 
 디코더 원본:
@@ -7,8 +19,8 @@
   - mc_mitm/source/controllers/switch_vibration_processor.cpp (L23-L48)
 
 주파수 감쇠 원본:
-  Eden / Yuzu
-  - src/input_common/drivers/sdl_driver.cpp RumblePlay (L198-L221)
+  yuzu (GPL-2.0-or-later, PR #10119 "Improve emulation of HD Rumble")
+  - src/input_common/drivers/sdl_driver.cpp RumblePlay (L111-L134)
 """
 
 from __future__ import annotations
@@ -295,7 +307,7 @@ class DualHdRumbleDecoder:
 
 
 def _attenuate_low(amp: float, freq: float) -> float:
-    # Eden/Yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L200-L212)
+    # yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L113-L122)
     if amp <= 0.0:
         return 0.0
     scale = 1.0 if freq <= 140.0 else max(1.0 - (freq - 140.0) / 400.0, 0.3)
@@ -304,7 +316,7 @@ def _attenuate_low(amp: float, freq: float) -> float:
 
 
 def _attenuate_high(amp: float, freq: float) -> float:
-    # Eden/Yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L202-L221)
+    # yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L115-L134)
     if amp <= 0.0:
         return 0.0
     scale = 1.0 if freq <= 200.0 else max(1.0 - (freq - 200.0) / 700.0, 0.3)
@@ -316,7 +328,7 @@ def hd_to_dual(left: Sample, right: Sample) -> tuple[float, float]:
     """좌·우 HD 진동 샘플 (lo_amp, lo_freq, hi_amp, hi_freq) → (strong, weak) 0..1.
 
     strong = 저주파, weak = 고주파, 양쪽 중 큰 값.
-    주파수 감쇠: Eden/Yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L198-L221).
+    주파수 감쇠: yuzu src/input_common/drivers/sdl_driver.cpp RumblePlay (L111-L134).
     ERM 보정 곡선은 클라이언트(app.js)에서 패드 종류별로 적용한다.
     """
     strong = max(_attenuate_low(left[0], left[1]), _attenuate_low(right[0], right[1]))

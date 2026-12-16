@@ -135,7 +135,7 @@ Three containers run from one `compose.yml`: `encoder` (ffmpeg capture and encod
 
 ## License and credits
 
-[MIT](LICENSE). Release notes are in [CHANGELOG.md](CHANGELOG.md).
+[MIT](LICENSE), except `nxbt/hd_rumble.py`, which is [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt). Anything that ships that file, including the `nxbt` Docker image, is distributed under the GPL-2.0 terms. Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 This project builds on:
 
@@ -143,7 +143,7 @@ This project builds on:
 - [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT): WebRTC (WHEP) server
 - [FFmpeg](https://ffmpeg.org) (LGPL/GPL), through the [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) image: capture and encoding
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause) and [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): input DataChannel and web server
-- [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0): `nxbt/hd_rumble.py` is a Python port of its HD Rumble decoder
-- [Eden](https://eden-emu.dev) / yuzu (GPL): the rumble frequency attenuation in `nxbt/hd_rumble.py` follows their SDL driver
+- [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py` is a Python port of its HD Rumble decoder
+- yuzu (GPL-2.0-or-later): the rumble frequency attenuation in `nxbt/hd_rumble.py` follows its SDL driver
 
 Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.
