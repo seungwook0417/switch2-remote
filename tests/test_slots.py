@@ -1048,6 +1048,78 @@ def test_retry_backoff_and_retry_now():
             server.time, server.HZ = orig_time, orig_hz
 
 
+def test_wake_fast_retry_and_connection_log(capsys):
+    """깨운 뒤 기한 안에는 재접속이 실패해 접속 대기(connecting)로 넘어가는 대로 다시 시도. 연결·끊김은 로그에 한 번씩."""
+    with tempfile.TemporaryDirectory() as d:
+        _setup_env(Path(d))
+        fake = FakeNxbt(["/org/bluez/hci0"])
+        slot = server.init(nx_inst=fake)[0]
+        slot.addrs = ["AA:BB:CC:DD:EE:FF"]
+        made = "reconnecting"
+        orig_create = fake.create_controller
+
+        def _create(*a, **kw):
+            idx = orig_create(*a, **kw)
+            fake.state[idx]["state"] = made
+            return idx
+
+        fake.create_controller = _create
+        fake.state[slot.idx]["state"] = "reconnecting"
+        clock = [1000.0]
+        orig_time, orig_hz = server.time, server.HZ
+        server.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        server.HZ = 200
+        slot.last_seen = clock[0]
+        slot.wake_until = clock[0] + server.WAKE_RETRY_SEC
+        gap = server.WAKE_RETRY_GAP_SEC
+
+        async def _run():
+            nonlocal made
+            task = asyncio.create_task(server.pump())
+
+            async def _advance(sec):
+                clock[0] += sec
+                await asyncio.sleep(0.1)
+
+            try:
+                n = len(fake.created)
+                await _advance(gap + 1)
+                assert len(fake.created) == n, "재접속을 시도하는 중(reconnecting)에는 건드리지 않음"
+                fake.state[slot.idx]["state"] = "connecting"
+                await _advance(0)
+                assert len(fake.created) == n + 1, "시도가 실패하면 곧바로 다시"
+                fake.state[slot.idx]["state"] = "connecting"
+                await _advance(gap - 1)
+                assert len(fake.created) == n + 1, "재시도 사이 최소 간격"
+                await _advance(1)
+                assert len(fake.created) == n + 2
+                fake.state[slot.idx]["state"] = "connected"
+                await _advance(gap)
+                fake.state[slot.idx]["state"] = "connecting"
+                await _advance(gap)
+                assert len(fake.created) == n + 3, "기한 안에 다시 끊기면 또 시도"
+                made = "connecting"
+                slot.wake_until = clock[0]
+                await _advance(gap)
+                assert len(fake.created) == n + 3, "기한이 지나면 평소 간격(45초)으로"
+                await _advance(server.RETRY_SEC)
+                assert len(fake.created) == n + 4
+            finally:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+        try:
+            asyncio.run(_run())
+        finally:
+            server.time, server.HZ = orig_time, orig_hz
+        out = capsys.readouterr().out
+        assert out.count("slot 0 (hci0) 연결됨") == 1 and out.count("slot 0 (hci0) 연결 끊김") == 1
+        assert out.count("재생성(wake-retry)") == 3
+
+
 _WAKE_ADDR = "AA:BB:CC:11:22:33"
 _WAKE_DATA = "0100037e056620000181665544332211" + "0f00000000000000"
 _BTMON_WAKE = [
@@ -1195,7 +1267,7 @@ def test_wake_register_status_and_rate_limit():
             n = len(fake.created)
             assert asyncio.run(_wake(100.0)) == "sent" and sent == [("hci0", _WAKE_ADDR, _WAKE_DATA)]
             assert len(fake.created) == n + 1, "깨운 직후 간격 제한 없이 재접속"
-            assert slot.retry_after == server.RETRY_NOW_GAP_SEC
+            assert slot.retry_after == server.RETRY_SEC and slot.wake_until == 100.0 + server.WAKE_RETRY_SEC
             assert asyncio.run(_wake(105.0)) == "busy" and len(sent) == 1
             server.send_wake = lambda *a: (_ for _ in ()).throw(OSError("no ext adv"))
             assert asyncio.run(_wake(111.0)) == "failed"

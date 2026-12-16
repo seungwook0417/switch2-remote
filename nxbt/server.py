@@ -54,6 +54,8 @@ RETRY_MAX_SEC = 300 # 계속 끊겨 있으면(스위치 절전 등) 재시도 �
 RETRY_NOW_GAP_SEC = 15  # 즉시 재시도는 앞선 시도(접속 타임아웃 약 10초)가 끝난 뒤에만
 WAKE_ADV_SEC = 2    # 깨우기 광고를 내보내는 시간
 WAKE_GAP_SEC = 10   # 깨우기는 이 간격에 한 번만
+WAKE_RETRY_SEC = 60  # 깨운 뒤 이 시간 동안은 재접속 시도가 실패하는 대로 곧바로 다시 시도 (스위치가 받아 주는 첫 시점에 붙도록)
+WAKE_RETRY_GAP_SEC = 3  # 그동안의 재시도 사이 최소 간격
 WAKE_SCAN_SEC = 30  # 깨우기 등록: 컨트롤러의 깨우기 광고를 기다리는 최대 시간
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
@@ -137,6 +139,8 @@ class Slot:
     last_seen: float
     probed: float = float("-inf")
     retry_after: float = RETRY_SEC
+    wake_until: float = float("-inf")  # 깨운 뒤 빠른 재시도를 이어 갈 기한
+    was_connected: bool = False  # 연결·끊김을 로그에 한 번씩만 남기기 위한 직전 상태
     prev_addrs: list[str] = field(default_factory=list)  # 페어링 대기로 바꾸기 전의 재접속 주소 (페어링 취소용)
     recreating: bool = False
     failed: bool = False
@@ -1238,7 +1242,8 @@ async def wake_switch(now=None):
         return "failed"
     print("깨우기 광고 송신", flush=True)
     for slot in slots:
-        slot.retry_after = RETRY_NOW_GAP_SEC  # 다시 잠들기 전에 붙도록 15·30·60초… 로 촘촘히 재시도
+        slot.retry_after = RETRY_SEC
+        slot.wake_until = ts + WAKE_RETRY_SEC
         retry_now(slot, force=True)
     return "sent"
 
@@ -1382,6 +1387,9 @@ async def pump():
                 if slot.recreating:
                     continue
                 s = slot_state(slot)
+                if (s == "connected") != slot.was_connected:
+                    slot.was_connected = s == "connected"
+                    print(f"slot {slot.slot_id} ({slot.hci}) {'연결됨' if slot.was_connected else '연결 끊김'}", flush=True)
                 if s == "crashed" and not slot.failed:
                     errs = nx.state.get(slot.idx, {}).get("errors")
                     print(f"slot {slot.slot_id} ({slot.hci}) crashed: {errs}", flush=True)
@@ -1400,6 +1408,10 @@ async def pump():
                     slot.retry_after = RETRY_SEC
                 if s == "connected" or (not slot.addrs and not slot.failed):
                     slot.last_seen = now
+                elif s == "connecting" and now < slot.wake_until and now - slot.last_seen >= WAKE_RETRY_GAP_SEC:
+                    # 깨운 직후: nxbt 가 재접속에 실패해 접속 대기로 넘어갔음 (스위치가 아직 덜 깸) → 기다리지 않고 다시 시도
+                    schedule_recreate(slot, recreate_slot, slot, reason="wake-retry")
+                    continue
                 elif now - slot.last_seen > slot.retry_after:
                     print(f"slot {slot.slot_id} ({slot.hci}) {slot.retry_after}s 동안 연결 안 됨: 자리 재생성", flush=True)
                     slot.retry_after = min(slot.retry_after * 2, RETRY_MAX_SEC)
