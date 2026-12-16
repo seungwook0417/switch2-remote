@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+- Troubleshooting: a sleeping Switch 2 cannot be woken from the web page, with the reason and what to do instead
+
 ## v0.3.0 — 2026-12-17
 
 ### Video and audio
