@@ -1,0 +1,24 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # nxbt 컨테이너와 같은 버전
+      - name: 문법 검사 (JS · 셸)
+        run: |
+          for f in nxbt/web/*.js; do node --check "$f"; done
+          for f in encoder/run.sh nxbt/entrypoint.sh nxbt/check.sh; do sh -n "$f"; done
+      - name: 테스트 도구 설치
+        run: |
+          pip install pytest playwright
+          playwright install --with-deps chromium
+      # 서버 테스트는 가짜 nxbt·aiohttp 로, 웹 UI 테스트는 Chromium 으로 돈다
+      - run: python -m pytest tests -q
