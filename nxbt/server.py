@@ -49,6 +49,8 @@ STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트
 USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
 PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
+RETRY_MAX_SEC = 300 # 계속 끊겨 있으면(스위치 절전 등) 재시도 간격을 두 배씩 여기까지 늘림: 잦은 재생성이 bluetoothd 를 멈추게 함
+RETRY_NOW_GAP_SEC = 15  # 즉시 재시도는 앞선 시도(접속 타임아웃 약 10초)가 끝난 뒤에만
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
 RUMBLE_FALLBACK_POLL_SEC = 0.005  # 파이프 미사용 시 200Hz 폴링 폴백
@@ -121,6 +123,7 @@ class Slot:
     idx: int | None
     last_seen: float
     probed: float = float("-inf")
+    retry_after: float = RETRY_SEC
     prev_addrs: list[str] = field(default_factory=list)  # 페어링 대기로 바꾸기 전의 재접속 주소 (페어링 취소용)
     recreating: bool = False
     failed: bool = False
@@ -974,13 +977,15 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
                 if len(slots) <= 1:
                     # 단일 자리만 compose 의 restart: unless-stopped 로 컨테이너를 재시작해 BT 스택 복구
                     print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → 프로세스 재시작", flush=True)
+                    traceback.print_exc()
                     os._exit(1)
                     return None
                 slot.failed = True
                 slot.addrs = new_addrs
                 slot.last_seen = time.monotonic()
                 slot.probed = float("-inf")
-                print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → {RETRY_SEC}s 후 재시도", flush=True)
+                print(f"slot {slot.slot_id} ({slot.hci}) 재생성 실패({reason}): {e} → {slot.retry_after}s 후 재시도", flush=True)
+                traceback.print_exc()
                 return None
             slot.failed = False
             if slot.rumble_conn is not None and _event_loop is not None and not _event_loop.is_closed():
@@ -1028,6 +1033,16 @@ def schedule_recreate(slot, fn, *args, **kwargs):
             slot.recreating = False
 
     _spawn_bg(_run())
+
+
+def retry_now(slot, now=None):
+    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True."""
+    ts = time.monotonic() if now is None else now
+    if (slot.recreating or slot.pair or not slot.addrs or slot_state(slot) == "connected"
+            or ts - slot.last_seen < RETRY_NOW_GAP_SEC):
+        return False
+    schedule_recreate(slot, recreate_slot, slot, reason="retry-now")
+    return True
 
 
 async def _probe_addrs(slot):
@@ -1114,10 +1129,13 @@ async def pump():
                     if not slot.addrs and now - slot.probed > 1:  # 페어링 대기에서 연결되면 이후 끊김 재시도가 돌게 주소 확보
                         slot.probed = now
                         _spawn_bg(_probe_addrs(slot))
+                if s == "connected":
+                    slot.retry_after = RETRY_SEC
                 if s == "connected" or (not slot.addrs and not slot.failed):
                     slot.last_seen = now
-                elif now - slot.last_seen > RETRY_SEC:
-                    print(f"slot {slot.slot_id} ({slot.hci}) {RETRY_SEC}s 동안 연결 안 됨: 자리 재생성", flush=True)
+                elif now - slot.last_seen > slot.retry_after:
+                    print(f"slot {slot.slot_id} ({slot.hci}) {slot.retry_after}s 동안 연결 안 됨: 자리 재생성", flush=True)
+                    slot.retry_after = min(slot.retry_after * 2, RETRY_MAX_SEC)
                     schedule_recreate(slot, recreate_slot, slot, reason="retry")
                     continue
                 if s == "connected":
@@ -1740,6 +1758,8 @@ async def ws_handler(req):
 
     reporter = asyncio.create_task(report())
     clients[sock] = client_id
+    for slot in slots:  # 재시도 간격이 길어져 있어도 접속하면 바로 붙도록
+        retry_now(slot)
     try:
         async for m in sock:
             if m.type != aiohttp.WSMsgType.TEXT:
