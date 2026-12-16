@@ -53,7 +53,8 @@ Open settings from the gear button at the top right. The first screen (home) hol
 | Motion | How to shake & motion | Opens a quick reference dialog for gamepad, touch, keyboard shake triggers and tilt controls |
 | On-screen controller | Button size | Scales touch buttons and sticks from `70%` to `140%` (default `100%`). The slider screen hides the settings list so the pad preview stays visible. Saved per browser |
 | On-screen controller | Opacity | Sets overlay opacity from `20%` to `100%` (default `60%`). Saved per browser |
-| Keyboard | Keyboard input | Enables or disables keyboard input (default on) and shows the collapsible default key mapping table |
+| Keyboard | Keyboard input | Enables or disables keyboard input (default on) and shows the collapsible key mapping table (it follows your remapping) |
+| Button remapping | (one row per Switch button) | Choose which keyboard key and gamepad button sends each Switch button; **Reset all to defaults** restores the built-in mapping (default: built-in mapping). Saved per browser, the keyboard and each kind of gamepad separately. See [Button remapping](#button-remapping) |
 | Latency & stutter | Receive buffer | Video receive buffer target: `Auto` (default; 20 ms on Wi-Fi, 40 ms on cellular), `20 ms` (lowest latency), or `40 ms` (smoother). Saved per browser |
 | Latency & stutter | Low-latency encoding | Enables VAAPI CBR (`-async_depth 1`, small VBV buffer) for lower encode delay (default on). Saved in `/config/lowlat`; restarts `ffmpeg` and falls back automatically if the GPU driver rejects the flags |
 | Latency & stutter | Disable A/V sync (low latency) | Decouples the audio stream's SDP `msid` onto a separate `<audio>` element to skip browser lip-sync buffering (default on; audio may drift slightly). Saved per browser |
@@ -68,6 +69,8 @@ Open settings from the gear button at the top right. The first screen (home) hol
 When the Switch 2 is asleep, the page shows a **Wake Switch** button in the middle of the screen. It needs a one-time registration under **Settings → Controller → Register Switch Wake**; the **!** button next to that row shows the steps with a drawing. How it works, what you need, the steps, and the limits are in the README: [Wake the Switch 2](../README.md#wake-the-switch-2).
 
 ## Keyboard Mapping
+
+These are the defaults. Button keys can be changed under [Button remapping](#button-remapping).
 
 | Switch Input | Key |
 |---|---|
@@ -86,6 +89,21 @@ When the Switch 2 is asleep, the page shows a **Wake Switch** button in the midd
 | Shake (Motion) | `M` (hold) |
 | Switch seat (Prev / Next) | `[` / `]` |
 | Toggle fullscreen | `Shift+F`, `Alt+Enter` |
+
+## Button Remapping
+
+**Settings → Button remapping** changes which keyboard key or gamepad button sends each Switch button (`A`, `B`, `X`, `Y`, `L`, `R`, `ZL`, `ZR`, `+`, `−`, stick clicks, D-pad, HOME, Capture).
+
+1. Tap the row of the Switch button you want to change. The row is highlighted while it waits.
+2. Press the keyboard key or the gamepad button to use. Whichever you press is assigned, and each row shows its current key and gamepad button. A gamepad with the standard layout shows its own button names (`×` `○` `L1` on a DualSense, `A` `B` `LB` on an Xbox controller); others show `Pad button N`.
+3. Press `Esc` or `Tab`, or tap the same row again, to cancel.
+
+- If the key or button you press already belongs to another Switch button, the two trade places, so no button is left without an input. A remapped keyboard button uses only the new key (the defaults give `A` and `B` two keys each).
+- The mapping is saved in this browser only. The keyboard has one table and each kind of gamepad (by the name the browser reports) has its own, so a DualSense and an Xbox controller can differ.
+- **Reset all to defaults** clears the keyboard table and every gamepad table on this device.
+- Stick keys (`W` `A` `S` `D`, arrows), shake (`M`), seat switching (`[` `]`), `Esc`, `Tab`, `Ctrl`, `Alt`, `Meta`, and the DualSense touchpad click (shake) cannot be assigned. Sticks, the on-screen controller, motion, and rumble are not affected.
+- Gamepad shortcuts (seat switching, shake) keep using the same physical buttons whatever they are mapped to, and **Swap A/B layout** still applies on top of your mapping.
+- While a row is waiting, gamepad input is not sent to the Switch.
 
 ## Controller Types
 

@@ -100,9 +100,9 @@ docker compose up -d --build --remove-orphans
 
 ## Settings
 
-The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Latency & stutter, Display & language, and Diagnostics. **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen while everything keeps running, each marked OK, Check, or Fail.
+The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now); everything else is one tap further, grouped as Controller, Motion, On-screen controller, Keyboard, Button remapping, Latency & stutter, Display & language, and Diagnostics. **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen while everything keeps running, each marked OK, Check, or Fail.
 
-- [Usage](docs/usage.md): controls, every setting, keyboard mapping, controller types, multiple players, rumble, motion
+- [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md): environment variables, volumes, ports, encoding without an Intel GPU
 
 ## Wake the Switch 2

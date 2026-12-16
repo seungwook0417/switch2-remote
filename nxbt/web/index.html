@@ -233,6 +233,9 @@
   /* 값이 길면 이름보다 값이 먼저 줄어 말줄임 */
   .nav-row-val { flex: 0 9999 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nav-row svg { flex: none; color: #999; }
+  /* 버튼 재지정: 누름을 기다리는 줄 (호버 색보다 우선, 고대비에서는 굵은 테두리로 구분) */
+  .action-btn.nav-row[aria-pressed="true"] { border-color: #fff; background: #333; box-shadow: inset 0 0 0 1px #fff; }
+  @media (forced-colors: active) { .action-btn.nav-row[aria-pressed="true"] { border-width: 3px; } }
   /* 진단: 한 줄에 상태(글자 + 색) · 이름 · 값, 문제일 때만 아래에 해결 힌트 */
   .diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .diag-row { display: grid; grid-template-columns: 4em auto minmax(0, 1fr); gap: 4px 8px; align-items: baseline;
@@ -264,6 +267,7 @@
   @media (min-width: 720px) {
     #settingsDlg { max-width: min(720px, calc(100vw - 24px)); }
     #settingsHome { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    #remapList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field:has(input:disabled) { opacity: .5; cursor: not-allowed; }
@@ -511,6 +515,11 @@
         <span class="nav-row-val" data-sum="kbdOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <button type="button" class="action-btn nav-row" data-page="pageRemap">
+        <span data-i18n="secRemap">버튼 재지정</span>
+        <span id="remapSum" class="nav-row-val"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
       <button type="button" class="action-btn nav-row" data-page="pageLatency">
         <span data-i18n="secLatency">지연 · 끊김</span>
         <span class="nav-row-val" data-sum="jbufSel"></span>
@@ -617,6 +626,12 @@
       <tbody id="kbdMapBody"></tbody>
     </table>
     </details>
+  </fieldset>
+  <fieldset id="pageRemap" class="page">
+    <legend data-i18n="secRemap">버튼 재지정</legend>
+    <p id="remapHint" class="slot-hint" role="status"></p>
+    <div id="remapList" class="nav-list"></div>
+    <button id="remapReset" type="button" class="action-btn" data-i18n="remapReset">모두 기본값으로 되돌리기</button>
   </fieldset>
   <fieldset id="pageLatency" class="page">
     <legend data-i18n="secLatency">지연 · 끊김</legend>

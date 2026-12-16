@@ -19,6 +19,7 @@
 - `mediamtx` API enabled on `127.0.0.1:9997` and encoder progress sent to `127.0.0.1:8990/udp`, both loopback only, for the Diagnostics screen. If you keep your own compose file, add `MTX_API: "yes"` and `MTX_APIADDRESS: 127.0.0.1:9997`
 
 ### Controller
+- Button remapping (Settings → Button remapping): tap a Switch button, then press the keyboard key or gamepad button that should send it. Saved in the browser, the keyboard and each kind of gamepad separately, with one button to reset everything. Defaults are unchanged
 - Wake a sleeping Switch 2 from the page: a Wake Switch button shows first when the Switch looks asleep, sends the wake signal of one of your Switch 2 controllers, and reconnects right away. Register once under Settings → Controller → Register Switch Wake. Needs a Bluetooth adapter with extended advertising
 - Register Switch Wake has a **!** button that opens a how-to: what you need, the three steps with a drawing, how to use it afterwards, and what to check when it fails. The README has a full Wake the Switch 2 section
 - While the Switch stays unreachable (for example asleep), the reconnect retry now backs off from 45 seconds up to 5 minutes instead of recreating the controller every 45 seconds, which could stall the Bluetooth daemon and restart the bridge every few minutes. Opening the page retries right away, and the interval returns to 45 seconds once connected
