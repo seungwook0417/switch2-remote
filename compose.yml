@@ -1,6 +1,6 @@
-# 배포:         docker --context home compose up -d --build --remove-orphans   (= deploy)
-# 환경 점검:     docker --context home compose run --rm nxbt check   (서비스 중지 후: 블루투스·캡처 장치를 독점하므로)
-# 재페어링:     Switch 에서 "컨트롤러 잡는 방법/순서 변경" 을 연 뒤  PAIR=1 deploy  → 등록되면 그냥 deploy
+# 배포:         docker compose up -d --build --remove-orphans
+# 환경 점검:     docker compose run --rm nxbt check   (서비스 중지 후: 블루투스·캡처 장치를 독점하므로)
+# 재페어링:     Switch 에서 "컨트롤러 잡는 방법/순서 변경" 을 연 뒤  PAIR=1 docker compose up -d  → 등록되면 PAIR 없이 다시 up
 services:
   # 입력 브리지 + PWA + WHEP 프록시. 기본 0.0.0.0:8080 (HOST=127.0.0.1 이면 앞단 프록시 전용)
   nxbt:
@@ -9,7 +9,7 @@ services:
     network_mode: host
     privileged: true
     command: serve
-    environment: [PAIR, SLOTS, HOST, PORT, TOKEN]   # 재페어링: PAIR=1 deploy (그립/순서 변경 화면을 연 상태에서)
+    environment: [PAIR, SLOTS, HOST, PORT, TOKEN]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
       - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정

@@ -1,0 +1,111 @@
+# Usage
+
+[← README](../README.md) · **English** · [한국어](usage.ko.md)
+
+## Controls
+
+- **Physical gamepad (requires HTTPS)**: Uses standard Gamepad API mapping by button position by default (`bottom = B`, `right = A`, `left = Y`, `top = X`), polled at 250 Hz (every 4 ms). Press **`−` (Create) + `+` (Options)** together for **HOME**, since Android intercepts the PS button. For shake motion, hold the DualSense touchpad click (where exposed by the browser) or **`−` + `R3`**.
+- **On-screen controller**: Appears automatically on touch devices when no gamepad is connected and hides when a gamepad connects. Use the top-right controller button to toggle it manually (connecting a gamepad resets to auto). On near-square screens (aspect ratio 4:3 or narrower, such as a Galaxy Fold inner display), it sits below the video; on wider screens, it overlays the video. Supports multi-touch buttons, an 8-way slide D-pad, analog sticks, and a top-center **Shake** button, sending immediately on touch events.
+- **Keyboard**: Enabled by default and works over both HTTP and HTTPS, sending immediately on key events. Input is ignored while dialogs or form fields are focused or when `Ctrl`, `Alt`, or `Meta` is held.
+- **Input behavior**: The client prefers an unordered, no-retransmit WebRTC DataChannel (UDP via `aiortc`) and falls back to WebSocket (`/ws`) automatically. Return-to-neutral packets and 100 ms keepalives are also sent over WebSocket (deduplicated by sequence number) so a lost UDP packet cannot leave buttons held. On the bridge, incoming inputs are applied immediately to NXBT, while a 120 Hz loop maintains held packets and resets to neutral if no input arrives for 0.3 seconds. Window blur or tab switching also clears active touch and keyboard state. For sticks, non-zero input takes priority in order: touch → keyboard → gamepad.
+- **Top buttons and status line**: During play on landscape phones, tablets, and PC windows, the top buttons, status line, and seat bar hide after 3 seconds and return on a tap, click, mouse move, or state change; the first tap only reveals them. On screens where the controller sits below the video, they move off the picture and stay visible. A small **Unstable network** mark appears at the top left when video packet loss reaches 2%, or video or input round-trip time reaches 150 ms (checked every 5 seconds, even with the stats overlay off). Video quality is not changed automatically.
+
+## Settings Panel
+
+Open settings from the gear button at the top right. The first screen (home) holds the settings you change most, followed by a list of sections; each section row shows its current value and opens its own screen. Back (`Esc`, Android back, or a tap outside) returns from a section to home. On wide screens (phone in landscape, unfolded foldable) home uses two columns.
+
+| Screen | Setting | Behavior / Default |
+|---|---|---|
+| Home | Quality preset | Selects `1080p 60fps · 10Mbps` (default), `1080p 60fps · 6Mbps`, `720p 60fps · 5Mbps`, or `720p 30fps · 2.5Mbps`. Saved in `/config/quality`; restarts `ffmpeg`, causing a 1–3 second video pause |
+| Home | Stats overlay | Shows resolution, FPS, bitrate, decoder, WebRTC RTT, jitter, buffer delay, packet loss, decode/processing/display delay, freezes, dropped frames, NACK, PLI, receive buffer target, input path (`UDP`/`WS`) and RTT, and A/V sync state, updated every 1 second (default off) |
+| Home | Controller Only (Video Off) | Receives no video or audio, so the device works as a pad only while you watch on a TV or PC. Saves battery and data (default off). Saved per browser |
+| Home | Reconnect Now / Cancel Pairing | One button that follows the seat state. **Reconnect Now** retries the Switch connection immediately instead of waiting for the 45-second retry. **Cancel Pairing** appears while a seat waits for pairing and restores the previous Switch address, undoing an accidental **Re-pair** |
+| Slots | Device default seat / Reset / Source routing / Per-seat status | Shown only when 2 or more Bluetooth adapters are present. Sets the device's default seat, resets the first-visit seat prompt, routes each input source to a seat, switches per-seat controller type / re-pair, and links to the seat-switching guide |
+| Controller | Controller type | Switch between Pro Controller, Joy-Con L (sideways), and Joy-Con R (sideways). Saved in the `bt` volume; restarts that seat in pairing wait mode (moves into Slots when 2+ adapters are present) |
+| Controller | Re-pair | Restarts the seat in pairing wait mode while keeping the current controller type (web alternative to `PAIR=1`) |
+| Controller | Swap A/B layout (includes X/Y) | Switches physical gamepad face buttons from positional (`B/A/Y/X`, default off) to label-based (`A/B/X/Y`). Saved per browser |
+| Controller | Stick deadzone | Opens a slider screen for the gamepad analog stick deadzone, `0%` to `25%` (default `8%`). Saved per browser |
+| Motion | Tilt device to control (Motion) | Sends phone/tablet accelerometer and gyroscope data as Pro Controller motion (default off, requires HTTPS) |
+| Motion | Calibrate zero | Sets the current holding angle as level and zeroes gyro bias (shown when tilt motion is on) |
+| Motion | How to shake & motion | Opens a quick reference dialog for gamepad, touch, keyboard shake triggers and tilt controls |
+| On-screen controller | Button size | Scales touch buttons and sticks from `70%` to `140%` (default `100%`). The slider screen hides the settings list so the pad preview stays visible. Saved per browser |
+| On-screen controller | Opacity | Sets overlay opacity from `20%` to `100%` (default `60%`). Saved per browser |
+| Keyboard | Keyboard input | Enables or disables keyboard input (default on) and shows the collapsible default key mapping table |
+| Latency & stutter | Receive buffer | Video receive buffer target: `Auto` (default; 20 ms on Wi-Fi, 40 ms on cellular), `20 ms` (lowest latency), or `40 ms` (smoother). Saved per browser |
+| Latency & stutter | Low-latency encoding | Enables VAAPI CBR (`-async_depth 1`, small VBV buffer) for lower encode delay (default on). Saved in `/config/lowlat`; restarts `ffmpeg` and falls back automatically if the GPU driver rejects the flags |
+| Latency & stutter | Disable A/V sync (low latency) | Decouples the audio stream's SDP `msid` onto a separate `<audio>` element to skip browser lip-sync buffering (default on; audio may drift slightly). Saved per browser |
+| Display & language | Fullscreen on start | Enters fullscreen when you press **Start** (default on for phones and tablets, off on PC). On PC, use the top-right fullscreen button, `Shift+F`, or `Alt+Enter` at any time |
+| Display & language | Visual rumble feedback | Flashes a blue inner screen border scaled by rumble intensity. Automatically enabled on devices without hardware rumble (such as iPad Safari); can be toggled manually |
+| Display & language | Language | Switches UI between Korean and English. Defaults to browser language (`ko*` → Korean, otherwise English) |
+
+## Keyboard Mapping
+
+| Switch Input | Key |
+|---|---|
+| Left stick | `W` `A` `S` `D` |
+| Right stick | `↑` `←` `↓` `→` |
+| D-Pad | `T` (↑), `F` (←), `G` (↓), `H` (→) |
+| A | `Enter`, `L` |
+| B | `Backspace`, `K` |
+| X | `I` |
+| Y | `J` |
+| L / R | `Q` / `E` |
+| ZL / ZR | `1` / `3` |
+| Left / Right stick click (LS / RS) | `C` / `V` |
+| `+` / `−` | `=` / `-` |
+| HOME / Capture | `Home` / `End` |
+| Shake (Motion) | `M` (hold) |
+| Switch seat (Prev / Next) | `[` / `]` |
+| Toggle fullscreen | `Shift+F`, `Alt+Enter` |
+
+## Controller Types
+
+Select **Pro Controller**, **Joy-Con L (Sideways)**, or **Joy-Con R (Sideways)** in **Settings → Controller**. Sideways Joy-Con modes are designed for games that require one sideways Joy-Con per player (for example, two players on one system in *Clubhouse Games: 51 Worldwide Classics*).
+
+- Changing the controller type re-creates only that seat's controller and waits for registration. Open **Change Grip/Order** or the game's controller screen on the Switch, then press **L+R** (mapped to **SL+SR** in Joy-Con modes).
+- Inputs stay screen-relative (`right = A`, pushing up = up). The bridge rotates stick and face-button coordinates for the sideways Joy-Con, maps the D-pad (including diagonals) to the stick, maps `L`/`ZL` to `SL` and `R`/`ZR` to `SR`, and ignores buttons not present on that Joy-Con (such as `HOME` on Joy-Con L or `Capture` on Joy-Con R).
+- Switch back to Pro Controller the same way from a controller registration screen.
+
+## Multiple Players (Experimental)
+
+Each Bluetooth adapter emulates one controller, so the number of seats equals the number of adapters (up to 4). Add USB Bluetooth dongles and restart the `nxbt` container; each new seat starts in pairing mode, so open **Change Grip/Order** on the Switch.
+
+- Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
+- Each input source (on-screen controller + keyboard, and each gamepad) can be routed to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
+- **One device, taking turns**: Use the top-center **1P–4P** switcher bar (fades after 4 s idle during play) or the gamepad shortcut (button names adapt automatically to the connected controller: Xbox `View + LS + LB/RB`, DualSense `Create + L3 + L1/R1`, Pro `− + L-Stick + L/R`; keyboard `[` / `]`). The **!** button next to the bar opens a visual guide with Xbox, DualSense, and Pro Controller diagrams.
+- **Several devices**: On first visit, each device shows a seat picker and remembers the chosen default seat in `localStorage` (changeable or resettable in **Settings → Slots**). Seats currently claimed by other devices are marked in the top bar, seat picker, and settings.
+- Inputs from different clients on the same seat are merged, so one idle client does not override another. Rumble plays only on the gamepad driving that seat.
+- **UI preview (dev)**: Append `?demoSlots=3` (values `2`–`4`) to the URL to preview the multi-seat UI with mock slot states without extra adapters (actual input transmission is unchanged).
+- Recommended dongle: **ASUS USB-BT400** (Broadcom BCM20702). Avoid cheap CSR8510 clones: they often share the same Bluetooth address and conflict when several are plugged in.
+- The BCM20702 works best with its firmware patch on the **host**. If `dmesg` shows `BCM: firmware Patch file not found`, copy `BCM20702A1-0b05-17cb.hcd` from [winterheart/broadcom-bt-firmware](https://github.com/winterheart/broadcom-bt-firmware) to `/lib/firmware/brcm/` and replug the dongle.
+
+> [!NOTE]
+> Tested with one adapter only. Multi-adapter operation is implemented but not yet verified on hardware.
+
+## Rumble
+
+| Client | Gamepad rumble | On-screen / fallback |
+|---|---|---|
+| Android Chrome (Fold, DeX) | Supported | Phone vibration (fixed intensity; strong `>= 0.5` plays 100 ms, mid `0.15–0.5` plays 20 ms, weaker ignored) |
+| PC Chrome / Edge, macOS Safari | Supported | — |
+| iPad Safari | Not supported (WebKit lacks `vibrationActuator` on iOS/iPadOS) | Visual rumble feedback enabled automatically |
+
+NXBT sends idle input reports at 60 Hz with a fixed `0x48` ACK so the Switch streams 8-byte HD Rumble reports continuously. The bridge reads them immediately over a non-blocking pipe, decodes them with a stateful HD Rumble decoder ported from MissionControl (`nxbt/hd_rumble.py`), maps the low-frequency band to the strong motor and the high-frequency band to the weak motor, and sends updates over the UDP DataChannel (with WebSocket fallback and WebSocket backup on stop). The client applies Xbox ERM low-amplitude compensation (`(a + a^0.35) / 2`) and plays `dual-rumble` in 100 ms segments refreshed every 60 ms.
+
+Limitations:
+- The browser Gamepad API (`dual-rumble`) cannot control vibration frequency, so Joy-Con HD Rumble textures cannot be reproduced (only approximated by low/high-band intensity).
+- Phone vibration (`navigator.vibrate`) does not support variable intensity (duration/on-off only).
+
+## Motion
+
+The bridge injects 36-byte IMU payloads into NXBT `0x30` reports over a non-blocking pipe.
+
+- **Shake** (synthesizes a 6 Hz shake wave while held):
+  - **Gamepad**: Hold the DualSense touchpad click (when exposed by the browser), or on any gamepad hold **`−` (Create / View) + `R3`** (right stick click; not sent to Switch)
+  - **On-screen controller**: Hold the top-center **Shake** button
+  - **Keyboard**: Hold `M`
+- **Tilt device to control (Motion)**: Enable **Settings → Motion → Tilt device to control (Motion)** (default off, requires HTTPS) to stream phone or tablet accelerometer and gyroscope data (`DeviceMotionEvent`) as Pro Controller motion (~60 Hz over UDP DataChannel, ~30 Hz over WebSocket). Use **Calibrate zero** to set your current holding angle as level. On Android, screen orientation locks to landscape while active; on iOS, enable Orientation Lock in Control Center.
+
+Limitations:
+- Browsers cannot read a physical gamepad's built-in IMU via the Gamepad API, so gyro on a connected gamepad itself is not supported.
+- Axis orientation and sensitivity are still being tuned on real hardware.

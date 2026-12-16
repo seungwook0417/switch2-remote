@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.3.0 — 2026-12-17
+
+### Video and audio
+- Selectable video receive buffer in Settings → Latency & stutter: Auto (20 ms on Wi-Fi, 40 ms on cellular), 20 ms, or 40 ms
+- Stats overlay adds freezes, dropped frames, NACK and PLI counts, and the receive buffer target with the network type
+- Controller Only mode: receives no video or audio, for using the device as a pad while watching on a TV or PC
+- Unstable network mark at the top left when video packet loss reaches 2% or video or input round-trip time reaches 150 ms, even with the stats overlay off
+- Fixed video staying on "Reconnecting" after switching apps on Android: requests time out after 10 seconds, and the video connection restarts when it stays down for 15 seconds or when you return to the page
+- Fixed the browser tab never finishing loading in Chromium
+
+### Controller
+- Reconnect Now button retries the Switch connection without waiting for the 45-second retry
+- Cancel Pairing restores the previous Switch address, so an accidental Re-pair can be undone remotely
+- Short taps are no longer lost when a UDP packet drops: button changes are also sent over WebSocket
+- The input connection is replaced when it stays silent for 4 seconds (for example after the network changes)
+- `VIDEO_DEVICE` now also passes that device into the `encoder` container
+- The bridge exits and restarts when its input loop keeps failing, instead of staying up without responding
+
+### Web app
+- Settings reorganized: a home screen with quality preset, stats overlay, controller only, and reconnect, plus a list of sections that each open their own screen and show their current value. Two columns on wide screens; all on/off settings are switches
+- Stick deadzone and on-screen controller size and opacity moved to their own slider screens, so scrolling settings cannot change them by accident
+- Top buttons, status line, and seat bar stay off the game picture: placed below the video on portrait and near-square screens, hidden after 3 seconds elsewhere
+- PC opens in a window by default, with a fullscreen button, `Shift+F` / `Alt+Enter`, and a "Fullscreen on start" setting
+- Screen wake lock is requested again after returning from another app
+
+### Security
+- Optional access token: set `TOKEN` and only devices that open the page with a matching `?k=` can watch and control
+- `/ws` and `/whep` requests from pages on other sites are refused (Origin check)
+
+### Project
+- Tests run on every pull request (server tests and Playwright web UI tests)
+- Pinned versions for pip packages, NXBT 0.1.4, and MediaMTX 1.22.1
+- README shortened, with details moved to `docs/`
+
+### Known limitations
+- The access token travels in the address; use HTTPS when connecting from outside your network
+- Multiple players are still tested with one adapter only
+
 ## v0.2.0 — 2026-12-16
 
 ### Video and audio
