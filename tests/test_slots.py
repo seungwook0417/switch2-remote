@@ -526,6 +526,16 @@ def test_auto_quality_steps():
         # 왕복 시간만 길면(손실 없음) 고른 프리셋에서 한 단계까지만 내리고, 긴 동안은 올리지 않음
         t = _run_autoq(t, 300, {1: FAR})
         assert server.read_quality() == "720p60"
+        # 그 뒤 손실이 생겨도 15초 이어져야 더 내림 (왕복 시간이 길었던 시간을 손실 시간으로 치지 않음)
+        t = _run_autoq(t, 10, {1: LOSSY})
+        assert server.read_quality() == "720p60"
+        # 올린 뒤 한 번에 여러 단계 내려가도 올림 대기는 한 번만 늘림
+        server.set_quality("1080p60")
+        t = _run_autoq(t, 20, {1: LOSSY})
+        t = _run_autoq(t, 65, {1: GOOD})
+        assert server.read_quality() == "1080p60"
+        t = _run_autoq(t, 60, {1: LOSSY})
+        assert server.read_quality() == "720p30" and server._autoq["up_wait"] == 120
 
         # 직접 프리셋을 고르면 바로 그 프리셋으로, 잘못된 보고는 거부
         server.set_quality("1080p60")
@@ -560,7 +570,6 @@ def test_auto_quality_viewers_and_switch():
         t = _run_autoq(t, 20, {1: LOSSY})
         assert server.read_quality() == "1080p60-low"
         server.set_autoq("off")
-        t = _run_autoq(t, 2, {1: LOSSY})
         assert server.read_quality() == "1080p60" and json.loads(server.status_msg())["autoq"] == "off"
         t = _run_autoq(t, 120, {1: LOSSY})
         assert server.read_quality() == "1080p60"

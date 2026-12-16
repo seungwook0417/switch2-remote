@@ -357,6 +357,7 @@ def read_autoq():
 def set_autoq(new):
     _write_choice(AUTOQ_FILE, AUTOQ_VALUES, new, "자동 화질 조절")
     autoq_reset()
+    autoq_tick(time.monotonic())  # 끄면 내려가 있던 프리셋을 바로 되돌림
 
 
 def autoq_reset():
@@ -388,13 +389,17 @@ def autoq_tick(now):
     step = 0
     if bad_loss or bad_rtt:
         _autoq["good_since"] = None
-        if _autoq["bad_since"] is None:
+        if not (bad_loss or cur == user):  # 왕복 시간만으로는 더 못 내림: 나중에 손실이 생기면 그때부터 새로 잼
+            _autoq["bad_since"] = None
+        elif _autoq["bad_since"] is None:
             _autoq["bad_since"] = now
-        if now - _autoq["bad_since"] >= AUTOQ_DOWN_SEC and cur < len(QUALITIES) - 1 and (bad_loss or cur == user):
+        elif now - _autoq["bad_since"] >= AUTOQ_DOWN_SEC and cur < len(QUALITIES) - 1:
             step = 1
             # 올린 지 얼마 안 돼 다시 나빠졌으면 다음 올림을 더 늦춤 (오르내림 반복 방지). 오래 버텼으면 처음 값으로
-            recent_up = _autoq["last_up"] is not None and now - _autoq["last_up"] < 2 * _autoq["up_wait"]
-            _autoq["up_wait"] = min(_autoq["up_wait"] * 2, AUTOQ_UP_MAX_SEC) if recent_up else AUTOQ_UP_SEC
+            if _autoq["last_up"] is not None:  # 올린 뒤 처음 내릴 때만 조정 (이어서 더 내려갈 때는 그대로)
+                recent_up = now - _autoq["last_up"] < 2 * _autoq["up_wait"]
+                _autoq["up_wait"] = min(_autoq["up_wait"] * 2, AUTOQ_UP_MAX_SEC) if recent_up else AUTOQ_UP_SEC
+                _autoq["last_up"] = None
     else:
         _autoq["bad_since"] = None
         if _autoq["good_since"] is None:
@@ -414,7 +419,10 @@ def autoq_tick(now):
 async def autoq_loop():
     while True:
         await asyncio.sleep(1)
-        autoq_tick(time.monotonic())
+        try:
+            autoq_tick(time.monotonic())
+        except Exception as e:  # 한 번의 오류로 자동 조절이 영영 멈추지 않게
+            print(f"자동 화질 조절 오류: {e}", flush=True)
 
 
 def read_lowlat():
