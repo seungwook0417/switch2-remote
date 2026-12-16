@@ -32,6 +32,9 @@
 - After Wake Switch, the reconnect is retried as soon as an attempt fails (at least 3 seconds apart) for 60 seconds, instead of once right away and again 15 seconds later, so the controller connects when the waking console first accepts it
 - The server log now has a line when a seat connects to the Switch and when it disconnects
 
+### Docs
+- README (English and Korean) reorganized: a shorter feature list, Quick start and screenshots near the top, a Documentation section, and links to the new Wiki. It now says which features are newer than the `0.3.0` images
+
 ## v0.3.0 — 2026-12-17
 
 ### Video and audio

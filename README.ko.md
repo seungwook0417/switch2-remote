@@ -1,10 +1,12 @@
 # switch2-remote
 
-폰·태블릿·PC 브라우저에서 Nintendo Switch 2를 원격으로 플레이합니다. 독 옆에 둔 리눅스 PC 한 대가 HDMI 화면을 WebRTC로 보내고, 블루투스 컨트롤러 역할을 합니다.
+폰·태블릿·PC 브라우저에서 Nintendo Switch 2를 원격으로 플레이합니다. 독 옆에 둔 리눅스 PC 한 대가 HDMI 화면을 WebRTC로 보내고, 블루투스 컨트롤러 역할을 합니다. 직접 운영하는 방식이라 Switch에도, 플레이하는 기기에도 설치할 것이 없습니다.
 
 [English](README.md) · **한국어**
 
 [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)** · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko) · [문서](#문서)
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
 
@@ -22,27 +24,20 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 - **수신기 없이 블루투스 컨트롤러로**: [NXBT](https://github.com/Brikwerk/nxbt)로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 에뮬레이션합니다. 블루투스 어댑터 하나당 한 자리, 최대 4자리(실험적).
 - **1080p60 영상과 소리를 WebRTC로**: Intel VAAPI H.264와 Opus, 화질 프리셋 4단계, 저지연 인코딩, 수신 버퍼 선택.
-- **입력 방법은 자유롭게**: 물리 게임패드, 화면 터치 컨트롤러, 키보드. UDP(WebRTC DataChannel)로 보내고 막히면 WebSocket으로 넘어갑니다.
-- **진동과 모션**: Switch HD 진동을 게임패드와 폰으로 전달하고, 흔들기 버튼과 폰 센서를 쓰는 기울여 조작을 지원합니다.
-- **설치형 웹 앱**: 전체 화면 PWA, 한국어·영어 UI. 설정은 브라우저에 저장되며 기기에 따로 설치할 것이 없습니다.
-- **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추고, 네트워크 불안정 표시를 띄우며, 영상을 받지 않는 컨트롤러 전용 모드가 있습니다.
-- **웹에서 Switch 2 깨우기**: 스위치가 절전이면 화면에 스위치 깨우기 버튼이 가장 먼저 나옵니다. 가지고 있는 Switch 2 컨트롤러로 한 번 [등록](#switch-2-깨우기)해야 합니다.
-- **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크(영상과 소리만)나 한 자리만 조작하는 링크를 만들어 줄 수 있습니다. 둘 다 설정은 바꿀 수 없고 서버가 검사합니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
-- **통계 오버레이**: 해상도, FPS, 비트레이트, 구간별 지연, 패킷 손실, 멈춤, 입력 왕복 시간.
+- **입력 방법은 자유롭게**: 물리 게임패드, 화면 터치 컨트롤러, 키보드, 버튼 재지정. 폰에서는 진동과 기울여 조작.
+- **설치형 웹 앱**: 전체 화면 PWA, 한국어·영어 UI. 설정은 브라우저에 저장됩니다.
+- **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추며, 영상을 받지 않는 컨트롤러 전용 모드가 있습니다.
+- **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
+- **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크나 한 자리만 조작하는 링크를 만들어 줄 수 있고, 설정은 바꿀 수 없습니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
+- **통계와 진단**: 통계 오버레이, 그리고 구성 요소를 모두 점검하고 지연을 ms로 보여 주는 진단 화면.
 
 ## 스크린샷
 
-| 통계 오버레이 | 설정 홈 |
-|---|---|
-| <img src="docs/images/stats-overlay.webp" alt="왼쪽 위 통계 오버레이: 해상도, 프레임 수, 비트레이트, 구간별 지연, 패킷 손실, 입력 왕복 시간" width="400"> | <img src="docs/images/settings-home.webp" alt="두 단으로 나온 설정 홈: 왼쪽에 화질 프리셋, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결, 오른쪽에 현재 값이 보이는 항목 목록" width="400"> |
-| **항목 화면 (지연 · 끊김)** | **컨트롤러 전용** |
-| <img src="docs/images/settings-section.webp" alt="지연 · 끊김 항목 화면: 수신 버퍼 선택, 저지연 인코딩과 소리 동기화 끄기 스위치" width="400"> | <img src="docs/images/controller-only.webp" alt="컨트롤러 전용 모드: 영상 없이 화면 컨트롤러만 보이고 상태 줄에 영상 꺼짐 표시" width="400"> |
-
-| 휴대폰 (세로) | 폴드 펼침 | 폴드 펼침에서 설정 |
+| 통계 오버레이 | 설정 | 휴대폰 (세로) |
 |---|---|---|
-| <img src="docs/images/play-phone-portrait.webp" alt="세로로 든 휴대폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" width="180"> | <img src="docs/images/play-fold-open.webp" alt="폴드를 펼친 화면: 위쪽 절반에 영상, 아래에 화면 컨트롤러가 놓여 영상을 가리지 않는 모습" width="300"> | <img src="docs/images/settings-fold-open.webp" alt="폴드를 펼친 화면에서 한 단으로 나온 설정 홈" width="300"> |
+| <img src="docs/images/stats-overlay.webp" alt="왼쪽 위 통계 오버레이: 해상도, 프레임 수, 비트레이트, 구간별 지연, 패킷 손실, 입력 왕복 시간" width="320"> | <img src="docs/images/settings-home.webp" alt="두 단으로 나온 설정 홈: 왼쪽에 화질 프리셋, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결, 오른쪽에 현재 값이 보이는 항목 목록" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="세로로 든 휴대폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" width="150"> |
 
-화면은 영어 UI로 찍었습니다. 설정에서 한국어로 바꿀 수 있습니다.
+폴드 펼침, 컨트롤러 전용, 항목 화면 같은 더 많은 화면은 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 화면은 영어 UI로 찍었고, 설정에서 한국어로 바꿀 수 있습니다.
 
 ## 준비물
 
@@ -89,6 +84,9 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.3.0`)으로 고정되어 있습니다.
 
+> [!NOTE]
+> `0.3.0` 이미지에는 여기서 설명한 기능이 다 들어 있지 않습니다. 스위치 깨우기, 진단, 버튼 재지정, 자동 화질, 공유 링크, 집 밖 접속용 `ICE_URL` · `PUBLIC_HOST` 설정은 [CHANGELOG.md](CHANGELOG.md)의 Unreleased에 있습니다. 다음 릴리즈 전에 쓰려면 소스에서 빌드하세요.
+
 ### 소스에서 빌드
 
 코드를 고치거나 이미지를 직접 빌드하려면 저장소를 받아 그 안의 `compose.yml`을 씁니다. 이 파일은 로컬에서 빌드합니다.
@@ -99,12 +97,16 @@ cd switch2-remote
 docker compose up -d --build --remove-orphans
 ```
 
-## 설정
+## 문서
 
-톱니바퀴 버튼으로 설정을 엽니다. 첫 화면에는 자주 바꾸는 것(화질 프리셋, 자동 화질 조절, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결)이 있고, 나머지는 컨트롤러, 모션, 화면 컨트롤러, 키보드, 버튼 재지정, 지연 · 끊김, 화면 · 언어, 진단 항목으로 한 번 더 들어가 바꿉니다. **진단**은 서비스를 멈추지 않고 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 한 화면에 정상 · 주의 · 문제로 보여 줍니다.
+단계별 안내는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)([설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko), [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko))에 있습니다. 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
-- [설정](docs/configuration.ko.md): 환경변수, 볼륨, 포트, Intel GPU 없이 인코딩
+- [설정](docs/configuration.ko.md): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, 접속 토큰, 친구에게 줄 링크, Intel GPU 없이 인코딩
+- [문제 해결](docs/troubleshooting.ko.md), [지연 재는 법](docs/latency.ko.md)
+- [구조](docs/architecture.ko.md): 서비스 구성, NXBT 패치, 파일 구조
+
+톱니바퀴 버튼으로 설정을 엽니다. 첫 화면에는 자주 바꾸는 것(화질 프리셋, 자동 화질 조절, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결)이 있습니다. **진단**은 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 한 화면에 정상 · 주의 · 문제로 보여 줍니다.
 
 ## Switch 2 깨우기
 
@@ -154,7 +156,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > [!WARNING]
 > 기본 설정에는 로그인이 없습니다. `8080` 포트에 접근할 수 있는 누구나 화면을 보고 입력을 보낼 수 있습니다. 신뢰할 수 있는 LAN이나 개인 tailnet 안에서만 쓰고, 포트를 인터넷에 노출하지 마세요. [접속 토큰](docs/configuration.ko.md#접속-토큰-선택)을 켜면 토큰을 아는 기기만 접속할 수 있습니다.
 
-리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)의 포트포워딩·TURN을 참고하세요.
+리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)에 따라 `ICE_URL`(STUN 또는 TURN 서버)과 `PUBLIC_HOST`를 설정하세요.
 
 ## 지연
 
@@ -172,7 +174,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 - **무엇이 문제인지 모르겠음**: **설정 → 진단**을 엽니다. 문제인 줄마다 한 줄 해결 방법이 나오고, **진단 내용 복사**로 버그 신고에 붙일 글을 얻습니다.
 - **영상이 안 나옴**: 캡처보드를 USB 3 포트에 연결하고 `VIDEO_DEVICE` · `AUDIO_DEVICE`를 확인합니다.
 - **게임패드 미인식**: HTTPS로 접속한 뒤 패드 버튼을 눌러 깨웁니다.
-- **Switch가 컨트롤러를 못 찾음**: Switch에서 **컨트롤러 잡는 방법/순서 변경**을 열고 **설정 → 컨트롤러 → 다시 페어링**을 누릅니다. 어댑터는 몇 m 이내에 둡니다.
+- **Switch가 컨트롤러를 못 찾음**: Switch에서 **컨트롤러 잡는 방법/순서 변경**을 열고 **설정 → 컨트롤러 → 다시 페어링**을 누릅니다.
 - 이 컨트롤러가 연결된 동안 Switch에서 **"컨트롤러 업데이트"를 실행하지 마세요.** 0%에서 멈춥니다.
 
 그 밖의 경우는 [문제 해결](docs/troubleshooting.ko.md)에 있습니다.
@@ -190,7 +192,7 @@ flowchart LR
     NXBT -->|Bluetooth| SW
 ```
 
-`compose.yml` 하나로 컨테이너 셋이 돕니다: `encoder`(ffmpeg 캡처·인코딩), `mediamtx`(WebRTC 영상), `nxbt`(웹 앱, 입력 브리지, 블루투스 컨트롤러). 서비스 구성, NXBT 패치, 지연 측정, 파일 구조는 [구조](docs/architecture.ko.md)에 있습니다.
+`compose.yml` 하나로 컨테이너 셋이 돕니다: `encoder`(ffmpeg 캡처·인코딩), `mediamtx`(WebRTC 영상), `nxbt`(웹 앱, 입력 브리지, 블루투스 컨트롤러). 자세한 내용은 [구조](docs/architecture.ko.md)에 있습니다.
 
 ## 라이선스와 감사
 
