@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 — 2026-12-18
 
 ### Moonlight
 - Connect with [Moonlight](https://moonlight-stream.org) as well as the browser (optional, off by default): the compose profile `moonlight` adds [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host and a small input bridge. Wolf reads the encoder's existing RTSP stream, so the capture card is still opened once, and the browser path is unchanged
