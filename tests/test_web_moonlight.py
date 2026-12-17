@@ -76,3 +76,25 @@ def test_moonlight_pairing_hidden_from_links(browser, base):
     page.click("#settingsBtn")
     assert not page.is_visible("#navMoonlight")
     ctx.close()
+
+
+def test_moonlight_says_what_to_do_when_pairing_does_not_finish(browser, base):
+    """Moonlight 가 이미 기다리기를 그만둔 요청에 PIN 을 넣으면 기기가 늘지 않음: 10초 뒤 다시 하는 법을 알리고, 되면 지움."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 390, "height": 844}, locale="en-US")
+    page.wait_for_timeout(300)
+    page.evaluate(STATUS, {**ST, "moonlight": True})
+    page.click("#settingsBtn")
+    page.click("#navMoonlight")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": []}})
+    page.clock.install()
+    page.fill("#mlPin0", "4821")
+    page.press("#mlPin0", "Enter")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": []}})
+    assert page.text_content("#mlMsg").startswith("PIN sent.")
+    page.clock.fast_forward(11000)
+    assert page.text_content("#mlMsg").startswith("Pairing did not finish.") and page.evaluate("mlMsg.classList.contains('err')")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": []}})
+    assert page.evaluate("mlMsg.classList.contains('err')"), "같은 목록이 다시 와도 안내는 남음"
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV[:1]}})
+    assert page.text_content("#mlMsg") == "Device paired." and not page.evaluate("mlMsg.classList.contains('err')")
+    ctx.close()

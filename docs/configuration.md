@@ -119,6 +119,8 @@ The host needs `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if the
 2. **In the web app, open Settings → Moonlight Pairing.** The request appears within a few seconds. Type the PIN and press **Pair**.
 3. **Back in Moonlight, start the app Switch 2** and press a button on the gamepad.
 
+Keep Moonlight's PIN window open until you have pressed **Pair**. A request stays in the list after Moonlight stops waiting for it (you closed the PIN window, or the app was put in the background for too long). A PIN typed into such a leftover request does nothing, and Moonlight's next attempt then fails once with **error 400**. The easy way is a second device for the web app; on one phone, switch to the browser, enter the PIN, and switch straight back.
+
 The same screen lists the paired devices and can unpair one. Only an admin sees it: with `TOKEN` set that is whoever opened the page with the token, and without `TOKEN` it is everyone.
 
 ### 3. Ports and network
@@ -147,7 +149,8 @@ Each Moonlight gamepad takes the first free seat, up to the number of Bluetooth 
 
 - **The server is not found:** check `docker compose ps` for `wolf`, then add the host by address. The device and the server must be on the same LAN or tailnet.
 - **No request in Moonlight Pairing:** the row shows only on a server started with the profile, and only for an admin. Start pairing again in Moonlight.
-- **Pairing does not finish:** the PIN was wrong or old. Start pairing again and enter the new PIN.
+- **Pairing does not finish, or Moonlight shows error 400:** the PIN was wrong, or it went to a request Moonlight was no longer waiting for. Start pairing again in Moonlight. If it shows error 400 at once, start once more: the host refuses one attempt after an unfinished one. Then enter the new PIN while Moonlight still shows it.
+- **A device you unpaired shows the server as offline:** remove the server in the Moonlight app and add it again, then pair.
 - **Picture but no input:** see `docker compose logs moonlight-bridge`. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (the same `.env`).
 
 More cases are in [Troubleshooting](troubleshooting.md). `wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/run/wolf/wolf.sock` in the `wolf-api` volume, which only `nxbt` (the pairing screen) shares. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.

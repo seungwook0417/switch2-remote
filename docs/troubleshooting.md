@@ -20,6 +20,7 @@ Start with **Settings → Diagnostics** in the web UI. It reads the state of the
 | `nxbt check` fails while stack is running | Bluetooth adapter and capture card require exclusive access | Run `docker compose down` before `docker compose run --rm nxbt check` |
 | Other Bluetooth devices on the Linux host disconnect | `nxbt` runs its own `bluetoothd` and claims `hci0` exclusively | Expected behavior; use a dedicated host or Bluetooth adapter |
 | Moonlight connects but the gamepad does nothing | `moonlight-bridge` is not running, cannot reach `nxbt`, or `TOKEN` differs | `docker compose logs moonlight-bridge` should show `nxbt 연결됨` (connected) and a line for the gamepad once you press a button. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (one `.env`) |
+| Moonlight shows error 400 when pairing | The attempt before it did not finish: the PIN went to a request Moonlight had stopped waiting for, or the PIN was wrong. The host (Wolf) refuses the next attempt once | Start pairing in Moonlight once more, and enter the new PIN in **Settings → Moonlight Pairing** while Moonlight still shows it. Use a second device for the web app if the phone closes the PIN window when you leave Moonlight |
 | Moonlight pairing never finishes | The PIN was wrong or too old, or the client uses a 4096-bit certificate (moonlight-embedded) | Start pairing again in Moonlight and enter the new PIN in **Settings → Moonlight Pairing**. For moonlight-embedded, create a 2048-bit client certificate first |
 
 Important caveats:

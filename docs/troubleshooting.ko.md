@@ -20,6 +20,7 @@
 | 서비스 실행 중 `nxbt check` 실패 | 블루투스 어댑터와 캡처 장치를 독점 사용함 | `docker compose down`으로 중지한 뒤 `docker compose run --rm nxbt check` 실행 |
 | 리눅스 PC의 다른 블루투스 기기가 끊김 | `nxbt`가 자체 `bluetoothd`를 띄워 `hci0`을 독점함 | 정상 동작. 전용 호스트나 별도 블루투스 어댑터 사용 권장 |
 | Moonlight는 붙는데 패드가 안 먹음 | `moonlight-bridge`가 안 떠 있거나, `nxbt`에 못 붙었거나, `TOKEN`이 다름 | `docker compose logs moonlight-bridge`에 `nxbt 연결됨`과, 버튼을 누른 뒤 패드 줄이 나와야 함. `TOKEN`·`HOST`·`PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 함(같은 `.env`) |
+| 페어링할 때 Moonlight에 오류 400이 나옴 | 바로 앞의 시도가 끝나지 않았음: Moonlight가 이미 기다리지 않는 요청에 PIN을 넣었거나 PIN이 틀렸음. 호스트(Wolf)가 다음 시도를 한 번 거절함 | Moonlight에서 페어링을 한 번 더 시작하고, PIN이 떠 있는 동안 새 PIN을 **설정 → Moonlight 페어링**에 넣음. 폰에서 Moonlight를 벗어나면 PIN 창이 닫힌다면 웹 앱은 다른 기기에서 엶 |
 | Moonlight 페어링이 끝나지 않음 | PIN이 틀렸거나 오래됐거나, 클라이언트가 4096비트 인증서를 씀(moonlight-embedded) | Moonlight에서 페어링을 다시 시작해 새 PIN을 **설정 → Moonlight 페어링**에 넣음. moonlight-embedded는 2048비트 클라이언트 인증서를 먼저 만듦 |
 
 주의 사항:
