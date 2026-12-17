@@ -16,6 +16,7 @@ services:
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
       - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정
+      - wolf-api:/run/wolf      # Moonlight 페어링 API 소켓 (wolf 와만 공유, Moonlight 를 안 켜면 비어 있음)
     restart: unless-stopped
 
   mediamtx:
@@ -61,14 +62,14 @@ services:
     restart: unless-stopped   # mediamtx 준비 전이거나 캡처가 끊기면 재시도
 
   # --- Moonlight 로 연결(선택): COMPOSE_PROFILES=moonlight 로 켬 (docs/configuration.md) ---
-  # Moonlight 호스트. 인코더의 RTSP 를 받아 다시 인코딩해 보냄. 포트 47984·47989·48010/tcp, 47998~48000·48010/udp
+  # Moonlight 호스트. 인코더의 RTSP 를 받아 다시 인코딩해 보냄. 포트 47984·47989·48010/tcp, 47999·48100·48200/udp
   wolf:
     profiles: [moonlight]
     image: ghcr.io/games-on-whales/wolf:stable@sha256:1e90e85a0527ea399e239efc9a1331d7fd702045c8540ec8cf0c816fdf090aa8
     network_mode: host
     environment:
       WOLF_RENDER_NODE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
-      WOLF_SOCKET_PATH: /config/wolf.sock   # 페어링 API: nxbt 설정 화면이 config 볼륨으로 씀
+      WOLF_SOCKET_PATH: /run/wolf/wolf.sock   # 페어링 API: nxbt 설정 화면만 씀 (전용 볼륨)
     configs:
       - source: wolf-init
         target: /etc/cont-init.d/90-switch2.sh   # Wolf 의 entrypoint 가 시작할 때 실행
@@ -78,7 +79,7 @@ services:
       - /dev/uhid     # 가상 패드(DualSense: 모션)
     volumes:
       - wolf:/etc/wolf   # 호스트 인증서 · 페어링한 기기
-      - config:/config
+      - wolf-api:/run/wolf
     restart: unless-stopped
 
   # Wolf 가상 패드 → nxbt 입력, nxbt 진동 → 패드
@@ -88,7 +89,7 @@ services:
     network_mode: host
     environment: [HOST, PORT, TOKEN]   # nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
     volumes:
-      - /dev/input:/dev/input
+      - /dev/input:/dev/input:ro   # 장치 노드 읽기 · 쓰기(진동)는 그대로 됨
     device_cgroup_rules:
       - "c 13:* rw"   # 실행 중에 생기는 가상 패드(input 장치)를 열 수 있게
     restart: unless-stopped
@@ -97,6 +98,7 @@ volumes:
   bt:
   config:
   wolf:
+  wolf-api:
 
 configs:
   # Wolf 설정 파일이 없을 때만 만듦 (Wolf 가 페어링한 기기를 그 파일에 적으므로 덮어쓰지 않음)

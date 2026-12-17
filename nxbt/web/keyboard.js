@@ -115,6 +115,8 @@
     const el = target instanceof Element ? target : document.activeElement;
     if (!el) return false;
     if (el.isContentEditable) return true;
+    // 시작 전에는 초점 있는 버튼 · 링크를 Enter 로 누를 수 있게 둠 (플레이 중에는 Enter 가 A)
+    if (!document.body.classList.contains('playing') && el.closest('button, a[href], summary')) return true;
     return Boolean(el.closest('input, textarea, select'));
   }
 

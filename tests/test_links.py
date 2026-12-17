@@ -182,3 +182,50 @@ def test_deleting_a_link_drops_its_connections(env):
     finally:
         server.clients.clear()
         server.client_auth.clear()
+
+
+def test_moonlight_pairing_is_admin_only_and_goes_to_wolf(env, monkeypatch, tmp_path):
+    """Moonlight 페어링: 관리자의 요청만 Wolf API 로 가고, Wolf 소켓이 있을 때만 화면에 보이게 알림."""
+    _, watch, seat1 = env
+    calls = []
+
+    async def fake_wolf(path, body=None):
+        calls.append((path, body))
+        return {"success": True, "requests": [{"pair_secret": "AB12", "client_ip": "192.0.2.7"}],
+                "clients": [{"client_id": "123", "settings": {}}], "sessions": [{"client_id": "123", "client_ip": "192.0.2.7"}]}
+
+    monkeypatch.setattr(server, "wolf_api", fake_wolf)
+    monkeypatch.setattr(server, "WOLF_SOCK", str(tmp_path / "wolf.sock"))
+    assert "moonlight" not in _status(_run_ws([], _req(k="s3cret")))
+    (tmp_path / "wolf.sock").touch()
+    for k in (watch, seat1):  # 링크로 들어온 사람은 볼 수도 부를 수도 없음
+        sent = _run_ws([{"ml": "list"}, {"ml": "pair", "secret": "AB12", "pin": "1234"}, {"ml": "unpair", "id": "123"}], _req(k=k))
+        assert calls == [] and "moonlight" not in _status(sent) and not [m for m in sent if "ml" in m]
+
+    sent = _run_ws([{"ml": "pair", "secret": "AB12", "pin": "1234"}, {"ml": "unpair", "id": "123"}], _req(k="s3cret"))
+    assert _status(sent)["moonlight"] is True
+    assert ("pair/client", {"pair_secret": "AB12", "pin": "1234"}) in calls and ("unpair/client", {"client_id": "123"}) in calls
+    assert [m["ml"] for m in sent if "ml" in m][-1] == {
+        "ok": True, "pending": [{"secret": "AB12", "ip": "192.0.2.7"}], "clients": [{"id": "123", "ip": "192.0.2.7"}]}
+
+    calls.clear()  # 형식이 틀린 요청은 Wolf 로 가지 않음
+    _run_ws([{"ml": "pair", "secret": "../x", "pin": "1234"}, {"ml": "pair", "secret": "AB12", "pin": "12a4"},
+             {"ml": "pair", "secret": "AB12", "pin": 1234}, {"ml": "unpair", "id": "1/../2"}, {"ml": "apps/add"}], _req(k="s3cret"))
+    assert calls == []
+
+
+def test_moonlight_reply_survives_an_unexpected_wolf_answer(monkeypatch):
+    """Wolf 가 다른 모양으로 답해도 예외로 끊지 않고 실패로 알림."""
+    class Sock:
+        closed, sent = False, None
+
+        async def send_str(self, s):
+            self.sent = json.loads(s)
+
+    async def odd_wolf(path, body=None):
+        return {"success": True, "requests": [{}], "clients": ["x"], "sessions": None}
+
+    monkeypatch.setattr(server, "wolf_api", odd_wolf)
+    sock = Sock()
+    asyncio.run(server.moonlight_reply(sock, None))
+    assert sock.sent == {"ml": {"ok": False, "pending": [], "clients": []}}

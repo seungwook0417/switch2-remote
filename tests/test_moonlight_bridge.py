@@ -62,11 +62,16 @@ class FakeWs:
         self.sent.append(json.loads(s))
 
 
-def make_bridge(inputs, devs):
+def make_bridge(inputs, devs, seats=1):
     """inputs: [(경로, 이름, uniq)] (테스트가 바꿔 가며 붙이고 뺌), devs: 경로 → (FakeDev, absinfo, 눌린 키)."""
     br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path])
     br.ws = FakeWs()
+    br.on_message({"slots": [slot() for _ in range(seats)]})
     return br
+
+
+def slot(claimers=0, you=False, mode="pro"):
+    return {"state": "connected", "mode": mode, "claimed": {"claimers": claimers, "you": you}}
 
 
 def pad(absinfo=XBOX, name=DS_NAME, held=()):
@@ -149,6 +154,7 @@ def test_motion_axes_follow_pro_controller():
 def test_nxbt_url_carries_token_and_port():
     assert B.nxbt_url({}) == "ws://127.0.0.1:8080/ws"
     assert B.nxbt_url({"HOST": "0.0.0.0", "PORT": "9000", "TOKEN": "a b&c"}) == "ws://127.0.0.1:9000/ws?k=a%20b%26c"
+    assert B.nxbt_url({"HOST": "::"}) == "ws://127.0.0.1:8080/ws"
     assert B.nxbt_url({"HOST": "100.64.0.1"}) == "ws://100.64.0.1:8080/ws"
 
 
@@ -187,18 +193,60 @@ def test_attach_input_motion_and_detach():
     asyncio.run(run())
 
 
-def test_only_first_pad_takes_seat_0():
+def test_pads_take_free_seats_first_up_to_seat_count():
     async def run():
-        inputs = [("/dev/input/event7", XBOX_NAME, ""), ("/dev/input/event8", XBOX_NAME, "")]
-        br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs})
+        inputs = [(f"/dev/input/event{n}", XBOX_NAME, "") for n in (9, 10, 11)]
+        br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}, seats=2)
+        br.on_message({"slots": [slot(claimers=1), slot()]})  # 자리 1 은 브라우저가 맡음
         await br.scan()
-        assert [p.seat for p in br.pads.values()] == [0, None]
+        # 빈 자리 2 부터, 다음 패드는 남은 자리 1 을 같이 씀, 셋째는 자리가 없음 (event9 → 10 → 11 순서)
+        assert [p.seat for p in br.pads.values()] == [1, 0, None]
+        assert br.ws.sent[-1] == {"seat": [0, 1]}
         await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
-        assert {m["s"] for m in br.ws.sent if "s" in m} == {0}
+        assert {m["s"] for m in br.ws.sent if "s" in m} == {0, 1}
+
+        # 우리가 맡은 자리(you)는 다른 접속으로 세지 않음. 패드가 빠지면 기다리던 패드가 그 자리를 받음
+        br.on_message({"slots": [slot(claimers=2, you=True), slot(claimers=1, you=True)]})
+        del inputs[0]
+        await br.scan()
+        assert [p.seat for p in br.pads.values()] == [0, 1]
         for p in list(br.pads):
             await br.detach(p)
 
     asyncio.run(run())
+
+
+def test_pad_waits_for_nxbt_seats():
+    async def run():
+        inputs = [("/dev/input/event7", XBOX_NAME, "")]
+        br = make_bridge(inputs, {"/dev/input/event7": (FakeDev(), XBOX, [])}, seats=0)  # 아직 nxbt 상태를 못 받음
+        await br.scan()
+        await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
+        assert not [m for m in br.ws.sent if "s" in m]
+        br.on_message({"slots": [slot()]})
+        await br.scan()
+        assert br.ws.sent[-1] == {"seat": [0]}
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_joycon_seat_gets_the_same_layout_a_browser_pad_sends():
+    """조이콘(옆으로 잡기) 자리: 브리지는 Pro 배치 그대로 보내고 nxbt 가 조이콘 버튼 · 스틱으로 바꿈."""
+    from test_slots import server
+    p = pad()
+    p.seat = 0
+    p.feed(B.EV_KEY, 0x131, 1)   # 오른쪽 버튼(A)
+    p.feed(B.EV_KEY, 0x136, 1)   # L
+    p.feed(B.EV_ABS, B.ABS_Y, -32768)  # 왼쪽 스틱 위
+    p.motion_path, p.motion_res, p.motion_val = "m", {c: a[2] for c, a in DS_MOTION.items()}, {B.ABS_Y: 8192}
+    msg = p.message(1)
+    assert server.LINK_KEYS.issuperset(msg) and server.parse_imu(msg["m"]) == list(server.IMU_REST)
+    pkt = server.to_packet(msg, "joycon_r")
+    assert pkt["X"] and pkt["JCR_SL"] and not pkt["A"]
+    assert (pkt["R_STICK"]["X_VALUE"], pkt["R_STICK"]["Y_VALUE"]) == (-100, 0)
+    pkt = server.to_packet(msg, "joycon_l")
+    assert pkt["DPAD_DOWN"] and pkt["JCL_SL"] and (pkt["L_STICK"]["X_VALUE"], pkt["L_STICK"]["Y_VALUE"]) == (100, 0)
 
 
 def test_rumble_plays_updates_and_stops():
@@ -208,7 +256,6 @@ def test_rumble_plays_updates_and_stops():
         br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, [])})
         await br.scan()
         assert br.on_message({"rumble": [0.5, 0.5], "lh": [1, 0.5], "s": 1}) is True  # 다른 자리
-        assert br.on_message({"slots": []}) is True
         br.on_message({"rumble": [0.5, 0.5], "lh": [1, 0.5], "s": 0})
         await asyncio.sleep(0.05)
         assert dev.calls == [("upload", (65535, 32767)), ("write", B.EV_FF, 7, 1)]

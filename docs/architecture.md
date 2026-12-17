@@ -22,6 +22,8 @@ flowchart LR
 | `encoder` | Captures 1080p60 video (`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`) and 48 kHz stereo USB audio, encodes Intel VAAPI H.264 (no B-frames; optional CBR low-latency mode) + Opus (`128k`, low-delay, 10 ms frames) to RTSP, and restarts `ffmpeg` when `/config/quality` or `/config/lowlat` changes | Loopback RTSP (`127.0.0.1:8554`), `config` volume |
 | `mediamtx` | Receives RTSP and serves WebRTC (WHEP) with a `1200`-byte UDP payload limit (for Tailscale MTU 1280). Signaling listens on `127.0.0.1:8889` only and is proxied by `nxbt` at `/whep` | `127.0.0.1:8889`, `8189/udp` (WebRTC media) |
 | `nxbt` | Emulates the controller via [NXBT](https://github.com/Brikwerk/nxbt) with its own `dbus` and `bluetoothd`, runs an `aiohttp` server for the PWA, `/ws` signaling/fallback bridge, and `/whep` proxy, and uses `aiortc` for WebRTC DataChannel (UDP) input and rumble relay | `8080/tcp` (default), ephemeral host UDP ports (`aiortc` DataChannel), `bt` and `config` volumes |
+| `wolf` (profile `moonlight`) | [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host: decodes the encoder's RTSP stream, encodes it again per Moonlight session, and creates a virtual gamepad (uinput/uhid) per Moonlight controller. Its config is generated on first start from Wolf's defaults with one app, "Switch 2" | `47984`, `47989`, `48010/tcp`; `47999`, `48100`, `48200/udp`; `wolf` and `config` volumes |
+| `moonlight-bridge` (profile `moonlight`) | Finds Wolf's virtual gamepads in `/dev/input`, takes a free seat for each, and sends their state to `nxbt` as a local `/ws` client (`{b,l,r,m,s,seq}`); plays `nxbt`'s rumble back as force feedback | none (host network, connects to `127.0.0.1:8080`) |
 
 > [!NOTE]
 > `mediamtx` uses fixed port `8189/udp` for video/audio, while `nxbt` (`aiortc` with `network_mode: host` and host-only ICE candidates and no external STUN unless `ICE_URL` is set) binds OS-assigned ephemeral UDP ports for the input/rumble DataChannel. If a host firewall blocks inbound UDP to those ports, input falls back automatically to WebSocket (`/ws`).
@@ -69,6 +71,9 @@ compose.image.yml         Same stack using the published images (kept in step by
 encoder/
   Dockerfile              ffmpeg image bundling the quality-preset watcher
   run.sh                  Watches /config/quality and /config/lowlat, auto-detects capture format, runs VAAPI H.264 + Opus ffmpeg
+moonlight-bridge/
+  Dockerfile              Debian with python3-evdev and python3-aiohttp
+  bridge.py               Wolf virtual gamepads (evdev) to nxbt seat input, rumble back as force feedback
 nxbt/
   Dockerfile              Python 3.11 + NXBT install and patches (aiortc, 60 Hz reports, rumble/IMU pipes)
   entrypoint.sh           Starts dbus and bluetoothd, then runs check | pair | serve

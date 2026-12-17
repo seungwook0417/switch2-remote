@@ -4,11 +4,13 @@
 
 ## Environment Variables
 
+Put these in a `.env` file next to the compose file. [`.env.example`](../.env.example) lists every one of them, commented out, with its default and an example: copy it to `.env` and uncomment what you need.
+
 | Variable | Service | Default | Description |
 |---|---|---|---|
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
-| `VAAPI_DEVICE` | `encoder` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
+| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
@@ -18,6 +20,7 @@
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
+| `COMPOSE_PROFILES` | Docker Compose | (unset) | Set to `moonlight` to also start `wolf` and `moonlight-bridge`. See [Connect with Moonlight](#connect-with-moonlight-optional) |
 
 ## Volumes and Ports
 
@@ -79,6 +82,75 @@ By default the browser connects straight to the host's own addresses, so video a
 The same `ICE_URL` is used by the browser, by `mediamtx` (video), and by the bridge (input). The browser receives it, including the TURN password, from `/ice`, which answers only requests that pass the access token and Origin checks. Set `TOKEN` whenever you set a TURN password: without a token, anyone who can open the page can read it.
 
 Cloudflare Realtime TURN is not supported: its credentials expire and must be issued again through an API, while `ICE_URL` holds one fixed credential that `mediamtx` reads only at start.
+
+## Connect with Moonlight (Optional)
+
+There are two ways to play, and both can be on at the same time.
+
+<img src="images/wiki/fig-two-ways.svg" alt="Two ways to play: in a browser, with nothing to install, the touch controller, keyboard or a gamepad, HD rumble and links for friends; or in the Moonlight app, a native app made for a physical gamepad, paired with a PIN. Both reach the same Linux host, which talks to the Switch 2." width="100%">
+
+- **Browser** (always on): nothing to install, touch controller and keyboard, HD rumble, watch and seat links for friends.
+- **[Moonlight](https://moonlight-stream.org) app** (off until you turn it on): a native app for Windows, macOS, Linux, Android, iOS, Apple TV, and Steam Deck. Good when you play with a physical gamepad and prefer an app over a browser tab.
+
+Turning Moonlight on changes nothing for the browser. Settings, pairing with the Switch, and Wake Switch stay in the web app.
+
+<img src="images/wiki/fig-moonlight.svg" alt="Four steps to connect with Moonlight, and the path from the Moonlight app through wolf, moonlight-bridge and nxbt to the Switch 2" width="100%">
+
+### 1. Turn it on
+
+1. Add one line to `.env` next to the compose file ([`.env.example`](../.env.example) has it ready to uncomment):
+
+   ```sh
+   COMPOSE_PROFILES=moonlight
+   ```
+
+2. Set `TOKEN` in the same file if you have not yet. **Without `TOKEN`, anyone who can open the web app can pair a Moonlight device.**
+3. Start as usual: `docker compose up -d` (add `--build` when you build from source).
+
+Two more services start: `wolf` ([Wolf](https://github.com/games-on-whales/wolf), the Moonlight host) and `moonlight-bridge` (passes gamepad input to `nxbt`). Without that line in `.env`, nothing changes.
+
+The host needs `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if they are missing) and, like the encoder, the Intel GPU (`VAAPI_DEVICE`).
+
+### 2. Pair with a PIN
+
+<img src="images/wiki/fig-moonlight-pair.svg" alt="Add the server in the Moonlight app, which shows a 4-digit PIN. Type that PIN into the waiting request under Settings, Moonlight Pairing in the web app and press Pair. Then start the app Switch 2." width="100%">
+
+1. **In Moonlight, add the server.** On the same LAN it shows up by itself as **Switch 2**. Otherwise add the host by hand (the **+** button) and type the server's LAN or Tailscale address. Moonlight shows a 4-digit PIN.
+2. **In the web app, open Settings → Moonlight Pairing.** The request appears within a few seconds. Type the PIN and press **Pair**.
+3. **Back in Moonlight, start the app Switch 2** and press a button on the gamepad.
+
+The same screen lists the paired devices and can unpair one. Only an admin sees it: with `TOKEN` set that is whoever opened the page with the token, and without `TOKEN` it is everyone.
+
+### 3. Ports and network
+
+Use Moonlight **on your LAN or over Tailscale only**. Nothing needs to be opened on the router.
+
+> [!WARNING]
+> Do not forward the Moonlight ports on your router. `wolf` listens on every interface of the host, and `TOKEN` and the watch and seat links do not apply to Moonlight: a paired device can watch and play until you unpair it.
+
+If a host firewall is on, allow these from your LAN or tailnet: `47984/tcp` and `47989/tcp` (pairing, app list), `48010/tcp` (session setup), `47999/udp` (control, input), `48100/udp` and `48200/udp` (video, audio).
+
+### 4. Seats
+
+Each Moonlight gamepad takes the first free seat, up to the number of Bluetooth adapters. When every seat is taken it shares one. Seats taken by browsers count too. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
+
+### What is different from the browser
+
+- **Rumble:** two-motor rumble (low and high band strength) instead of HD rumble.
+- **Touch:** our on-screen controller is not there. Moonlight's own on-screen controls work as a gamepad. Keyboard and mouse are not sent to the Switch.
+- **Buttons:** by position (the bottom button is B), with no remapping. Capture works only if the gamepad shows up as a Nintendo type.
+- **Access:** PIN pairing per device instead of an address or a link. There is no watch-only mode.
+- **Motion:** the gyro of a gamepad that Moonlight reports with motion sensors, such as a DualSense. Experimental: the axes are not yet checked with a real controller.
+- **Video:** resolution, frame rate, and bitrate come from Moonlight's settings. `wolf` encodes the picture a second time, so the quality preset in Settings is still the upper limit. H.264 is tested; HEVC and AV1 depend on the GPU and are not tested. In our one test on a LAN, Moonlight showed the picture 40 to 58 ms earlier than the browser (median 55 ms over 22 runs, compared by screen capture on one PC). Glass-to-glass delay has not been measured.
+
+### If it does not work
+
+- **The server is not found:** check `docker compose ps` for `wolf`, then add the host by address. The device and the server must be on the same LAN or tailnet.
+- **No request in Moonlight Pairing:** the row shows only on a server started with the profile, and only for an admin. Start pairing again in Moonlight.
+- **Pairing does not finish:** the PIN was wrong or old. Start pairing again and enter the new PIN.
+- **Picture but no input:** see `docker compose logs moonlight-bridge`. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (the same `.env`).
+
+More cases are in [Troubleshooting](troubleshooting.md). `wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/run/wolf/wolf.sock` in the `wolf-api` volume, which only `nxbt` (the pairing screen) shares. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.
 
 ## Security Notice
 

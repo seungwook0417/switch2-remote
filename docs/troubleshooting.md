@@ -19,6 +19,8 @@ Start with **Settings → Diagnostics** in the web UI. It reads the state of the
 | Diagnostics shows "Video stream: Unknown" | The `mediamtx` API is off (compose file from before this screen existed) | Update `compose.yml` (`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) and run `docker compose up -d` |
 | `nxbt check` fails while stack is running | Bluetooth adapter and capture card require exclusive access | Run `docker compose down` before `docker compose run --rm nxbt check` |
 | Other Bluetooth devices on the Linux host disconnect | `nxbt` runs its own `bluetoothd` and claims `hci0` exclusively | Expected behavior; use a dedicated host or Bluetooth adapter |
+| Moonlight connects but the gamepad does nothing | `moonlight-bridge` is not running, cannot reach `nxbt`, or `TOKEN` differs | `docker compose logs moonlight-bridge` should show `nxbt 연결됨` (connected) and a line for the gamepad once you press a button. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (one `.env`) |
+| Moonlight pairing never finishes | The PIN was wrong or too old, or the client uses a 4096-bit certificate (moonlight-embedded) | Start pairing again in Moonlight and enter the new PIN in **Settings → Moonlight Pairing**. For moonlight-embedded, create a 2048-bit client certificate first |
 
 Important caveats:
 

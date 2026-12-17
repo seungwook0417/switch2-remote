@@ -29,3 +29,26 @@ def test_ice_settings_reach_both_webrtc_servers():
                  "MTX_WEBRTCICESERVERS2_0_USERNAME: ${ICE_USERNAME:-}", "MTX_WEBRTCICESERVERS2_0_PASSWORD: ${ICE_PASSWORD:-}",
                  "MTX_WEBRTCADDITIONALHOSTS: ${PUBLIC_HOST:-}"):
         assert line in text
+
+
+def test_env_example_lists_exactly_the_variables_compose_reads():
+    """.env.example 의 변수 = compose 가 읽는 변수 + COMPOSE_PROFILES. 값은 모두 주석(기본 동작 유지), 비밀값 없음."""
+    env = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert not [l for l in env.splitlines() if l and not l.startswith("#")]
+    listed = re.findall(r"^#([A-Z_]+)=(.*)$", env, re.M)
+    assert not [k for k, v in listed if k in ("TOKEN", "ICE_PASSWORD") and v]
+    for name in ("compose.yml", "compose.image.yml"):
+        text = re.sub(r"#.*", "", _services(name)).replace("$$", "")
+        read = set(re.findall(r"\$\{([A-Z_]+)", text))
+        for group in re.findall(r"environment: \[([^\]]+)\]", text):
+            read |= {v.strip() for v in group.split(",")}
+        assert sorted(k for k, _ in listed) == sorted(read | {"COMPOSE_PROFILES"})
+
+
+def test_wolf_api_socket_is_shared_with_nxbt_only():
+    """Wolf 는 링크 토큰이 든 config 볼륨을 못 보고, 페어링 API 소켓은 nxbt 와만 나눔."""
+    for name in ("compose.yml", "compose.image.yml"):
+        blocks = re.split(r"\n  (?=[\w-]+:\n)", _services(name).split("\nvolumes:")[0])
+        mounts = {b.split(":")[0]: re.findall(r"^      - ([\w-]+):/", b, re.M) for b in blocks}
+        assert "config" not in mounts["wolf"] and "wolf-api" in mounts["wolf"]
+        assert [s for s, m in mounts.items() if "wolf-api" in m] == ["nxbt", "wolf"]

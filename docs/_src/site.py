@@ -63,20 +63,29 @@ PAD = """<svg class="pad" viewBox="0 0 640 330" role="img" aria-label="{label}">
 T = {
  "en": dict(
   lang="en", root="", other="ko/", other_label="한국어", other_lang="ko",
-  title="switch2-remote: play your Switch 2 in a browser",
-  desc="Play a Switch 2 from the browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.",
+  title="switch2-remote: play your Switch 2 in a browser or in Moonlight",
+  desc="Play a Switch 2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.",
   skip="Skip to content",
-  nav=[("#install", "Install"), (WIKI + "/User-Guide", "User Guide"), (GH, "GitHub")],
-  h1="Play Switch 2 in a browser",
-  lead="A small Linux box next to the dock streams the picture to your phone, tablet, or PC and acts as a Bluetooth controller for the Switch. Nothing is installed on the console or on the device you play from.",
+  nav=[("#install", "Install"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub")],
+  h1="One Switch 2, played from anywhere",
+  lead="A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
   cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.4.0", REL),
   meta="Open source (MIT) · English and Korean UI · x86-64 Linux host with Docker",
+  demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
   hero="", scene_alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone's on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.",
-  why_h="No mods, no app, no cloud",
-  why=[("The console stays stock", "Video comes from the dock's HDMI output through a capture card, and input arrives as an ordinary Bluetooth controller. No custom firmware, nothing installed on the Switch."),
-       ("Made for the Switch 2", "Built and tested with a Switch 2 in its dock. The page can even wake the console from sleep, by replaying the signal of one of your own Switch 2 controllers, recorded once."),
-       ("Runs on your own box", "Three Docker containers on a Linux host next to the Switch. There is no account, and the page stays on your LAN or tailnet unless you open it up yourself."),
-       ("Just a browser", "Phone, tablet, or PC, with a gamepad, the touch screen, or a keyboard. Add the page to the Home Screen and it opens fullscreen like an app.")],
+  why_h="Why switch2-remote",
+  why_p="A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.",
+  why=[("Friends without a Switch play along", "Each person joins from their own phone, tablet, PC, or TV. Send a seat link or a watch link. Seats 1 to 4 need one Bluetooth adapter each (experimental)."),
+       ("Wake it from the page", "When the Switch 2 sleeps, a Wake Switch button turns it on and reconnects the controller. Register one of your own Switch 2 controllers once."),
+       ("The Switch stays in its dock", "Play from another room, or away from home over Tailscale. Nothing to carry and nothing to charge."),
+       ("The console stays stock", "Video comes from the dock's HDMI output through a capture card, and input arrives as an ordinary Bluetooth controller. No custom firmware, nothing installed on the Switch."),
+       ("A browser, or the Moonlight app", "The browser needs no install and opens fullscreen from the Home Screen. Moonlight is there when you prefer a native app and a physical gamepad."),
+       ("Runs on your own box", "Docker containers on a Linux host next to the Switch. There is no account and no relay server of ours: video goes from your box to your device.")],
+  ways_h="Two ways to play",
+  ways=[("In a browser", "Open the address and press Start. Nothing to install, with the touch controller, a keyboard, or a gamepad, HD rumble, and links for friends. Always on."),
+        ("In the Moonlight app", "Add one line to .env, add the server in Moonlight, and enter its PIN under Settings → Moonlight Pairing. Made for a physical gamepad on a PC, TV, phone, or handheld."),
+        ("Both together", "They run next to each other and drive the same Switch 2. Use Moonlight on your LAN or Tailscale only, and set an access token: without one, anyone who opens the page can pair a device.")],
+  ways_more=("Moonlight, step by step", WIKI + "/Moonlight"),
   shots_h="What you see on the phone",
   shots_intro="The game fills the screen, the controller sits on top, and everything else is one tap away.",
   shots=[("site/play-landscape.webp", 1600, 720, "Phone in landscape: the picture fills the screen, with the on-screen controller over it and the status line reading Switch: Connected, Video: Live, Input: UDP", "Landscape: the controller sits over the picture."),
@@ -98,8 +107,8 @@ T = {
   inst_h="Running in four steps",
   inst_intro='Everything below is on one x86-64 Linux host with Docker Compose. The <a href="' + WIKI + '/Installation">Installation guide</a> has every detail.',
   steps=[("1. Connect the hardware", "Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel iGPU encodes in hardware.", "", "fig-hardware"),
-         ("2. Get the compose file", "Prebuilt images come from the GitHub Container Registry, pinned to 0.4.0. The check looks at Bluetooth, the capture card, and VAAPI.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml\ndocker compose run --rm nxbt check", "fig-install-steps"),
+         ("2. Get two files", "The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.4.0. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.",
+          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/.env.example", "fig-install-steps"),
          ("3. Start and pair", "On the Switch 2, open System Settings → Controllers and Accessories → Change Grip/Order. The server shows up as a Pro Controller; press A to close the screen. Later restarts reconnect by themselves.", "docker compose up -d", "fig-pairing"),
          ("4. Open the page", "Open http://&lt;server-ip&gt;:8080 and press Start. Gamepads, screen wake lock, and tilt need HTTPS; with Tailscale that is one command.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
   feat_h="What's in v0.4.0",
@@ -110,34 +119,47 @@ T = {
          ("Play together", ["Up to four seats, one Bluetooth adapter each (experimental)", "With an access token: watch links, and seat links for one player", "Links never change settings, and deleting one disconnects everyone on it"],
           [("share-links.webp", 1600, 720, "Share Links screen listing a watch link and a seat 2 link with copy and delete buttons")]),
          ("Looks after itself", ["Reconnects by itself after a dropped network or a restart", "Wake Switch button when the console sleeps", "Diagnostics: every part marked OK, Check, or Fail, with delay in ms", "Controller Only mode that receives no video"],
-          [("wake-button.webp", 1600, 720, "The page while the Switch 2 sleeps, with a Wake Switch button in the middle"), ("diagnostics.webp", 800, 1720, "Diagnostics screen on a phone with every line marked OK")])],
+          [("wake-button.webp", 1600, 720, "The page while the Switch 2 sleeps, with a Wake Switch button in the middle"), ("diagnostics.webp", 800, 1720, "Diagnostics screen on a phone with every line marked OK")]),
+         ("Or the Moonlight app", ["One line in .env adds a Moonlight host next to the browser", "Pair each device with a 4-digit PIN in Settings → Moonlight Pairing", "Each gamepad takes the first free seat, with two-motor rumble", "For your LAN or Tailscale only: do not forward its ports"],
+          [("FIG:fig-moonlight-pair", 0, 0, "")])],
   faq_h="Questions",
   faq=[("Does it change anything on the Switch?", "No. It works with a stock Switch 2 on official firmware. The picture comes from the dock's HDMI output, and the server pairs like any other Bluetooth controller."),
        ("What hardware do I need?", "A Switch 2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 Linux host with Docker Compose. An Intel iGPU is recommended for hardware encoding."),
        ("Can I play away from home?", "Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL."),
+       ("Can I use the Moonlight app?", "Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Moonlight Pairing. Rumble is two-motor instead of HD rumble, and Moonlight's own overlay replaces the touch controller."),
+       ("Can a friend without a Switch play?", "Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental."),
        ("Is it safe to put on the internet?", "There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token."),
        ("Which gamepads work?", "Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge."),
        ("Is this a Nintendo product?", "No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.")],
-  foot=[(WIKI, "Wiki"), (WIKI + "/Installation", "Installation"), (WIKI + "/User-Guide", "User Guide"), (GH, "GitHub"), (REL, "Release v0.4.0"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
+  foot=[(WIKI, "Wiki"), (WIKI + "/Installation", "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, "Release v0.4.0"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
   tm="Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.",
  ),
 }
 T["ko"] = dict(
   lang="ko", root="../", other="../", other_label="English", other_lang="en",
-  title="switch2-remote: 브라우저로 하는 Switch 2",
-  desc="폰, 태블릿, PC 브라우저로 Switch 2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 WebRTC로 보내고 블루투스 컨트롤러 역할을 합니다. 본체는 건드리지 않습니다.",
+  title="switch2-remote: 브라우저와 Moonlight로 하는 Switch 2",
+  desc="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch 2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.",
   skip="본문으로 건너뛰기",
-  nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 안내"), (GH, "GitHub")],
-  h1="브라우저로 하는 Switch 2",
-  lead="독 옆에 둔 작은 리눅스 박스가 화면을 폰, 태블릿, PC로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. 본체에도, 플레이하는 기기에도 따로 설치할 것이 없습니다.",
+  nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub")],
+  h1="Switch 2 한&nbsp;대를 어디서나",
+  lead="독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
   cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.4.0 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트",
+  demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
   hero=".ko", scene_alt="독에 꽂힌 Switch 2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.",
-  why_h="개조도, 앱도, 클라우드도 없이",
-  why=[("본체는 그대로", "영상은 독의 HDMI 출력을 캡처카드로 받고, 입력은 평범한 블루투스 컨트롤러로 들어갑니다. 커스텀 펌웨어도, Switch에 설치할 것도 없습니다."),
-       ("Switch 2에 맞춰", "독에 꽂은 Switch 2로 만들고 확인했습니다. 내 Switch 2 컨트롤러의 신호를 한 번 기록해 두면 페이지에서 절전 중인 본체를 깨울 수도 있습니다."),
-       ("내 서버에서", "Switch 옆 리눅스 호스트에서 Docker 컨테이너 세 개가 돕니다. 계정이 없고, 직접 열어 두지 않는 한 집 LAN이나 tailnet 안에만 있습니다."),
-       ("브라우저만 있으면", "폰, 태블릿, PC에서 패드, 터치 화면, 키보드로 합니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.")],
+  why_h="왜 switch2-remote인가",
+  why_p="Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.",
+  why=[("Switch가 없는 친구도 함께", "각자 자기 폰, 태블릿, PC, TV로 접속합니다. 자리 링크나 관전 링크를 보내면 됩니다. 자리 1~4는 자리마다 블루투스 어댑터가 하나씩 필요합니다(실험적)."),
+       ("페이지에서 깨우기", "Switch 2가 절전 중이면 스위치 깨우기 버튼이 본체를 켜고 컨트롤러를 다시 붙입니다. 내 Switch 2 컨트롤러를 한 번 등록해 둡니다."),
+       ("Switch는 독에 그대로", "다른 방에서, 또는 Tailscale로 집 밖에서 플레이합니다. 들고 다닐 것도, 충전할 것도 없습니다."),
+       ("본체는 그대로", "영상은 독의 HDMI 출력을 캡처카드로 받고, 입력은 평범한 블루투스 컨트롤러로 들어갑니다. 커스텀 펌웨어도, Switch에 설치할 것도 없습니다."),
+       ("브라우저로, 또는 Moonlight 앱으로", "브라우저는 설치가 없고 홈 화면에서 전체 화면으로 열립니다. 네이티브 앱과 실물 패드가 편하면 Moonlight를 씁니다."),
+       ("내 서버에서", "Switch 옆 리눅스 호스트에서 Docker 컨테이너가 돕니다. 계정도, 우리가 운영하는 중계 서버도 없습니다. 영상은 내 서버에서 내 기기로 갑니다.")],
+  ways_h="플레이하는 두 가지 방법",
+  ways=[("브라우저로", "주소를 열고 시작을 누릅니다. 설치할 것이 없고, 터치 컨트롤러, 키보드, 패드를 쓰며, HD 진동과 친구용 링크가 됩니다. 항상 켜져 있습니다."),
+        ("Moonlight 앱으로", ".env에 한 줄을 넣고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. PC, TV, 폰, 휴대용 게임기에서 실물 패드로 할 때 맞습니다."),
+        ("둘 다 함께", "둘은 나란히 돌고 같은 Switch 2를 조작합니다. Moonlight는 집 LAN이나 Tailscale에서만 쓰고, 접근 토큰을 설정하세요. 토큰이 없으면 페이지를 여는 누구나 기기를 페어링할 수 있습니다.")],
+  ways_more=("Moonlight 단계별 안내", WIKI + "/Moonlight-ko"),
   shots_h="폰에서 보이는 화면",
   shots_intro="게임이 화면을 채우고 그 위에 컨트롤러가 있습니다. 나머지는 한 번 누르면 나옵니다.",
   shots=[("site/play-landscape.ko.webp", 1600, 720, "가로로 든 폰: 영상이 화면을 채우고 그 위에 화면 컨트롤러가 겹치며, 상태 줄에 Switch 연결됨, 영상 수신 중, 입력 UDP", "가로: 컨트롤러가 화면 위에 겹칩니다."),
@@ -155,12 +177,12 @@ T["ko"] = dict(
   how=[("영상", "캡처카드가 독의 HDMI를 1080p60으로 받습니다. ffmpeg가 Intel 내장 GPU로 H.264와 Opus 소리를 만들고, mediamtx가 WebRTC로 브라우저에 보냅니다."),
        ("입력", "페이지가 버튼과 스틱을 UDP DataChannel로, UDP가 막히면 WebSocket으로 nxbt에 보냅니다. nxbt는 블루투스로 붙은 Switch의 Pro 컨트롤러이고, 진동도 같은 길로 돌려보냅니다.")],
   big="≈ 10 ms",
-  big_p="유선 LAN 인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.",
+  big_p="유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.",
   inst_h="네 단계면 됩니다",
   inst_intro='모두 Docker Compose가 있는 x86-64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + WIKI + '/Installation-ko">설치 안내</a>에 있습니다.',
   steps=[("1. 장비 연결", "독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel 내장 GPU가 있으면 하드웨어로 인코딩합니다.", "", "fig-hardware"),
-         ("2. compose 파일 받기", "미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.4.0으로 고정돼 있습니다. 점검은 블루투스, 캡처카드, VAAPI를 봅니다.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml\ndocker compose run --rm nxbt check", "fig-install-steps"),
+         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.4.0으로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
+          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/.env.example", "fig-install-steps"),
          ("3. 실행하고 페어링", "Switch 2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.", "docker compose up -d", "fig-pairing"),
          ("4. 페이지 열기", "http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
   feat_h="v0.4.0에 들어 있는 것",
@@ -171,15 +193,19 @@ T["ko"] = dict(
          ("같이 하기", ["어댑터 하나에 자리 하나, 최대 네 자리(실험적)", "접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크", "링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다"],
           [("share-links.ko.webp", 1600, 720, "링크 공유 화면: 관전 링크와 자리 2 링크, 복사와 삭제 버튼")]),
          ("알아서 챙기는 것", ["네트워크가 끊기거나 다시 시작해도 알아서 다시 연결", "본체가 절전 중이면 스위치 깨우기 버튼", "진단: 부분마다 정상·주의·문제, 지연은 ms로", "영상을 받지 않는 컨트롤러 전용 모드"],
-          [("wake-button.ko.webp", 1600, 720, "Switch 2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면"), ("diagnostics.ko.webp", 800, 1720, "모든 줄이 정상인 폰의 진단 화면")])],
+          [("wake-button.ko.webp", 1600, 720, "Switch 2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면"), ("diagnostics.ko.webp", 800, 1720, "모든 줄이 정상인 폰의 진단 화면")]),
+         ("또는 Moonlight 앱으로", [".env 한 줄이면 브라우저 옆에 Moonlight 호스트가 함께 뜹니다", "설정 → Moonlight 페어링에서 기기마다 PIN 4자리로 페어링", "패드는 빈 자리를 차례로 맡고, 진동은 모터 2개로", "집 LAN이나 Tailscale에서만: 포트를 포트포워딩하지 마세요"],
+          [("FIG:fig-moonlight-pair", 0, 0, "")])],
   faq_h="자주 묻는 질문",
   faq=[("Switch에 뭔가 바뀌나요?", "아니요. 공식 펌웨어 그대로인 Switch 2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다."),
        ("어떤 장비가 필요한가요?", "독이 있는 Switch 2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 리눅스 호스트입니다. 하드웨어 인코딩용 Intel 내장 GPU를 권합니다."),
        ("집 밖에서도 되나요?", "됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다."),
+       ("Moonlight 앱으로도 되나요?", "됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다."),
+       ("Switch가 없는 친구도 할 수 있나요?", "됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다."),
        ("인터넷에 열어 둬도 되나요?", "기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다."),
        ("어떤 패드가 되나요?", "HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다."),
        ("닌텐도 제품인가요?", "아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.")],
-  foot=[(WIKI + "/Home-ko", "위키"), (WIKI + "/Installation-ko", "설치"), (WIKI + "/User-Guide-ko", "사용 안내"), (GH, "GitHub"), (REL, "릴리즈 v0.4.0"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
+  foot=[(WIKI + "/Home-ko", "위키"), (WIKI + "/Installation-ko", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, "릴리즈 v0.4.0"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
   tm="Nintendo Switch, Joy-Con, Pro Controller는 닌텐도의 상표입니다. 이 프로젝트는 닌텐도와 제휴하거나 닌텐도의 보증·후원을 받지 않았습니다.",
 )
 
@@ -240,10 +266,22 @@ def page(L):
 </div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
 <h2 id="why">{L["why_h"]}</h2>
+<p class="intro">{L["why_p"]}</p>
+<a class="figlink wide" href="{r}images/wiki/fig-why{L["hero"]}.svg"><img src="{r}images/wiki/fig-why{L["hero"]}.svg" width="1200" height="520" loading="lazy" decoding="async" alt="{esc(fig_desc("fig-why", ko))}"></a>
 <ul>''')
     for h, p in L["why"]:
         a(f"<li><h3>{h}</h3><p>{p}</p></li>")
     a(f'''</ul>
+</div></section>
+<section class="how" aria-labelledby="ways"><div class="wrap">
+<h2 id="ways">{L["ways_h"]}</h2>
+<a class="figlink wide" href="{r}images/wiki/fig-two-ways{L["hero"]}.svg"><img src="{r}images/wiki/fig-two-ways{L["hero"]}.svg" width="1200" height="540" loading="lazy" decoding="async" alt="{esc(fig_desc("fig-two-ways", ko))}"></a>
+<div class="cols">''')
+    for h, p in L["ways"]:
+        a(f"<div><h3>{h}</h3><p>{p}</p></div>")
+    a(f'''</div>
+<a class="figlink wide" href="{r}media/demo.mp4"><img src="{r}images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="{esc(L["demo_alt"])}"></a>
+<p class="more"><a href="{L["ways_more"][1]}">{L["ways_more"][0]}</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
 <h2 id="screens">{L["shots_h"]}</h2>

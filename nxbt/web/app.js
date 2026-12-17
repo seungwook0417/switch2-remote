@@ -394,6 +394,7 @@ function showSettingsPage(id) {
   settingsTitle.textContent = i18n.t(settingsTitle.dataset.i18n);
   settingsDlg.scrollTop = 0;
   syncSettingsSums();
+  if (id === 'pageMoonlight') { mlMsg.textContent = ''; mlSend({ ml: 'list' }); }
   if (id === 'pageRemap' || from === 'pageRemap') renderRemap(); // 들어올 때 새로 그리고, 나갈 때 잡는 중이면 취소
   if (settingsDlg.open) (id ? settingsBack : settingsDlg.querySelector(`[data-page="${from}"]:not([hidden])`) || settingsClose).focus();
 }
@@ -1539,6 +1540,8 @@ modeDlg.addEventListener('close', () => {
     }
   } else if (action.type === 'linkDel') {
     if (ok) ws.send(JSON.stringify({ link_del: action.value }));
+  } else if (action.type === 'mlUnpair') {
+    if (ok) ws.send(JSON.stringify({ ml: 'unpair', id: action.value }));
   } else if (action.type === 'pair' && ok) {
     ws.send(JSON.stringify(isMultiSlot() ? { pair: true, s: sid } : { pair: true }));
     if (settingsDlg.open) settingsDlg.close();
@@ -2288,6 +2291,11 @@ function connectWs() {
       if (role !== 'admin') showSettingsPage('');
     }
     if (Array.isArray(m.slots)) renderLinks(m.links);
+    if (Array.isArray(m.slots)) {
+      navMoonlight.hidden = !m.moonlight;
+      if (m.moonlight && !mlNow) mlSend({ ml: 'list' }); // 설정 첫 화면의 기기 수
+    }
+    if (m.ml) renderMoonlight(m.ml);
     if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
     if (typeof m.wake_reg === 'string') { wakeRegKey = `wakeReg_${m.wake_reg}`; syncWakeUi(); }
     if (m.wake && typeof m.wake === 'object') { wakeInfo = m.wake; syncWakeUi(); }
@@ -3337,6 +3345,95 @@ linkList.addEventListener('click', async (e) => {
   }
 });
 window.addEventListener('langchange', () => { linksSig = null; renderLinks(); });
+
+// --- Moonlight 페어링 (서버가 moonlight 를 알린 관리자만): PIN 넣기 · 페어링된 기기 보기 · 해제 ---
+const navMoonlight = document.getElementById('navMoonlight');
+const pageMoonlight = document.getElementById('pageMoonlight');
+const mlPending = document.getElementById('mlPending');
+const mlList = document.getElementById('mlList');
+const mlMsg = document.getElementById('mlMsg');
+let mlNow = null; // { pending: [{ secret, ip }], clients: [{ id, ip }] }
+let mlSig = null;
+let mlBad = false; // 직전 응답이 실패였음
+function mlSend(msg) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+const mlName = (c, i) => t('mlDevice', { n: i + 1, id: c.id.slice(-4) }); // 끝 4글자: 기기를 가려내는 표시
+function mlRow(text) {
+  const li = document.createElement('li');
+  li.className = 'slot-hint';
+  li.textContent = text;
+  return li;
+}
+function renderMoonlight(data = mlNow) {
+  if (!data) return;
+  const bad = data.ok === false;
+  mlMsg.classList.toggle('err', bad);
+  if (bad) mlMsg.textContent = t('mlFailed');
+  else if (mlBad) mlMsg.textContent = ''; // 실패 뒤 첫 정상 응답: 늘어난 것으로 보지 않음
+  else if (mlNow && data.clients.length !== mlNow.clients.length) mlMsg.textContent = data.clients.length > mlNow.clients.length ? t('mlPaired') : '';
+  mlBad = bad;
+  if (bad && mlNow) return; // 실패 응답의 빈 목록으로 덮지 않고 마지막 목록을 둠
+  mlNow = data;
+  document.getElementById('mlSum').textContent = mlNow.clients.length ? t('mlCount', { n: mlNow.clients.length }) : t('valNone');
+  const sig = `${i18n.getLang()}|${JSON.stringify([mlNow.pending, mlNow.clients])}`;
+  if (sig === mlSig) return; // 2초마다 오는 같은 목록으로 다시 그리지 않음
+  mlSig = sig;
+  const typed = new Map([...mlPending.querySelectorAll('input')].map((el) => [el.dataset.secret, el.value]));
+  const focused = pageMoonlight.contains(document.activeElement) ? document.activeElement : null;
+  const focusKey = focused?.dataset.secret ?? focused?.dataset.id;
+  mlPending.replaceChildren(...(mlNow.pending.length ? mlNow.pending.map((req, i) => {
+    const li = document.createElement('li');
+    li.className = 'link-row';
+    const form = document.createElement('form');
+    form.className = 'ml-pin';
+    const label = document.createElement('label');
+    label.htmlFor = `mlPin${i}`;
+    label.textContent = t('mlPinLabel', { ip: req.ip }) + (mlNow.pending.length > 1 ? ` (${i + 1})` : ''); // 같은 주소의 요청을 가려냄
+    const input = document.createElement('input');
+    Object.assign(input, { id: `mlPin${i}`, name: 'pin', inputMode: 'numeric', autocomplete: 'one-time-code', enterKeyHint: 'go', maxLength: 4, pattern: '[0-9]{4}', required: true, spellcheck: false });
+    input.title = t('mlPinFormat'); // 형식이 틀렸을 때 브라우저 안내에 붙음
+    input.dataset.secret = req.secret;
+    input.value = typed.get(req.secret) ?? '';
+    const b = document.createElement('button');
+    b.type = 'submit';
+    b.className = 'action-btn';
+    b.textContent = t('mlPair');
+    form.append(label, input, b);
+    li.append(form);
+    return li;
+  }) : [mlRow(t('mlNoPending'))]));
+  mlList.replaceChildren(...(mlNow.clients.length ? mlNow.clients.map((c, i) => {
+    const li = document.createElement('li');
+    li.className = 'link-row';
+    const name = document.createElement('span');
+    name.textContent = mlName(c, i) + (c.ip ? ` · ${t('mlLive', { ip: c.ip })}` : '');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'action-btn';
+    b.dataset.id = c.id;
+    b.textContent = t('mlUnpair');
+    b.setAttribute('aria-label', `${t('mlUnpair')}: ${mlName(c, i)}`);
+    li.append(name, b);
+    return li;
+  }) : [mlRow(t('mlNoDevices'))]));
+  // 다시 그리면서 사라진 초점: 같은 줄이 남아 있으면 거기로, 없으면 뒤로 가기 버튼으로
+  if (focusKey) (pageMoonlight.querySelector(`[data-secret="${CSS.escape(focusKey)}"], [data-id="${CSS.escape(focusKey)}"]`) || settingsBack).focus();
+}
+mlPending.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = e.target.elements.pin;
+  mlSend({ ml: 'pair', secret: input.dataset.secret, pin: input.value });
+  mlMsg.textContent = t('mlPinSent');
+});
+mlList.addEventListener('click', (e) => {
+  const i = mlNow ? mlNow.clients.findIndex((c) => c.id === e.target.closest('[data-id]')?.dataset.id) : -1;
+  if (i < 0) return;
+  openConfirm({ title: t('mlUnpairTitle', { name: mlName(mlNow.clients[i], i) }), msg: t('mlUnpairMsg'), okLabel: t('mlUnpair'), action: { type: 'mlUnpair', value: mlNow.clients[i].id } });
+});
+// Moonlight 쪽에서 시작한 요청이 뜨고 페어링이 끝나는 것을 보려면 물어봐야 함: 이 화면을 보는 동안만
+setInterval(() => { if (settingsDlg.open && pageMoonlight.classList.contains('on')) mlSend({ ml: 'list' }); }, 2000);
+window.addEventListener('langchange', () => { mlSig = null; renderMoonlight(); });
 
 startVideo();
 connectWs();

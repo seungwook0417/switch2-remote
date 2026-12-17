@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>switch2-remote: play your Switch&nbsp;2 in a browser</title>
-<meta name="description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
+<title>switch2-remote: play your Switch&nbsp;2 in a browser or in Moonlight</title>
+<meta name="description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.">
 <meta property="og:title" content="switch2-remote">
-<meta property="og:description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. No console modification.">
+<meta property="og:description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.">
 <meta property="og:type" content="website">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
@@ -21,7 +21,8 @@
 <a class="name" href="./" translate="no">switch2-remote</a>
 <nav aria-label="Site">
 <a href="#install">Install</a>
-<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">User Guide</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="ko/" lang="ko" hreflang="ko">한국어</a>
 </nav>
@@ -29,9 +30,9 @@
 <main id="main">
 <div class="wrap hero">
 <div class="hero-grid">
-<h1>Play Switch&nbsp;2 in a browser</h1>
+<h1>One Switch&nbsp;2, played from anywhere</h1>
 <div>
-<p class="lead">A small Linux box next to the dock streams the picture to your phone, tablet, or PC and acts as a Bluetooth controller for the Switch. Nothing is installed on the console or on the device you play from.</p>
+<p class="lead">A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.</p>
 <div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Install Guide</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">Download v0.4.0</a></div>
 <p class="meta">Open source (MIT) · English and Korean UI · x86-64 Linux host with Docker</p>
 </div>
@@ -39,13 +40,28 @@
 <img class="scene" src="images/wiki/hero.svg" width="1280" height="320" fetchpriority="high" alt="A Switch&nbsp;2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone’s on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.">
 </div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
-<h2 id="why">No mods, no app, no cloud</h2>
+<h2 id="why">Why switch2-remote</h2>
+<p class="intro">A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.</p>
+<a class="figlink wide" href="images/wiki/fig-why.svg"><img src="images/wiki/fig-why.svg" width="1200" height="520" loading="lazy" decoding="async" alt="One Switch&nbsp;2 stays in its dock and several people play it, each on their own device: a phone in a browser on seat 1, a PC in the Moonlight app on seat 2, a tablet with a gamepad on seat 3, and a friend who watches through a link. A Wake Switch button turns the sleeping console on from the page. Each seat needs one Bluetooth adapter on the host."></a>
 <ul>
+<li><h3>Friends without a Switch play along</h3><p>Each person joins from their own phone, tablet, PC, or TV. Send a seat link or a watch link. Seats 1 to 4 need one Bluetooth adapter each (experimental).</p></li>
+<li><h3>Wake it from the page</h3><p>When the Switch&nbsp;2 sleeps, a Wake Switch button turns it on and reconnects the controller. Register one of your own Switch&nbsp;2 controllers once.</p></li>
+<li><h3>The Switch stays in its dock</h3><p>Play from another room, or away from home over Tailscale. Nothing to carry and nothing to charge.</p></li>
 <li><h3>The console stays stock</h3><p>Video comes from the dock’s HDMI output through a capture card, and input arrives as an ordinary Bluetooth controller. No custom firmware, nothing installed on the Switch.</p></li>
-<li><h3>Made for the Switch&nbsp;2</h3><p>Built and tested with a Switch&nbsp;2 in its dock. The page can even wake the console from sleep, by replaying the signal of one of your own Switch&nbsp;2 controllers, recorded once.</p></li>
-<li><h3>Runs on your own box</h3><p>Three Docker containers on a Linux host next to the Switch. There is no account, and the page stays on your LAN or tailnet unless you open it up yourself.</p></li>
-<li><h3>Just a browser</h3><p>Phone, tablet, or PC, with a gamepad, the touch screen, or a keyboard. Add the page to the Home Screen and it opens fullscreen like an app.</p></li>
+<li><h3>A browser, or the Moonlight app</h3><p>The browser needs no install and opens fullscreen from the Home Screen. Moonlight is there when you prefer a native app and a physical gamepad.</p></li>
+<li><h3>Runs on your own box</h3><p>Docker containers on a Linux host next to the Switch. There is no account and no relay server of ours: video goes from your box to your device.</p></li>
 </ul>
+</div></section>
+<section class="how" aria-labelledby="ways"><div class="wrap">
+<h2 id="ways">Two ways to play</h2>
+<a class="figlink wide" href="images/wiki/fig-two-ways.svg"><img src="images/wiki/fig-two-ways.svg" width="1200" height="540" loading="lazy" decoding="async" alt="Two ways to play, and both can be on at the same time. In a browser: nothing to install, touch controller, keyboard or gamepad, HD rumble, and links for friends. In the Moonlight app: a native app on phone, PC, TV or handheld, made for a physical gamepad, each device paired with a PIN. Both reach the same Linux host next to the dock, which sends input to the Switch&nbsp;2 over Bluetooth and takes its picture from HDMI."></a>
+<div class="cols">
+<div><h3>In a browser</h3><p>Open the address and press Start. Nothing to install, with the touch controller, a keyboard, or a gamepad, HD rumble, and links for friends. Always on.</p></div>
+<div><h3>In the Moonlight app</h3><p>Add one line to .env, add the server in Moonlight, and enter its PIN under Settings → Moonlight Pairing. Made for a physical gamepad on a PC, TV, phone, or handheld.</p></div>
+<div><h3>Both together</h3><p>They run next to each other and drive the same Switch&nbsp;2. Use Moonlight on your LAN or Tailscale only, and set an access token: without one, anyone who opens the page can pair a device.</p></div>
+</div>
+<a class="figlink wide" href="media/demo.mp4"><img src="images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="A 34-second demo: the Switch&nbsp;2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4."></a>
+<p class="more"><a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight, step by step</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
 <h2 id="screens">What you see on the phone</h2>
@@ -130,9 +146,8 @@
 <p class="intro">Everything below is on one x86-64 Linux host with Docker Compose. The <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation guide</a> has every detail.</p>
 <ol class="steps">
 <li><div class="txt"><h3>1. Connect the hardware</h3><p>Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel iGPU encodes in hardware.</p></div><a class="figlink" href="images/wiki/fig-hardware.svg"><img src="images/wiki/fig-hardware.svg" width="1200" height="470" alt="The Switch&nbsp;2 sits in its dock. An HDMI cable goes from the dock to a capture card, the capture card plugs into a USB 3 port on the Linux host, and a Bluetooth adapter on the host stays within a few meters of the Switch. Phones, tablets and PCs reach the host over the LAN or Tailscale." loading="lazy" decoding="async"></a></li>
-<li><div class="txt"><h3>2. Get the compose file</h3><p>Prebuilt images come from the GitHub Container Registry, pinned to 0.4.0. The check looks at Bluetooth, the capture card, and VAAPI.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
-curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
-docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="images/wiki/fig-install-steps.svg"><img src="images/wiki/fig-install-steps.svg" width="1200" height="490" alt="Download compose.yml, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>2. Get two files</h3><p>The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.4.0. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/.env.example</code></pre></div><a class="figlink" href="images/wiki/fig-install-steps.svg"><img src="images/wiki/fig-install-steps.svg" width="1200" height="490" alt="Download compose.yml and .env, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>3. Start and pair</h3><p>On the Switch&nbsp;2, open System Settings → Controllers and Accessories → Change Grip/Order. The server shows up as a Pro Controller; press A to close the screen. Later restarts reconnect by themselves.</p><pre><code>docker compose up -d</code></pre></div><a class="figlink" href="images/wiki/fig-pairing.svg"><img src="images/wiki/fig-pairing.svg" width="1200" height="450" alt="On the Switch&nbsp;2 open System Settings, Controllers and Accessories, Change Grip/Order. The server joins as a Pro Controller; if it does not appear, press L and R together on the page. Press A on the Switch to close the screen. Later restarts reconnect by themselves." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>4. Open the page</h3><p>Open http://&lt;server-ip&gt;:8080 and press Start. Gamepads, screen wake lock, and tilt need HTTPS; with Tailscale that is one command.</p><pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre></div><a class="figlink" href="images/wiki/fig-remote-access.svg"><img src="images/wiki/fig-remote-access.svg" width="1200" height="545" alt="Plain http on the LAN gives video, the on-screen controller and the keyboard. Tailscale serve or a reverse proxy adds HTTPS, which browsers need for gamepads, screen wake lock and tilt control." loading="lazy" decoding="async"></a></li>
 </ol>
@@ -144,6 +159,7 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="im
 <article><div><h3>A picture that keeps up</h3><ul><li>1080p60 H.264 with Opus audio over WebRTC</li><li>Four quality presets, and auto quality that steps down when packets drop</li><li>Selectable receive buffer and low-latency encoding</li><li>Stats overlay with delay, loss, and bitrate</li></ul></div><img src="images/wiki/fig-auto-quality.svg" width="1200" height="380" alt="When packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, auto quality lowers the preset one step. After 60 stable seconds it raises one step, never above the preset you picked." loading="lazy" decoding="async"></article>
 <article><div><h3>Play together</h3><ul><li>Up to four seats, one Bluetooth adapter each (experimental)</li><li>With an access token: watch links, and seat links for one player</li><li>Links never change settings, and deleting one disconnects everyone on it</li></ul></div><img src="images/wiki/share-links.webp" width="1600" height="720" alt="Share Links screen listing a watch link and a seat 2 link with copy and delete buttons" loading="lazy" decoding="async"></article>
 <article><div><h3>Looks after itself</h3><ul><li>Reconnects by itself after a dropped network or a restart</li><li>Wake Switch button when the console sleeps</li><li>Diagnostics: every part marked OK, Check, or Fail, with delay in ms</li><li>Controller Only mode that receives no video</li></ul></div><div class="duo"><img src="images/wiki/wake-button.webp" width="1600" height="720" alt="The page while the Switch&nbsp;2 sleeps, with a Wake Switch button in the middle" loading="lazy" decoding="async"><img src="images/wiki/diagnostics.webp" width="800" height="1720" alt="Diagnostics screen on a phone with every line marked OK" loading="lazy" decoding="async"></div></article>
+<article><div><h3>Or the Moonlight app</h3><ul><li>One line in .env adds a Moonlight host next to the browser</li><li>Pair each device with a 4-digit PIN in Settings → Moonlight Pairing</li><li>Each gamepad takes the first free seat, with two-motor rumble</li><li>For your LAN or Tailscale only: do not forward its ports</li></ul></div><img src="images/wiki/fig-moonlight-pair.svg" width="1200" height="400" alt="Three steps. One: add the server in the Moonlight app, and it shows a 4-digit PIN. Two: in the web app open Settings, Moonlight Pairing, type that PIN into the waiting request and press Pair. Three: Moonlight moves on, the device is in the paired list, and you start the app Switch&nbsp;2." loading="lazy" decoding="async"></article>
 </div>
 </div></section>
 <section class="field" aria-labelledby="faq"><div class="wrap">
@@ -152,6 +168,8 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="im
 <details><summary>Does it change anything on the Switch?</summary><p>No. It works with a stock Switch&nbsp;2 on official firmware. The picture comes from the dock’s HDMI output, and the server pairs like any other Bluetooth controller.</p></details>
 <details><summary>What hardware do I need?</summary><p>A Switch&nbsp;2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 Linux host with Docker Compose. An Intel iGPU is recommended for hardware encoding.</p></details>
 <details><summary>Can I play away from home?</summary><p>Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL.</p></details>
+<details><summary>Can I use the Moonlight app?</summary><p>Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Moonlight Pairing. Rumble is two-motor instead of HD rumble, and Moonlight’s own overlay replaces the touch controller.</p></details>
+<details><summary>Can a friend without a Switch play?</summary><p>Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental.</p></details>
 <details><summary>Is it safe to put on the internet?</summary><p>There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token.</p></details>
 <details><summary>Which gamepads work?</summary><p>Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge.</p></details>
 <details><summary>Is this a Nintendo product?</summary><p>No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.</p></details>
@@ -162,7 +180,8 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="im
 <nav aria-label="Documentation">
 <a href="https://github.com/seungwook0417/switch2-remote/wiki">Wiki</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation</a>
-<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">User Guide</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">Release v0.4.0</a>
 <a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">Changelog</a>

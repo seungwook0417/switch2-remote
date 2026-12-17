@@ -20,7 +20,6 @@ KEYS = {0x130: "B", 0x131: "A", 0x133: "X", 0x134: "Y", 0x135: "CAPTURE", 0x136:
 XBOX_KEYS = {**KEYS, 0x133: "Y", 0x134: "X"}
 
 PAD_PREFIX, PAD_SUFFIX = "Wolf ", "(virtual) pad"
-MOTION_SUFFIX = PAD_SUFFIX + " Motion Sensors"  # DualSense 가상 패드에만 생김
 TRIGGER_ON = 0.3        # 아날로그 트리거(ABS_Z/RZ)를 ZL/ZR 누름으로 보는 깊이
 KEEPALIVE_SEC = 0.1     # nxbt 는 0.3초 동안 입력이 없으면 중립으로 돌림
 MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 보내지 않음
@@ -70,7 +69,7 @@ class Pad:
 
     def sync(self, absinfo, held):
         """장치의 지금 상태로 맞춤: 붙을 때(이미 눌려 있던 것)와 커널이 이벤트를 버렸을 때."""
-        self.rng = {c: a[:2] for c, a in absinfo.items()}  # {ABS 코드: (최소, 최대)}
+        self.rng = {c: a[:2] for c, a in absinfo.items() if a[0] < a[1]}  # {ABS 코드: (최소, 최대)}, 범위 없는 축은 뺌(0 으로 나눔)
         self.abs = {c: a[3] for c, a in absinfo.items()}
         self.keys = {self.keymap[k] for k in held if k in self.keymap}
 
@@ -149,19 +148,27 @@ class Bridge:
         self.ws = None
         self.seq = 0
         self.claimed = None
+        self.slots = []                 # nxbt 가 알려 준 자리들(상태 메시지의 slots)
         self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
     # --- 장치 ---
-    def pick_seat(self, pad):
-        """첫 패드만 자리 0 을 맡음."""
-        return 0 if not any(p.seat == 0 for p in self.pads.values()) else None
+    def pick_seat(self):
+        """빈 자리부터: 우리 패드도 다른 접속도 안 맡은 가장 앞 자리, 다 찼으면 우리 패드가 안 쓰는 가장 앞 자리(같이 조작).
+        자리는 nxbt 의 블루투스 어댑터 수만큼이라, 그보다 많은 패드는 자리가 날 때까지 입력을 보내지 않음."""
+        ours = {p.seat for p in self.pads.values()}
+
+        def taken(i):  # 다른 접속(브라우저)이 맡은 자리
+            claimed = self.slots[i].get("claimed") or {}
+            return claimed.get("claimers", 0) - bool(claimed.get("you")) > 0
+
+        return min((i for i in range(len(self.slots)) if i not in ours), key=lambda i: (taken(i), i), default=None)
 
     async def scan(self):
         """붙고 빠진 Wolf 가상 패드와 모션 장치를 반영."""
         found = {p: (name, uniq) for p, name, uniq in self.list_inputs()}
         for path in [p for p, pad in self.pads.items() if p not in found or pad.task.done()]:
             await self.detach(path)
-        for path, (name, uniq) in sorted(found.items()):
+        for path, (name, uniq) in sorted(found.items(), key=lambda kv: (len(kv[0]), kv[0])):  # event2 < event10: 만든 순서
             if is_pad(name) and path not in self.pads:
                 try:
                     dev, absinfo, held = self.open_dev(path)
@@ -169,10 +176,13 @@ class Bridge:
                     log(f"패드를 열지 못함 {path}: {e}")
                     continue
                 pad = self.pads[path] = Pad(dev, name, uniq, absinfo, held)
-                pad.seat = self.pick_seat(pad)
-                log(f"패드 연결: {name} ({path}) → 자리 {pad.seat}")
+                log(f"패드 연결: {name} ({path})")
                 pad.task = asyncio.create_task(self.run_pad(pad))
-        for pad in self.pads.values():
+        for path, pad in self.pads.items():
+            if pad.seat is None:
+                pad.seat = self.pick_seat()
+                if pad.seat is not None:
+                    log(f"자리 {pad.seat + 1}: {pad.name} ({path})")
             if pad.motion_task is None or pad.motion_task.done():
                 self.attach_motion(pad, found)
         await self.claim()
@@ -275,6 +285,8 @@ class Bridge:
         """nxbt → 브리지. 반환값: 접속이 거부됐으면 False."""
         if data.get("denied"):
             return False
+        if isinstance(data.get("slots"), list):
+            self.slots = data["slots"]
         if "lh" in data:
             lo, hi = data["lh"]
             for pad in self.pads.values():
@@ -346,7 +358,8 @@ def open_dev(path):
 
 def nxbt_url(env):
     host = env.get("HOST") or "127.0.0.1"
-    url = f"ws://{'127.0.0.1' if host == '0.0.0.0' else host}:{env.get('PORT') or 8080}/ws"
+    # nxbt 는 같은 호스트에 있음: 모든 주소로 듣는 값(0.0.0.0 · ::)과 IPv6 주소는 루프백으로
+    url = f"ws://{'127.0.0.1' if ':' in host or host == '0.0.0.0' else host}:{env.get('PORT') or 8080}/ws"
     return url + ("?k=" + quote(env["TOKEN"], safe="") if env.get("TOKEN") else "")
 
 

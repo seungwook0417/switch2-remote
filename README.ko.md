@@ -1,6 +1,6 @@
 # switch2-remote
 
-폰·태블릿·PC 브라우저에서 Nintendo Switch 2를 원격으로 플레이합니다. 독 옆에 둔 리눅스 PC 한 대가 HDMI 화면을 WebRTC로 보내고, 블루투스 컨트롤러 역할을 합니다. 직접 운영하는 방식이라 Switch에도, 플레이하는 기기에도 설치할 것이 없습니다.
+폰·태블릿·PC 브라우저에서, 또는 Moonlight 앱에서 Nintendo Switch 2를 원격으로 플레이합니다. 독 옆에 둔 리눅스 PC 한 대가 HDMI 화면을 보내고, 블루투스 컨트롤러 역할을 합니다. 직접 운영하는 방식이라 Switch에는 설치할 것이 없고, 브라우저로 하면 플레이하는 기기에도 설치할 것이 없습니다.
 
 <p align="center"><img src="docs/images/wiki/hero.ko.svg" alt="switch2-remote: 브라우저로 스트리밍되는 Switch 2" width="820"></p>
 
@@ -8,9 +8,35 @@
 
 [![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)** · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/) · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko) · [문서](#문서)
+**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
 
-<p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
+<p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림과 사용자 아이콘은 흐리게 가렸습니다." width="820"></a><br><sub>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="docs/media/demo.mp4">더 선명한 MP4로 보기</a>.</sub></p>
+
+## 왜 switch2-remote인가
+
+<p align="center"><img src="docs/images/wiki/fig-why.ko.svg" alt="Switch 2 한 대는 독에 그대로 있고, 여러 사람이 각자 자기 기기로 플레이합니다. 폰 브라우저, PC의 Moonlight 앱, 태블릿과 게임패드, 그리고 링크로 구경하는 친구. 스위치 깨우기 버튼으로 절전 중인 본체를 켭니다." width="820"></p>
+
+- **Switch가 없는 친구도 함께 플레이합니다.** 각자 자기 폰·태블릿·PC·TV에서 브라우저나 Moonlight로 접속합니다. [자리 링크나 관전 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리)를 보내 초대합니다. 자리 1~4는 자리마다 블루투스 어댑터가 하나씩 필요합니다([여러 명 플레이](docs/usage.ko.md#여러-명-플레이-실험적), 실험적).
+- **절전 중인 Switch 2를 페이지에서 깨웁니다.** [스위치 깨우기](#switch-2-깨우기)를 누르면 본체까지 가지 않고 바로 플레이합니다.
+- **Switch는 독에 그대로 둡니다.** 다른 방에서, 또는 [Tailscale](#원격-접속)로 집 밖에서 플레이합니다. 들고 다니거나 충전할 것이 없습니다.
+- **개조가 없습니다.** 정식 펌웨어 그대로의 Switch 2에서 동작하고, 본체에 아무것도 설치하지 않습니다.
+- **브라우저만으로, 또는 Moonlight 앱으로.** 브라우저는 설치가 없고 홈 화면에 추가할 수 있습니다. LAN에서 한 번 잰 결과로는 Moonlight가 브라우저보다 화면이 약 55ms 먼저 나왔습니다(22회 중앙값, 상대 비교).
+- **쓰던 컨트롤러와 화면 그대로.** DualSense, Xbox 패드, 키보드, 터치를 쓰고, 폰·태블릿·모니터·TV에서 봅니다. HD 진동과 폰 기울여 조작은 브라우저에서 됩니다.
+- **직접 운영합니다.** 클라우드 계정도, 우리가 운영하는 중계 서버도 없습니다. 영상은 내 서버에서 내 기기로 갑니다.
+
+Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.
+
+## 플레이하는 두 가지 방법
+
+<p align="center"><img src="docs/images/wiki/fig-two-ways.ko.svg" alt="플레이하는 두 가지 방법: 브라우저는 설치할 것이 없고 터치 컨트롤러 · 키보드 · 게임패드를 쓰며 HD 진동과 친구용 링크가 됩니다. Moonlight 앱은 실물 게임패드에 맞는 네이티브 앱이고 PIN으로 페어링합니다. 둘 다 같은 리눅스 호스트로 들어가 Switch 2와 이어집니다." width="820"></p>
+
+| 브라우저로 플레이 | Moonlight 앱으로 플레이 |
+|---|---|
+| `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. | [Moonlight](https://moonlight-stream.org)에서 서버를 추가하고, **설정 → Moonlight 페어링**에 PIN을 넣고, **Switch 2**를 시작합니다. |
+| 이럴 때 좋습니다: 설치 없이, 폰(터치 컨트롤러), 키보드, HD 진동, 친구용 관전 · 자리 링크. | 이럴 때 좋습니다: PC · TV · 폰 · 휴대용 게임기의 네이티브 앱에서 실물 게임패드로. |
+| 항상 켜져 있습니다. | `.env`에 한 줄을 넣어야 켜집니다([Moonlight로 플레이](#moonlight로-플레이)). |
+
+둘을 함께 켜 둘 수 있고, 둘 다 같은 Switch 2를 조작합니다. 단계별 안내: [브라우저](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko#브라우저로-플레이) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko).
 
 **추천 구성: iPad + DualSense.** 화면 컨트롤러보다 실물 패드가 편합니다.
 
@@ -32,6 +58,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 - **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
 - **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크나 한 자리만 조작하는 링크를 만들어 줄 수 있고, 설정은 바꿀 수 없습니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
 - **집 밖에서도**: Tailscale로, 또는 포트포워딩이나 STUN/TURN 서버(`ICE_URL`, `PUBLIC_HOST`)로 Tailscale 없이 접속합니다. [원격 접속](#원격-접속) 참고.
+- **앱이 편하면 Moonlight로**: `.env`에 한 줄을 넣으면 브라우저 옆에 Moonlight 호스트가 함께 뜨고, [Moonlight](https://moonlight-stream.org) 앱이 PIN 페어링으로 접속합니다. [Moonlight로 플레이](#moonlight로-플레이) 참고.
 - **통계와 진단**: 통계 오버레이, 그리고 구성 요소를 모두 점검하고 지연을 ms로 보여 주는 진단 화면.
 
 ## 스크린샷
@@ -53,40 +80,39 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 | 권장 | Intel 내장 GPU (VAAPI) | 하드웨어 H.264 인코딩. [Intel GPU가 없을 때](docs/configuration.ko.md#intel-gpu가-없을-때) |
 | 권장 | HTTPS | 브라우저에서 물리 게임패드, 화면 꺼짐 방지, 기울여 조작을 쓰려면 필요. [원격 접속](#원격-접속) 참고 |
 
-서드파티 컨트롤러 어댑터, HDMI 더미 플러그, Moonlight · Sunshine은 필요 없습니다.
+서드파티 컨트롤러 어댑터, HDMI 더미 플러그, Sunshine을 돌리는 게임용 PC는 필요 없습니다. Moonlight는 선택이고, 그 호스트는 같은 compose 스택 안에서 돕니다.
 
 ## 빠른 시작
 
 미리 빌드한 이미지를 GitHub Container Registry에 올려 두었으므로(x86-64) 저장소를 받거나 빌드할 필요가 없습니다.
 
-1. 빈 폴더에 compose 파일을 받습니다.
+1. 빈 폴더에 **파일 두 개를 받습니다.** compose 파일과 설정 파일입니다.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/.env.example
    ```
 
-2. 환경(블루투스·캡처보드·VAAPI)을 점검합니다. 같은 장치를 쓰므로 서비스가 멈춘 상태에서 실행합니다.
+2. 필요하면 **`.env`를 고칩니다.** 모든 줄이 주석과 설명으로 들어 있어 그대로 두어도 기본값으로 동작합니다. 보통 바꾸는 것:
+   - 캡처보드가 `/dev/video0`, `hw:CARD=S3,DEV=0`이 아닐 때(`v4l2-ctl --list-devices`와 `arecord -l`로 찾음)
+   - 다른 사람이 서버에 닿을 수 있으면 `TOKEN`
+   - [Moonlight로도 플레이](#moonlight로-플레이)하려면 `COMPOSE_PROFILES=moonlight`
 
-   ```sh
-   docker compose run --rm nxbt check
-   ```
-
-   캡처보드가 `/dev/video0`, `hw:CARD=S3,DEV=0`이 아니면 `v4l2-ctl --list-devices`와 `arecord -l`로 찾아 `VIDEO_DEVICE`, `AUDIO_DEVICE`로 지정합니다([환경변수](docs/configuration.ko.md#환경변수)).
-
-3. 실행합니다.
+3. **실행합니다.**
 
    ```sh
    docker compose up -d
    ```
 
-4. 페어링합니다. Switch 2에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경** 화면을 엽니다. 처음 실행하면 Pro 컨트롤러로 페어링을 기다리며, 등록되면 **A**로 화면을 닫습니다. 이후 재시작할 때는 스스로 다시 접속합니다.
+처음 한 번만 더 합니다.
 
-5. 브라우저에서 `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.
+- **페어링.** Switch 2에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경** 화면을 엽니다. 처음 실행하면 Pro 컨트롤러로 페어링을 기다리며, 등록되면 **A**로 화면을 닫습니다. 이후 재시작할 때는 스스로 다시 접속합니다.
+- **접속.** 브라우저에서 `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.
 
-나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다.
+무언가 시작되지 않으면 서비스를 멈추고 블루투스·캡처보드·VAAPI를 점검합니다: `docker compose down && docker compose run --rm nxbt check`.
 
-업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.4.0`)으로 고정되어 있습니다.
+나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.4.0`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
 
+그림과 함께 보는 단계별 안내: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#미리-빌드한-이미지로-설치).
 
 ### 소스에서 빌드
 
@@ -100,14 +126,16 @@ docker compose up -d --build --remove-orphans
 
 ## 문서
 
-단계별 안내는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)([설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko), [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko))에 있습니다. 참고 문서는 이 저장소에 있습니다.
+단계별 안내는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다: [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko), [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko), [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko). 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
-- [설정](docs/configuration.ko.md): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, 접속 토큰, 친구에게 줄 링크, Intel GPU 없이 인코딩
+- [설정](docs/configuration.ko.md)과 [`.env.example`](.env.example): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight로 연결, 접속 토큰, 친구에게 줄 링크, Intel GPU 없이 인코딩
 - [문제 해결](docs/troubleshooting.ko.md), [지연 재는 법](docs/latency.ko.md)
 - [구조](docs/architecture.ko.md): 서비스 구성, NXBT 패치, 파일 구조
 
 톱니바퀴 버튼으로 설정을 엽니다. 첫 화면에는 자주 바꾸는 것(화질 프리셋, 자동 화질 조절, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결)이 있습니다. **진단**은 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 한 화면에 정상 · 주의 · 문제로 보여 줍니다.
+
+화면마다 단계별로: [위키의 사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko).
 
 ## Switch 2 깨우기
 
@@ -142,7 +170,7 @@ Switch 2가 절전이면 화면 가운데에 **스위치 깨우기** 버튼이 �
 - 본체가 깨어난 뒤 컨트롤러는 보통 10초 안에 연결됩니다. 깨운 뒤 60초 동안은 재연결 시도가 실패하는 대로 서버가 곧바로 다시 시도합니다.
 - 컨트롤러 주소는 화면 · 로그 · 진단에 표시하지 않습니다.
 
-등록에서 신호를 못 받거나 버튼을 눌러도 반응이 없으면 [문제 해결](docs/troubleshooting.ko.md)을 보세요.
+등록에서 신호를 못 받거나 버튼을 눌러도 반응이 없으면 [문제 해결](docs/troubleshooting.ko.md)을 보세요. 그림과 함께: [위키의 Switch 2 깨우기](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko#switch-2-깨우기).
 
 <br clear="right">
 
@@ -158,6 +186,23 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > 기본 설정에는 로그인이 없습니다. `8080` 포트에 접근할 수 있는 누구나 화면을 보고 입력을 보낼 수 있습니다. 신뢰할 수 있는 LAN이나 개인 tailnet 안에서만 쓰고, 포트를 인터넷에 노출하지 마세요. [접속 토큰](docs/configuration.ko.md#접속-토큰-선택)을 켜면 토큰을 아는 기기만 접속할 수 있습니다.
 
 리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)에 따라 `ICE_URL`(STUN 또는 TURN 서버)과 `PUBLIC_HOST`를 설정하세요.
+
+HTTPS와 집 밖 접속을 더 자세히: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#https와-원격-접속).
+
+## Moonlight로 플레이
+
+[Moonlight](https://moonlight-stream.org) 앱으로도 접속할 수 있습니다. 선택 기능이고, 켜도 브라우저 접속은 그대로 함께 됩니다.
+
+<p align="center"><img src="docs/images/wiki/fig-moonlight-pair.ko.svg" alt="Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누른 뒤, 앱 Switch 2를 시작합니다." width="820"></p>
+
+1. **켭니다.** `.env`에서 `COMPOSE_PROFILES=moonlight`의 주석을 풀고 `docker compose up -d`를 실행합니다. `TOKEN`도 넣으세요. 없으면 웹 앱을 열 수 있는 누구나 기기를 페어링할 수 있습니다.
+2. **Moonlight에서 서버를 추가합니다.** 같은 LAN이면 **Switch 2**로 보이고, 아니면 서버 주소를 넣습니다. PIN 4자리가 나옵니다.
+3. 웹 앱의 **설정 → Moonlight 페어링**에 **PIN을 넣고** **페어링**을 누릅니다.
+4. Moonlight에서 **앱 Switch 2를 시작**하고 패드의 버튼을 누릅니다. 빈 자리를 차례로 맡습니다.
+
+집 안 네트워크(LAN)나 Tailscale에서만 쓰고, 공유기에서 포트를 열지 마세요. 브라우저와 비교하면 HD 진동 대신 모터 2개 진동이고, 우리 터치 컨트롤러 대신 Moonlight의 오버레이를 쓰고, 링크 대신 기기마다 PIN으로 페어링합니다.
+
+화면마다 무엇이 보이는지까지 단계별로: [위키의 Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko). 포트, 자리, 제한: [Moonlight로 연결](docs/configuration.ko.md#moonlight로-연결-선택).
 
 ## 지연
 
@@ -178,7 +223,9 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 - **Switch가 컨트롤러를 못 찾음**: Switch에서 **컨트롤러 잡는 방법/순서 변경**을 열고 **설정 → 컨트롤러 → 다시 페어링**을 누릅니다.
 - 이 컨트롤러가 연결된 동안 Switch에서 **"컨트롤러 업데이트"를 실행하지 마세요.** 0%에서 멈춥니다.
 
-그 밖의 경우는 [문제 해결](docs/troubleshooting.ko.md)에 있습니다.
+- **Moonlight가 서버를 못 찾거나 페어링이 끝나지 않음**: [안 될 때](docs/configuration.ko.md#안-될-때)를 봅니다.
+
+그 밖의 경우는 [문제 해결](docs/troubleshooting.ko.md)과 [위키의 자주 묻는 질문](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko#자주-묻는-질문)에 있습니다.
 
 ## 동작 구조
 
@@ -191,9 +238,15 @@ flowchart LR
 
     BROWSER -->|WebRTC DC (UDP) / WS| NXBT["nxbt 브리지"]
     NXBT -->|Bluetooth| SW
+
+    MTX -.->|RTSP| WOLF["wolf (선택)"]
+    WOLF -.->|Moonlight| ML["Moonlight 앱"]
+    ML -.->|패드| WOLF
+    WOLF -.->|가상 패드| MLB["moonlight-bridge"]
+    MLB -.->|WS| NXBT
 ```
 
-`compose.yml` 하나로 컨테이너 셋이 돕니다: `encoder`(ffmpeg 캡처·인코딩), `mediamtx`(WebRTC 영상), `nxbt`(웹 앱, 입력 브리지, 블루투스 컨트롤러). 자세한 내용은 [구조](docs/architecture.ko.md)에 있습니다.
+`compose.yml` 하나로 컨테이너 셋이 돕니다: `encoder`(ffmpeg 캡처·인코딩), `mediamtx`(WebRTC 영상), `nxbt`(웹 앱, 입력 브리지, 블루투스 컨트롤러). `COMPOSE_PROFILES=moonlight`를 켜면 둘이 더 뜹니다(점선): `wolf`(Moonlight 호스트)와 `moonlight-bridge`(패드 입력을 `nxbt`로). 자세한 내용은 [구조](docs/architecture.ko.md)에 있습니다.
 
 ## 라이선스와 감사
 
@@ -204,6 +257,7 @@ flowchart LR
 - [NXBT](https://github.com/Brikwerk/nxbt) (MIT): 블루투스 컨트롤러 에뮬레이션. `nxbt/Dockerfile`에서 설치하고 패치합니다
 - [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT): WebRTC(WHEP) 서버
 - [FFmpeg](https://ffmpeg.org) (LGPL/GPL), [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) 이미지 사용: 캡처와 인코딩
+- [Wolf](https://github.com/games-on-whales/wolf) (MIT): 선택 기능인 Moonlight 호스트. 그쪽 이미지를 그대로 씁니다
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause), [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): 입력 DataChannel과 웹 서버
 - [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py`는 이 프로젝트의 HD 진동 디코더를 Python으로 옮긴 것입니다
 - yuzu (GPL-2.0-or-later): `nxbt/hd_rumble.py`의 진동 주파수 감쇠는 yuzu의 SDL 드라이버를 따릅니다
