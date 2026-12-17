@@ -505,6 +505,7 @@ const TURN_IDLE_MS = 1000, TURN_CONFIRM_MS = 150, TURN_QUIET_MS = 500;
 let turnFollow = readStorage(TURN_FOLLOW_KEY) === '1';
 let lastInputAt = performance.now();
 const turnRumbles = new Map(); // 자리 → [울리기 시작한 때, 마지막으로 울린 때]
+let turnSeat = null; // 차례 따라가기로 잠시 옮긴 자리 { key, seat }: 직접 고르거나 기능을 끄면 원래 자리로
 let lastActiveSource = null;
 let seatPromptDone = false;
 let lastSentSeatJson = null;
@@ -573,6 +574,7 @@ function getSourceSlot(key) {
   if (role === 'seat') return ownSeat;
   const count = slotCount();
   if (count <= 1) return 0;
+  if (turnSeat?.key === key && turnSeat.seat < count) return turnSeat.seat;
   if (sourceSlots.has(key)) {
     const v = sourceSlots.get(key);
     return Number.isInteger(v) && v >= 0 && v < count ? v : 0;
@@ -680,7 +682,9 @@ function followTurn(pads, now) {
   if (!turnFollow || role !== 'admin' || !isMultiSlot() || pads.length > 1 || !document.body.classList.contains('playing')) return;
   const key = barSourceKey(pads);
   const target = turnTarget(getSourceSlot(key), now, now - lastInputAt, turnRumbles);
-  if (target !== null && target < slotCount()) setSourceSlot(key, target, { save: false, toast: true });
+  // 다른 기기가 맡은 자리로는 넘어가지 않음(남의 조작에 끼어듦). 창이 열려 있는 동안에도 그대로 둠
+  if (target === null || target >= slotCount() || otherClaimersCount(slotsInfo[target]) > 0 || document.querySelector('dialog[open]')) return;
+  setSourceSlot(key, target, { toast: true, follow: true });
 }
 
 function refreshRumbleForAllPads(pads = getPads()) {
@@ -689,13 +693,16 @@ function refreshRumbleForAllPads(pads = getPads()) {
   syncVisualRumble(pads);
 }
 
-function setSourceSlot(key, nextSlot, { save = true, toast = false } = {}) {
+function setSourceSlot(key, nextSlot, { save = true, toast = false, follow = false } = {}) {
   const count = slotCount();
   const target = Number.isInteger(nextSlot) && nextSlot >= 0 && nextSlot < count ? nextSlot : 0;
   const prev = getSourceSlot(key);
   lastInputAt = performance.now(); // 방금 고른 자리를 차례 따라가기가 바로 되돌리지 않게
-  sourceSlots.set(key, target);
-  if (save) writeStorage(`slot:${key}`, String(target));
+  turnSeat = follow ? { key, seat: target } : null;
+  if (!follow) {
+    sourceSlots.set(key, target);
+    if (save) writeStorage(`slot:${key}`, String(target));
+  }
   if (prev !== target) {
     const pads = getPads();
     const gp = pads.find((g) => gpKey(g) === key);
@@ -739,6 +746,7 @@ function setDeviceDefaultSeat(nextSlot, { clearOverrides = false } = {}) {
     const target = Number.isInteger(nextSlot) && nextSlot >= 0 && nextSlot < count ? nextSlot : 0;
     writeStorage(SEAT_DEFAULT_KEY, String(target));
   }
+  turnSeat = null;
   if (clearOverrides) clearAllSourceOverrides();
   else clearAutoSeats(); // 자동으로 받은 자리는 새 기본 자리부터 다시 받음
   const pads = getPads();
@@ -2325,6 +2333,7 @@ function stopAllRumble() {
   for (const key of padRumbleState.keys()) clearPadRumbleTimer(key);
   padRumbleState.clear();
   slotRumble.clear();
+  turnRumbles.clear();
   clearVisualRumble();
 }
 
@@ -3140,7 +3149,7 @@ function padStart(pads) {
   const pressed = pads.some((g) => g.buttons.some((b) => b.pressed));
   if (pressed && !padStartPrev && !document.body.classList.contains('playing') && !document.querySelector('dialog[open]')) {
     if (navigator.userActivation?.isActive) startBtn.click();
-    else if (startHint) startHint.hidden = false;
+    else if (startHint) startHint.textContent = t('startPadHint'); // 보일 때 글을 넣어야 화면 낭독기가 읽음
   }
   padStartPrev = pressed;
 }
@@ -3150,6 +3159,14 @@ if (turnFollowOpt) {
   turnFollowOpt.addEventListener('change', () => {
     turnFollow = turnFollowOpt.checked;
     writeStorage(TURN_FOLLOW_KEY, turnFollow ? '1' : '0');
+    if (!turnFollow && turnSeat) { // 끄면 잠시 옮겼던 패드는 원래 자리로
+      turnSeat = null;
+      const pads = getPads();
+      refreshRumbleForAllPads(pads);
+      updateSeatBarInPlace(pads);
+      syncSlotSourceSelects();
+      syncSeatClaim(false, pads);
+    }
   });
 }
 

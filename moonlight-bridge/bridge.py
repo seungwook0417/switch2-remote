@@ -174,16 +174,16 @@ class Bridge:
         self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
     # --- 장치 ---
+    def taken(self, i):
+        """다른 접속(브라우저)이 맡은 자리인지."""
+        claimed = self.slots[i].get("claimed") or {}
+        return claimed.get("claimers", 0) - bool(claimed.get("you")) > 0
+
     def seat_for(self, num):
         """컨트롤러 번호 → 자리: 다른 접속(브라우저)이 안 맡은 자리부터 번호 순서대로. 한 번 정한 자리는 패드가 빠질 때까지 유지.
         자리는 nxbt 의 블루투스 어댑터 수만큼이라, 그보다 큰 번호는 자리가 없음(입력을 보내지 않음)."""
         ours = {p.seat for p in self.pads.values()}
-
-        def taken(i):  # 다른 접속(브라우저)이 맡은 자리
-            claimed = self.slots[i].get("claimed") or {}
-            return claimed.get("claimers", 0) - bool(claimed.get("you")) > 0
-
-        order = sorted(range(len(self.slots)), key=lambda i: (taken(i), i))
+        order = sorted(range(len(self.slots)), key=lambda i: (self.taken(i), i))
         if num >= len(order):
             return None
         # 그 자리를 우리 다른 패드가 이미 쓰면(브라우저가 드나든 뒤) 남은 자리로
@@ -209,6 +209,8 @@ class Bridge:
                 log(f"패드 연결: {name} ({path}) 컨트롤러 {pad.num + 1}")
                 pad.task = asyncio.create_task(self.run_pad(pad))
         for path, pad in self.pads.items():
+            if pad.seat is not None and pad.seat >= len(self.slots):  # nxbt 가 자리를 줄여 다시 뜸
+                pad.seat = None
             if pad.seat is None:
                 pad.seat = self.seat_for(pad.num)
                 if pad.seat is not None:
@@ -264,7 +266,9 @@ class Bridge:
         if step:
             return (pad.seat + step) % n
         if self.follow and len(self.pads) == 1:
-            return turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
+            seat = turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
+            if seat is not None and seat < n and not self.taken(seat):  # 다른 접속이 맡은 자리로는 안 넘어감
+                return seat
         return None
 
     async def move(self, pad, seat):

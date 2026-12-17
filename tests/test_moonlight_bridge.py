@@ -304,6 +304,14 @@ def test_turn_follow_moves_the_only_idle_pad():
         await asyncio.sleep(0.05)
         assert dev.calls[-1] == ("write", B.EV_FF, 7, 1)
 
+        br.on_message({"slots": [slot(claimers=1), slot(), slot(claimers=1, you=True)]})  # 자리 1 은 브라우저가 맡음
+        br.rumbles.clear()
+        pad.active_at -= 10
+        br.on_message({"lh": [0.5, 0], "s": 0})
+        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
+        assert pad.seat == 2, "다른 접속이 맡은 자리로는 안 넘어감"
+        br.on_message({"slots": [slot(), slot(), slot()]})
+
         inputs.append(("/dev/input/event8", XBOX_NAME, ""))  # 패드가 둘이면 각자 자리: 따라가지 않음
         await br.scan()
         br.rumbles.clear()
@@ -327,6 +335,20 @@ def test_turn_follow_is_off_by_default():
         await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
         assert br.pads["/dev/input/event7"].seat == 0
         await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_seat_is_given_again_when_nxbt_comes_back_with_fewer_seats():
+    async def run():
+        inputs = [(f"/dev/input/event{n}", XBOX_NAME, "") for n in (7, 8)]
+        br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}, seats=2)
+        await br.scan()
+        br.on_message({"slots": [slot()]})
+        await br.scan()
+        assert [p.seat for p in br.pads.values()] == [0, None] and br.ws.sent[-1] == {"seat": [0]}
+        for p in list(br.pads):
+            await br.detach(p)
 
     asyncio.run(run())
 

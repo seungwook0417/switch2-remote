@@ -110,6 +110,13 @@ def test_turn_follow_moves_an_idle_pad_to_the_rumbling_seat(browser, base):
     page.wait_for_timeout(300)
     assert _seat_of_press(page, 0) == 2
     assert page.evaluate("turnFollowOpt.checked")
+    page.wait_for_timeout(1100)
+    page.evaluate(STATUS, {"slots": [SLOT, TAKEN, SLOT], "state": "connected"})
+    page.evaluate(RUMBLE, {"s": 1, "rseq": 1})  # 다른 기기가 맡은 자리로는 안 넘어감
+    page.wait_for_timeout(300)
+    assert _seat_of_press(page, 0) == 2
+    page.evaluate("turnFollowOpt.click()")  # 끄면 원래 자리로, 직접 고른 자리로 남지 않음
+    assert _seat_of_press(page, 0) == 0 and page.evaluate("localStorage.getItem('slot:' + Object.keys(localStorage).find((k) => k.startsWith('auto:')).slice(5))") is None
     ctx.close()
 
 

@@ -49,8 +49,10 @@
            font: inherit; font-size: 16px; cursor: pointer; }
   #start:focus-visible { outline-offset: 3px; }
   body.playing #start { display: none; }
-  #startHint { position: fixed; inset: calc(50% + 40px) 12px auto; margin: 0; z-index: 3; text-align: center;
-               font-size: 13px; color: #bbb; text-wrap: balance; pointer-events: none; }
+  #startHint { position: fixed; top: calc(50% + 40px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+               margin: 0; padding: 4px 10px; border-radius: 6px; z-index: 3; text-align: center; background: rgb(0 0 0 / .72);
+               font-size: 13px; color: #e5e5e5; text-wrap: balance; pointer-events: none; }
+  #startHint:empty { display: none; }
   body.playing #startHint { display: none; }
   /* 스위치 깨우기: 절전일 때 가장 먼저 보이게 시작 버튼 바로 위(재생 중엔 화면 가운데)에 둠 */
   #wakeBtn { position: fixed; left: 50%; top: 50%; translate: -50% calc(-100% - 36px); min-block-size: 44px; padding: 14px 22px; z-index: 3;
@@ -441,7 +443,7 @@
 <audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
-<p id="startHint" role="status" data-i18n="startPadHint" hidden>이 브라우저는 화면을 한 번 눌러야 시작됩니다.</p>
+<p id="startHint" role="status"></p>
 <button id="wakeBtn" type="button" data-i18n="wakeSwitch" data-admin hidden>스위치 깨우기</button>
 <div id="hud">
   <div id="netWarn" role="status" data-i18n="netWarn" hidden>네트워크 불안정</div>
