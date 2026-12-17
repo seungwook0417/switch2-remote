@@ -784,13 +784,13 @@ def fig_trouble(lang):
 
 
 def fig_moonlight(lang):
-    f = Fig("moonlight", 1200, 480, lang, f_t(lang, "Connect with Moonlight", "Moonlight 로 연결"),
+    f = Fig("moonlight", 1200, 480, lang, f_t(lang, "Connect with Moonlight", "Moonlight로 연결"),
             f_t(lang, "Four steps: turn on the compose profile moonlight, add the host in the Moonlight app, which shows a 4-digit PIN, enter the PIN in Settings, Moonlight Pairing, then start the app Switch 2. Below, the path: the Moonlight app sends gamepad input to wolf, moonlight-bridge passes it to nxbt, and nxbt sends it to the Switch 2 over Bluetooth. Video and sound go from the encoder through wolf to the Moonlight app.",
-                "네 단계: compose 프로필 moonlight 를 켜고, Moonlight 앱에서 호스트를 추가하면 PIN 4자리가 나오고, 설정 → Moonlight 페어링에 PIN 을 넣은 뒤, 앱 Switch 2 를 시작합니다. 아래는 경로: Moonlight 앱이 패드 입력을 wolf 로 보내고, moonlight-bridge 가 nxbt 로 넘기고, nxbt 가 블루투스로 Switch 2 에 보냅니다. 영상과 소리는 인코더에서 wolf 를 거쳐 Moonlight 앱으로 갑니다."))
+                "네 단계: compose 프로필 moonlight를 켜고, Moonlight 앱에서 호스트를 추가하면 PIN 4자리가 나오고, 설정 → Moonlight 페어링에 PIN을 넣은 뒤, 앱 Switch 2를 시작합니다. 아래는 경로: Moonlight 앱이 패드 입력을 wolf로 보내고, moonlight-bridge가 nxbt로 넘기고, nxbt가 블루투스로 Switch 2에 보냅니다. 영상과 소리는 인코더에서 wolf를 거쳐 Moonlight 앱으로 갑니다."))
     t = f.t
     f.steps_css(4, 1.6)
     steps = [(t("Turn on the profile", "프로필 켜기"), "COMPOSE_PROFILES=moonlight", True),
-             (t("Add the host", "호스트 추가"), t("Moonlight shows a 4-digit PIN", "Moonlight 에 PIN 4자리가 나옴"), False),
+             (t("Add the host", "호스트 추가"), t("Moonlight shows a 4-digit PIN", "Moonlight에 PIN 4자리가 나옴"), False),
              (t("Enter the PIN", "PIN 넣기"), t("Settings → Moonlight Pairing", "설정 → Moonlight 페어링"), False),
              (t("Start “Switch 2”", "“Switch 2” 시작"), t("with a gamepad plugged in", "패드를 연결한 채로"), False)]
     for i, (a, b, mono) in enumerate(steps):
@@ -821,7 +821,147 @@ def fig_moonlight(lang):
     f.flow("M400 384V346", "v")
     f.text(412, 370, "RTSP", "cv m", 14)
     f.lines(560, 400, [t("Rumble comes back the same way. The browser keeps working next to it.", "진동은 같은 길로 돌아옵니다. 브라우저 접속도 그대로 함께 됩니다."),
-                       t("Use it on your LAN or Tailscale only. Do not forward these ports on your router.", "집 안 네트워크나 Tailscale 에서만 쓰고, 공유기에서 포트를 열지 마세요.")], "mut", 15)
+                       t("Use it on your LAN or Tailscale only. Do not forward these ports on your router.", "집 안 네트워크나 Tailscale에서만 쓰고, 공유기에서 포트를 열지 마세요.")], "mut", 15)
+    return f
+
+
+def fig_twoways(lang):
+    f = Fig("two-ways", 1200, 540, lang, f_t(lang, "Two ways to play", "플레이하는 두 가지 방법"),
+            f_t(lang, "Two ways to play, and both can be on at the same time. In a browser: nothing to install, touch controller, keyboard or gamepad, HD rumble, and links for friends. In the Moonlight app: a native app on phone, PC, TV or handheld, made for a physical gamepad, each device paired with a PIN. Both reach the same Linux host next to the dock, which sends input to the Switch 2 over Bluetooth and takes its picture from HDMI.",
+                "플레이하는 방법은 두 가지이고, 둘을 함께 켜 둘 수 있습니다. 브라우저: 설치할 것이 없고, 터치 컨트롤러 · 키보드 · 게임패드를 쓰고, HD 진동과 친구용 링크가 됩니다. Moonlight 앱: 폰 · PC · TV · 휴대용 게임기의 네이티브 앱이고, 실물 패드에 맞고, 기기마다 PIN으로 페어링합니다. 둘 다 독 옆의 같은 리눅스 호스트로 들어가고, 호스트가 블루투스로 Switch 2에 입력을 보내고 HDMI에서 화면을 받습니다."))
+    t = f.t
+    cards = [(30, t("Play in a browser", "브라우저로 플레이"), "http://<server>:8080", True,
+              [t("Nothing to install", "설치할 것 없음"), t("Touch controller, keyboard, gamepad", "터치 컨트롤러 · 키보드 · 게임패드"),
+               t("HD rumble, links for friends", "HD 진동, 친구용 링크")]),
+             (615, t("Play in the Moonlight app", "Moonlight 앱으로 플레이"), t("optional · PIN pairing", "선택 · PIN 페어링"), False,
+              [t("Native app: phone, PC, TV, handheld", "네이티브 앱: 폰 · PC · TV · 휴대용 게임기"), t("Made for a physical gamepad", "실물 게임패드에 맞음"),
+               t("Lower video delay in our test", "우리 시험에서 영상 지연이 더 낮음")])]
+    for x, title, sub, mono, rows in cards:
+        f.rect(x, 30, 555, 290, "node")
+        f.text(x + 220, 80, title, "b", 23)
+        f.text(x + 220, 108, sub, "mut m" if mono else "mut", 15 if mono else 16)
+        for i, s in enumerate(rows):
+            f.check(x + 232, 152 + i * 44)
+            f.text(x + 254, 158 + i * 44, s, "", 16)
+    f.phone(54, 96, 170, 98)
+    f.pad(100, 216, .34)
+    f.text(139, 296, t("or touch, keys", "또는 터치 · 키"), "c mut", 14)
+    f.laptop(650, 90, 160)
+    f.pad(690, 216, .34)
+    f.text(730, 296, t("gamepad", "게임패드"), "c mut", 14)
+    f.flow("M307 326V378", "h", both=True)
+    f.flow("M892 326V378", "h", both=True)
+    f.text(321, 358, "WebRTC", "mut", 14)
+    f.text(878, 358, t("Moonlight protocol", "Moonlight 프로토콜"), "r mut", 14)
+    f.rect(30, 384, 900, 92, "dev", 14)
+    f.text(54, 422, t("Linux host next to the dock", "독 옆의 리눅스 호스트"), "b", 19)
+    f.text(54, 452, "nxbt · encoder · mediamtx", "m mut", 15)
+    f.text(906, 422, t("only with the profile", "프로필을 켰을 때만"), "r mut", 15)
+    f.text(906, 452, "wolf · moonlight-bridge", "r m mut", 15)
+    f.console(1046, 384, 120)
+    f.flow("M936 412H1036", "i")
+    f.flow("M1036 448H936", "v")
+    f.text(986, 400, t("Bluetooth", "블루투스"), "c ci", 14)
+    f.text(986, 470, "HDMI", "c cv", 14)
+    f.text(1106, 500, "Switch 2", "c b", 16)
+    f.text(30, 514, t("Both can be on at the same time. The browser also holds the settings and the Moonlight pairing screen.",
+                      "둘을 함께 켜 둘 수 있습니다. 설정과 Moonlight 페어링 화면은 브라우저에 있습니다."), "mut", 15)
+    return f
+
+
+def fig_mlpair(lang):
+    f = Fig("moonlight-pair", 1200, 400, lang, f_t(lang, "Pair a Moonlight device with a PIN", "Moonlight 기기를 PIN으로 페어링"),
+            f_t(lang, "Three steps. One: add the server in the Moonlight app, and it shows a 4-digit PIN. Two: in the web app open Settings, Moonlight Pairing, type that PIN into the waiting request and press Pair. Three: Moonlight moves on, the device is in the paired list, and you start the app Switch 2.",
+                "세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch 2를 시작합니다."))
+    t = f.t
+    f.steps_css(3, 2.4)
+    # the four digits appear one by one in step 2, then the check in step 3
+    for i in range(5):
+        a = 34 + i * 6
+        f.css.append(f"@keyframes ty{i}{{0%,{a}%{{opacity:0}}{a+1}%,96%{{opacity:1}}100%{{opacity:0}}}}.ty{i}{{animation:ty{i} 7.2s linear infinite}}")
+    heads = [(t("In the Moonlight app", "Moonlight 앱에서"), t("add the server", "서버를 추가")),
+             (t("In the web app", "웹 앱에서"), t("Settings → Moonlight Pairing", "설정 → Moonlight 페어링")),
+             (t("Paired", "페어링 끝"), t("start the app “Switch 2”", "앱 “Switch 2” 시작"))]
+    for i, (a, b) in enumerate(heads):
+        x = 30 + i * 390
+        f.rect(x, 30, 360, 300, f"node st{i}")
+        f.num(x + 34, 68, i + 1)
+        f.text(x + 62, 66, a, "b", 18)
+        f.text(x + 62, 90, b, "mut", 15)
+        if i < 2:
+            f.flow(f"M{x+364} 180H{x+384}", "h", animate=False)
+    # 1: Moonlight shows the PIN
+    f.rect(54, 118, 312, 188, "dev", 10)
+    f.text(210, 152, t("Enter this PIN on the server", "서버에 이 PIN을 넣으세요"), "c mut", 14)
+    for k, d in enumerate("4821"):
+        f.rect(98 + k * 58, 172, 48, 62, "tint", 8)
+        f.text(122 + k * 58, 216, d, "c b m", 30)
+    f.text(210, 276, "Switch 2", "c b", 16)
+    # 2: the request in Settings, PIN typed in
+    f.rect(444, 118, 312, 188, "dev", 10)
+    f.text(462, 150, t("PIN for the request from 192.0.2.7", "192.0.2.7에서 온 요청의 PIN"), "mut", 13)
+    f.rect(462, 166, 150, 52, "", 8, ' style="fill:var(--card);stroke:var(--hi);stroke-width:2"')
+    for k, d in enumerate("4821"):
+        f.text(486 + k * 32, 202, d, f"c b m ty{k}", 24)
+    f.rect(626, 166, 112, 52, "", 8, ' style="fill:var(--hi)"')
+    f.text(682, 199, t("Pair", "페어링"), "c b", 17, ' style="fill:var(--bg)"')
+    f.text(462, 262, t("The request shows up within", "요청은 몇 초 안에"), "mut", 14)
+    f.text(462, 282, t("a few seconds.", "여기에 뜹니다."), "mut", 14)
+    # 3: paired, start the app
+    f.rect(834, 118, 312, 70, "dev", 10)
+    f.add('<g class="ty4">')
+    f.check(864, 153)
+    f.add('</g>')
+    f.text(886, 148, t("Device 1", "기기 1"), "b", 16)
+    f.text(886, 170, "192.0.2.7", "mut m", 13)
+    f.laptop(850, 206, 120)
+    f.pad(1010, 214, .4)
+    f.text(1058, 300, t("press a button", "버튼을 누름"), "c mut", 14)
+    f.text(30, 368, t("No request in the list? Check that the profile is on and that the device and the server are on the same LAN or tailnet. A wrong PIN: start pairing again in Moonlight.",
+                      "요청이 안 뜨면 프로필이 켜져 있는지, 기기와 서버가 같은 LAN이나 tailnet에 있는지 확인하세요. PIN이 틀리면 Moonlight에서 페어링을 다시 시작합니다."), "mut", 14)
+    return f
+
+
+def fig_why(lang):
+    f = Fig("why", 1200, 520, lang, f_t(lang, "One Switch 2, players anywhere", "Switch 2 한 대, 플레이어는 어디서나"),
+            f_t(lang, "One Switch 2 stays in its dock and several people play it, each on their own device: a phone in a browser on seat 1, a PC in the Moonlight app on seat 2, a tablet with a gamepad on seat 3, and a friend who watches through a link. A Wake Switch button turns the sleeping console on from the page. Each seat needs one Bluetooth adapter on the host.",
+                "Switch 2 한 대는 독에 그대로 있고, 여러 사람이 각자 자기 기기로 플레이합니다. 폰 브라우저가 1P, PC의 Moonlight 앱이 2P, 태블릿과 게임패드가 3P, 그리고 링크로 구경하는 친구. 스위치 깨우기 버튼으로 절전 중인 본체를 페이지에서 켭니다. 자리마다 호스트에 블루투스 어댑터가 하나씩 필요합니다."))
+    t = f.t
+    f.text(600, 66, t("One Switch 2, players anywhere", "Switch 2 한 대, 플레이어는 어디서나"), "c b", 25)
+    f.text(600, 96, t("each on their own device", "각자 자기 기기로"), "c mut", 17)
+    f.rect(430, 130, 340, 250, "node")
+    f.rect(520, 150, 160, 36, "tint", 18)
+    f.add('<circle cx="542" cy="168" r="6" class="mh pulse"/>')
+    f.text(610, 174, t("Wake Switch", "스위치 깨우기"), "c b chi", 15)
+    f.console(540, 206, 120)
+    f.text(600, 326, "Switch 2", "c b", 18)
+    f.text(600, 352, t("stays in its dock at home", "집의 독에 그대로"), "c mut", 15)
+    cards = [(30, 30, "1P", t("Phone", "폰"), t("browser · touch", "브라우저 · 터치")),
+             (910, 30, "2P", "PC", t("Moonlight app · gamepad", "Moonlight 앱 · 게임패드")),
+             (30, 330, "3P", t("Tablet", "태블릿"), t("browser · gamepad", "브라우저 · 게임패드")),
+             (910, 330, t("Watch", "관전"), t("A friend", "친구"), t("opens a watch link", "관전 링크로 접속"))]
+    for i, (x, y, seat, who, how) in enumerate(cards):
+        f.rect(x, y, 260, 160, "node")
+        f.text(x + 20, y + 36, seat, "b chi", 20)
+        f.text(x + 30 + tw(seat, 20), y + 36, who, "b", 17)
+        f.text(x + 20, y + 60, how, "mut", 14)
+        if i == 0:
+            f.phone(x + 20, y + 76, 116, 68)
+        elif i == 1:
+            f.laptop(x + 20, y + 76, 104)
+            f.pad(x + 150, y + 92, .32)
+        elif i == 2:
+            f.tablet(x + 20, y + 74, 112, 74)
+            f.pad(x + 154, y + 92, .32)
+        else:
+            f.tablet(x + 20, y + 74, 130, 74)
+    f.flow("M294 110C370 110 360 220 424 220", "h", both=True)
+    f.flow("M906 110C830 110 840 220 776 220", "h", both=True)
+    f.flow("M294 410C370 410 360 300 424 300", "h", both=True)
+    f.flow("M776 300C840 300 830 410 906 410", "v")
+    f.text(600, 428, t("Seats 1–4, one Bluetooth adapter each.", "자리 1~4, 자리마다 블루투스 어댑터 하나."), "c mut", 15)
+    f.text(600, 452, t("Invite friends with a seat link or a watch link.", "친구는 자리 링크나 관전 링크로 초대합니다."), "c mut", 15)
+    f.text(600, 476, t("They do not need a Switch.", "친구에게 Switch가 없어도 됩니다."), "c b", 15)
     return f
 
 
@@ -830,7 +970,8 @@ def f_t(lang, en, ko):
 
 
 FIGS = [fig_hardware, fig_install, fig_pairing, fig_access, fig_playscreen, fig_touch, fig_keyboard, fig_gamepad,
-        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_types, fig_trouble, fig_moonlight]
+        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_types, fig_trouble, fig_moonlight,
+        fig_twoways, fig_mlpair, fig_why]
 
 if __name__ == "__main__":
     for fn in FIGS:
