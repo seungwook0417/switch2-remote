@@ -119,11 +119,13 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     assert [_seat_of_press(page, i) for i in (1, 0, 2)] == [0, 1, 2]
 
     # 키보드 · 터치가 고른 자리는 패드를 밀어내지 않음. 줄어든 동안 밀려난 패드도 돌아오면 기억한 자리로
+    page.evaluate("window.__unplug(1)")
     page.evaluate("setSourceSlot('kbd_touch', 1)")
+    page.evaluate("window.__plug(1)")
     assert [_seat_of_press(page, i) for i in (1, 0, 2)] == [0, 1, 2]
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected"})
     temp = _seat_of_press(page, 2)
-    page.evaluate("(s) => setSourceSlot(gpKey(getPads()[s === 0 ? 1 : 0]), s)", temp)  # 임시 자리를 다른 패드가 직접 고름
+    page.evaluate("(s) => setSourceSlot(gpKey(getPads().find((g) => g.index === 0)), s)", temp)  # 임시 자리를 다른 패드가 직접 고름
     assert _seat_of_press(page, 2) in (0, 1)  # 패드 셋에 자리 둘: 어디든 같이 씀
     page.evaluate(STATUS, three)
     assert _seat_of_press(page, 2) == 2
