@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (v0.6.0)
+## v0.6.0 — 2026-12-18
 
 ### Several gamepads
 - Gamepads get their seats by themselves: in a browser, each gamepad takes the next free seat (1P, 2P, 3P) in the order it connects and the page remembers it, so the same gamepad returns to the same seat after a reconnect or a reload. A seat you pick yourself wins over the automatic one, a seat link keeps the seat the server gave it, and the seat picker no longer opens once a gamepad has a seat
@@ -9,6 +9,18 @@
 - Moonlight gamepads can change seat with the same shortcut as the browser (hold − + left stick click, press L / R)
 - The start screen accepts a gamepad button where the browser counts it as a user action (Chrome, Edge); other browsers show that one tap is needed
 - Docs: a figure and the limits (one Bluetooth adapter per seat, identical gamepads are told apart only by connection order in a browser, no gamepad rumble in iPad Safari)
+
+### Fixes
+- Two gamepads in one browser no longer end up on the same seat: a gamepad that sat on a seat automatically makes way when you put another gamepad there yourself, a gamepad set back to automatic does not return to a seat another one took meanwhile, and a gamepad that reconnects does not join a seat given away while it was gone
+- When the server comes back with fewer seats (an adapter was removed), gamepads keep their remembered seats and return to them once the seats are back. Before, the remembered seat was overwritten
+- A seat moved by Follow the Turn ends when a second gamepad connects or the gamepad disconnects, so the new gamepad does not land on the same seat
+- Seat links: the seat shortcut and `[` / `]` no longer show "now on 2P" (input always stayed on the link's seat), and a seat link receives only its own seat's rumble
+- Deleting a link disconnects its devices at once, also while the video server is slow to answer
+- Moonlight: when the number of seats changes, gamepads are seated again by controller number, so two gamepads cannot be left sharing one seat while another has none
+- Moonlight: the button that creates the gamepad (the first press) reaches the Switch even when it is released quickly
+- Moonlight: a rumble stop that failed once is retried, so a gamepad cannot keep rumbling
+- Moonlight: `TURN_FOLLOW=off`, `false` or `no` now mean off (only `1`, `true`, `yes`, `on` turn it on)
+- Tests: several browsers against the real server (with a fake Bluetooth layer) cover seats per device, seat and watch links, link deletion, Follow the Turn, and seats shrinking and returning
 
 ### Moonlight
 - Moonlight: fixed a black screen when the app picks HEVC (its default on many devices). Wolf's default HEVC setting (`target-usage=6`) fails from the first frame on some Intel GPUs such as UHD 630; the `wolf` service now sets a value that works at every start, also in a config that already exists

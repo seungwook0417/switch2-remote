@@ -53,6 +53,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 - **수신기 없이 블루투스 컨트롤러로**: [NXBT](https://github.com/Brikwerk/nxbt)로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 에뮬레이션합니다. 블루투스 어댑터 하나당 한 자리, 최대 4자리(실험적).
 - **1080p60 영상과 소리를 WebRTC로**: Intel VAAPI H.264와 Opus, 화질 프리셋 4단계, 저지연 인코딩, 수신 버퍼 선택.
 - **입력 방법은 자유롭게**: 물리 게임패드, 화면 터치 컨트롤러, 키보드, 버튼 재지정. 폰에서는 진동과 기울여 조작.
+- **패드 여러 개**: 패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다. 진동은 그 자리의 패드만 울려 자기 차례를 손으로 알 수 있고, 패드 하나가 차례를 따라 자리를 옮겨 다닐 수도 있습니다. [여러 명 플레이](docs/usage.ko.md#여러-명-플레이-실험적) 참고.
 - **설치형 웹 앱**: 전체 화면 PWA, 한국어·영어 UI. 설정은 브라우저에 저장됩니다.
 - **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추며, 영상을 받지 않는 컨트롤러 전용 모드가 있습니다.
 - **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
@@ -89,7 +90,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 1. 빈 폴더에 **파일 두 개를 받습니다.** compose 파일과 설정 파일입니다.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.5.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.5.0/.env.example
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/.env.example
    ```
 
 2. 필요하면 **`.env`를 고칩니다.** 모든 줄이 주석과 설명으로 들어 있어 그대로 두어도 기본값으로 동작합니다. 보통 바꾸는 것:
@@ -110,7 +111,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 무언가 시작되지 않으면 서비스를 멈추고 블루투스·캡처보드·VAAPI를 점검합니다: `docker compose down && docker compose run --rm nxbt check`.
 
-나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.5.0`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
+나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.6.0`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
 
 그림과 함께 보는 단계별 안내: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#미리-빌드한-이미지로-설치).
 

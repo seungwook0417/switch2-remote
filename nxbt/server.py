@@ -115,7 +115,7 @@ ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
 
 # 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
-VERSION = "0.5.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
+VERSION = "0.6.0"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
 SYS_V4L = Path("/sys/class/video4linux")
 SYS_RFKILL = Path("/sys/class/rfkill")
 ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연"
@@ -403,9 +403,6 @@ async def del_link(k):
         client_dcs.pop(cid, None)
         if pc is not None:
             _spawn_bg(_close_pc(pc))
-    # shortcut: 영상 세션 주소는 메모리에만 있어 nxbt 만 재시작하면 그 전에 연 영상은 못 끊음(다시 붙을 수는 없음), 필요해지면 mediamtx 세션 목록과 대조
-    await _kick_whep(link_whep.pop(k, []))
-
     async def drop(sock):
         try:
             await sock.send_str(json.dumps({"denied": True}))  # 다시 붙지 않게
@@ -413,7 +410,9 @@ async def del_link(k):
             pass
         await sock.close()
 
-    await asyncio.gather(*(drop(sock) for sock, _ in gone), return_exceptions=True)
+    # 영상 서버가 느려도 입력 접속(자리 차지 · 화질 보고)은 기다리지 않고 끊음
+    # shortcut: 영상 세션 주소는 메모리에만 있어 nxbt 만 재시작하면 그 전에 연 영상은 못 끊음(다시 붙을 수는 없음), 필요해지면 mediamtx 세션 목록과 대조
+    await asyncio.gather(_kick_whep(link_whep.pop(k, [])), *(drop(sock) for sock, _ in gone), return_exceptions=True)
 
 
 async def _kick_whep(urls):
@@ -1572,6 +1571,9 @@ def dispatch_rumble(slot, quad, now=None, *, force=False):
     })
     ws_targets = []
     for sock, cid in list(clients.items()):
+        who = client_auth.get(cid, ADMIN)
+        if who[0] == "seat" and who[1] != slot.slot_id:
+            continue  # 자리 링크는 그 자리의 진동만 받음
         sent_dc = False
         dc = client_dcs.get(cid)
         if dc is not None and getattr(dc, "readyState", None) == "open":

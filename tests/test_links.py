@@ -156,7 +156,7 @@ def test_whep_ice_for_any_link_diag_admin_only(env, monkeypatch):
         asyncio.run(server.del_link(watch))
 
 
-def test_deleting_a_link_drops_its_connections(env):
+def test_deleting_a_link_drops_its_connections(env, monkeypatch):
     """붙어 있는 관전 접속은 denied 를 받고 닫힘. 다른 링크·관리자 접속은 그대로."""
     _, watch, seat1 = env
     got = {}
@@ -179,6 +179,27 @@ def test_deleting_a_link_drops_its_connections(env):
         asyncio.run(server.del_link(watch))
         assert got[1].closed and got[1].sent == [{"denied": True}]
         assert not got[2].closed and not got[3].closed and not got[2].sent
+
+        async def slow_kick(urls):  # 영상 서버가 느려도 그 링크의 접속은 바로 끊김
+            await asyncio.sleep(0.05)
+            got["closed_before_kick_ended"] = got[2].closed
+
+        monkeypatch.setattr(server, "_kick_whep", slow_kick)
+        asyncio.run(server.del_link(seat1))
+        assert got["closed_before_kick_ended"] is True
+
+        async def rumble():  # 자리 링크에는 그 자리의 진동만 감 (관리자 · 관전은 모든 자리)
+            server.clients[got[2]] = 2
+            server.client_auth[2] = ("seat", 1, "k")
+            for sock in got.values():
+                sock.sent = []
+            for slot in server.slots:
+                server.dispatch_rumble(slot, [0.5, 0.5, 0.5, 0.5], force=True)
+            await asyncio.sleep(0.01)
+            return {cid: [m["s"] for m in got[cid].sent if "lh" in m] for cid in (2, 3)}
+
+        got.pop("closed_before_kick_ended")
+        assert asyncio.run(rumble()) == {2: [1], 3: [0, 1]}
     finally:
         server.clients.clear()
         server.client_auth.clear()

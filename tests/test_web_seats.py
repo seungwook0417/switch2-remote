@@ -12,6 +12,7 @@ navigator.getGamepads = () => window.__live.map((i) => ({ id: 'DualSense Wireles
   index: i, mapping: 'standard', connected: true, timestamp: performance.now(), axes: [0, 0, 0, 0],
   buttons: Array.from({ length: 17 }, (_, b) => ({ pressed: (window.__down[i] || []).includes(b), value: 0 })) }));
 window.__plug = (i) => { window.__live.push(i); window.dispatchEvent(new Event('gamepadconnected')); };
+window.__unplug = (i) => { window.__live = window.__live.filter((x) => x !== i); window.dispatchEvent(new Event('gamepaddisconnected')); };
 """
 RUMBLE = "(m) => ws.onmessage({ data: JSON.stringify({ rumble: [0.5, 0.5], lh: [0.5, 0.5], ...m }) })"
 
@@ -81,6 +82,56 @@ def test_first_pad_skips_seats_other_devices_hold(browser, base):
     ctx.close()
 
 
+def test_pads_do_not_end_up_on_one_seat(browser, base):
+    """자동 자리는 직접 고른 자리 · 먼저 와 있는 패드에게 비켜 줌."""
+    ctx, page = _page(browser, base)
+    page.wait_for_timeout(100)
+    three = {"slots": [SLOT, SLOT, SLOT], "state": "connected"}
+    page.evaluate(STATUS, three)
+    page.evaluate("window.__plug(0)")
+    page.evaluate("window.__plug(1)")
+    assert [_seat_of_press(page, i) for i in (0, 1)] == [0, 1]
+    assert _seat_of_press(page, 0) == 0  # 마지막으로 조작한 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
+    page.evaluate("window.cyclePrimarySlot(1)")
+    assert [_seat_of_press(page, i) for i in (0, 1)] == [1, 0]
+    page.click("#settingsBtn")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
+    page.click('[data-page="slotsFieldset"]')
+    page.locator("#slotSources select").nth(1).select_option("default")
+    page.keyboard.press("Escape")
+    assert sorted(_seat_of_press(page, i) for i in (0, 1)) in ([0, 1], [0, 2])
+
+    page.evaluate("localStorage.clear(); location.reload()")  # 패드 0 이 빠진 사이 그 자리를 받은 패드와 겹치지 않음
+    page.click("#start")
+    page.wait_for_timeout(100)
+    page.evaluate(STATUS, three)
+    page.evaluate("window.__plug(0)")
+    assert _seat_of_press(page, 0) == 0
+    page.evaluate("window.__unplug(0)")
+    page.evaluate("window.__plug(1)")
+    assert _seat_of_press(page, 1) == 0
+    page.evaluate("window.__plug(0)")
+    assert [_seat_of_press(page, i) for i in (1, 0)] == [0, 1]
+
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected"})  # 자리가 줄었다 돌아오면 기억한 자리로
+    page.evaluate("window.__plug(2)")
+    assert _seat_of_press(page, 2) in (0, 1)
+    page.evaluate(STATUS, three)
+    assert [_seat_of_press(page, i) for i in (1, 0, 2)] == [0, 1, 2]
+
+    # 키보드 · 터치가 고른 자리는 패드를 밀어내지 않음. 줄어든 동안 밀려난 패드도 돌아오면 기억한 자리로
+    page.evaluate("window.__unplug(1)")
+    page.evaluate("setSourceSlot('kbd_touch', 1)")
+    page.evaluate("window.__plug(1)")
+    assert [_seat_of_press(page, i) for i in (1, 0, 2)] == [0, 1, 2]
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected"})
+    temp = _seat_of_press(page, 2)
+    page.evaluate("(s) => setSourceSlot(gpKey(getPads().find((g) => g.index === 0)), s)", temp)  # 임시 자리를 다른 패드가 직접 고름
+    assert _seat_of_press(page, 2) in (0, 1)  # 패드 셋에 자리 둘: 어디든 같이 씀
+    page.evaluate(STATUS, three)
+    assert _seat_of_press(page, 2) == 2
+    ctx.close()
+
+
 def test_seat_link_keeps_the_servers_seat(browser, base):
     ctx, page = _page(browser, base)
     page.wait_for_timeout(100)
@@ -88,6 +139,9 @@ def test_seat_link_keeps_the_servers_seat(browser, base):
     page.evaluate("window.__plug(0)")
     page.evaluate("window.__plug(1)")
     assert [_seat_of_press(page, i) for i in (0, 1)] == [2, 2]
+    page.evaluate("window.cyclePrimarySlot(1)")  # 자리 바꾸기 단축키: 옮긴 척도 하지 않음
+    assert _seat_of_press(page, 0) == 2 and not page.is_visible("#slotToast")
+    assert not page.evaluate("Object.keys(localStorage).some((k) => k.startsWith('slot:'))")
     ctx.close()
 
 
