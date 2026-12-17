@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import threading
 import types
 
 
@@ -979,6 +980,31 @@ def test_imu_slot_apply_and_pipe():
             os.close(w_fd)
 
 
+def _pump_clock(slot, start=1000.0):
+    """가짜 시계. advance 는 시각을 올린 뒤 고정 시간 대신 pump 가 그 시각으로 두 바퀴 돌고 예약된 재생성이 끝날 때까지 기다림."""
+    clock, ticks, loop_thread = [start], [0], threading.get_ident()
+
+    def monotonic():
+        if threading.get_ident() == loop_thread:  # pump 가 한 바퀴마다 한 번 읽음 (재생성 스레드가 읽는 것은 세지 않음)
+            ticks[0] += 1
+        return clock[0]
+
+    async def settle():
+        seen = ticks[0]
+
+        async def _wait():
+            while ticks[0] < seen + 2 or slot.recreating:
+                await asyncio.sleep(0.002)
+
+        await asyncio.wait_for(_wait(), 10)
+
+    async def advance(sec):
+        clock[0] += sec
+        await settle()
+
+    return clock, types.SimpleNamespace(monotonic=monotonic), advance, settle
+
+
 def test_retry_backoff_and_retry_now():
     """끊긴 동안 재시도 간격이 45초에서 두 배씩 300초까지 늘고 연결되면 45초로 돌아옴. retry_now 는 끊긴 자리만 즉시 재시도."""
     with tempfile.TemporaryDirectory() as d:
@@ -997,19 +1023,15 @@ def test_retry_backoff_and_retry_now():
 
         fake.create_controller = _create
         fake.state[slot.idx]["state"] = "connecting"
-        clock = [1000.0]
+        clock, fake_time, _advance, _settle = _pump_clock(slot)
         orig_time, orig_hz = server.time, server.HZ
-        server.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        server.time = fake_time
         server.HZ = 200
         slot.last_seen = clock[0]
 
         async def _run():
             nonlocal down
             task = asyncio.create_task(server.pump())
-
-            async def _advance(sec):
-                clock[0] += sec
-                await asyncio.sleep(0.1)
 
             try:
                 for wait, nxt in ((46, 90), (91, 180), (181, 300), (301, 300)):
@@ -1027,7 +1049,7 @@ def test_retry_backoff_and_retry_now():
                 slot.pair = False
                 assert server.retry_now(slot)
                 assert not server.retry_now(slot), "동시에 여러 접속이 와도 재생성은 한 번만 예약"
-                await asyncio.sleep(0.1)
+                await _settle()
                 assert len(fake.created) == n + 1 and slot.retry_after == 300
                 # 연결되면 간격 초기화, 연결된 자리는 즉시 재시도 대상 아님
                 down = False
@@ -1065,9 +1087,9 @@ def test_wake_fast_retry_and_connection_log(capsys):
 
         fake.create_controller = _create
         fake.state[slot.idx]["state"] = "reconnecting"
-        clock = [1000.0]
+        clock, fake_time, _advance, _settle = _pump_clock(slot)
         orig_time, orig_hz = server.time, server.HZ
-        server.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        server.time = fake_time
         server.HZ = 200
         slot.last_seen = clock[0]
         slot.wake_until = clock[0] + server.WAKE_RETRY_SEC
@@ -1076,10 +1098,6 @@ def test_wake_fast_retry_and_connection_log(capsys):
         async def _run():
             nonlocal made
             task = asyncio.create_task(server.pump())
-
-            async def _advance(sec):
-                clock[0] += sec
-                await asyncio.sleep(0.1)
 
             try:
                 n = len(fake.created)
@@ -1261,7 +1279,8 @@ def test_wake_register_status_and_rate_limit():
 
             async def _wake(now):
                 res = await server.wake_switch(now=now)
-                await asyncio.sleep(0.1)  # 예약된 재생성이 끝날 시간
+                while slot.recreating:  # 예약된 재생성이 끝날 때까지 (고정 시간 대신)
+                    await asyncio.sleep(0.002)
                 return res
 
             n = len(fake.created)
