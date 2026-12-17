@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Moonlight: fixed a black screen when the app picks HEVC (its default on many devices). Wolf's default HEVC setting (`target-usage=6`) fails from the first frame on some Intel GPUs such as UHD 630; the `wolf` service now sets a value that works at every start, also in a config that already exists
 - Moonlight pairing: the pairing screen now says what to do when a PIN did not lead to a paired device (the request was one Moonlight had stopped waiting for, after which the app shows error 400 once), and the docs explain it
 
 ## v0.5.0 — 2026-12-18

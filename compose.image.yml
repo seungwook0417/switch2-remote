@@ -133,3 +133,6 @@ configs:
       EOF
         } > "$$WOLF_CFG_FILE.new" && mv "$$WOLF_CFG_FILE.new" "$$WOLF_CFG_FILE" || { echo "switch2-remote: Wolf 설정을 만들지 못함"; exit 1; }
       fi
+      # Wolf 기본 HEVC 설정(target-usage=6)은 일부 Intel GPU(UHD 630 등)에서 첫 프레임부터 인코딩에 실패해 Moonlight 가 검은 화면이 됨.
+      # 그 GPU 에서 되는 값(1 · 4 · 7) 중 가장 빠른 7 로 바꿈. 이미 만들어진 설정도 시작할 때마다 고침
+      sed -i '/vah265enc /s/target-usage=6/target-usage=7/' "$$WOLF_CFG_FILE"

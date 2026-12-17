@@ -52,3 +52,10 @@ def test_wolf_api_socket_is_shared_with_nxbt_only():
         mounts = {b.split(":")[0]: re.findall(r"^      - ([\w-]+):/", b, re.M) for b in blocks}
         assert "config" not in mounts["wolf"] and "wolf-api" in mounts["wolf"]
         assert [s for s, m in mounts.items() if "wolf-api" in m] == ["nxbt", "wolf"]
+
+
+def test_wolf_init_fixes_the_hevc_encoder_on_every_start():
+    """Wolf 기본 HEVC 설정은 일부 Intel GPU 에서 검은 화면: 설정 파일이 이미 있어도(if 블록 밖) 고쳐야 함."""
+    init = _services("compose.yml").split("wolf-init:")[-1]
+    fix = "sed -i '/vah265enc /s/target-usage=6/target-usage=7/' \"$$WOLF_CFG_FILE\""
+    assert fix in init.split("\n      fi\n")[-1]

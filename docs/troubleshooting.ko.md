@@ -19,6 +19,7 @@
 | 진단에 "영상 송출: 알 수 없음" 표시 | `mediamtx` API가 꺼져 있음(진단 화면이 생기기 전의 compose 파일) | `compose.yml`을 최신으로 맞추고(`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) `docker compose up -d` 실행 |
 | 서비스 실행 중 `nxbt check` 실패 | 블루투스 어댑터와 캡처 장치를 독점 사용함 | `docker compose down`으로 중지한 뒤 `docker compose run --rm nxbt check` 실행 |
 | 리눅스 PC의 다른 블루투스 기기가 끊김 | `nxbt`가 자체 `bluetoothd`를 띄워 `hci0`을 독점함 | 정상 동작. 전용 호스트나 별도 블루투스 어댑터 사용 권장 |
+| Moonlight가 연결은 되는데 화면이 검고, 브라우저에서는 게임이 보임 | 호스트의 HEVC(H.265) 인코더가 실패함: 0.5.0의 기본 설정이 일부 Intel GPU(UHD 630)에서 동작하지 않음. `docker compose logs wolf`에 `Failed to encode the frame`이 보임 | compose 파일을 새 버전으로 바꾸고 `docker compose up -d` 실행. 다음 시작 때 설정이 고쳐짐. 또는 Moonlight 앱에서 **비디오 코덱**을 **H.264**로 바꿈 |
 | Moonlight는 붙는데 패드가 안 먹음 | `moonlight-bridge`가 안 떠 있거나, `nxbt`에 못 붙었거나, `TOKEN`이 다름 | `docker compose logs moonlight-bridge`에 `nxbt 연결됨`과, 버튼을 누른 뒤 패드 줄이 나와야 함. `TOKEN`·`HOST`·`PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 함(같은 `.env`) |
 | 페어링할 때 Moonlight에 오류 400이 나옴 | 바로 앞의 시도가 끝나지 않았음: Moonlight가 이미 기다리지 않는 요청에 PIN을 넣었거나 PIN이 틀렸음. 호스트(Wolf)가 다음 시도를 한 번 거절함 | Moonlight에서 페어링을 한 번 더 시작하고, PIN이 떠 있는 동안 새 PIN을 **설정 → Moonlight 페어링**에 넣음. 폰에서 Moonlight를 벗어나면 PIN 창이 닫힌다면 웹 앱은 다른 기기에서 엶 |
 | Moonlight 페어링이 끝나지 않음 | PIN이 틀렸거나 오래됐거나, 클라이언트가 4096비트 인증서를 씀(moonlight-embedded) | Moonlight에서 페어링을 다시 시작해 새 PIN을 **설정 → Moonlight 페어링**에 넣음. moonlight-embedded는 2048비트 클라이언트 인증서를 먼저 만듦 |
