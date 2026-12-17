@@ -25,7 +25,7 @@ TRIGGER_ON = 0.3        # 아날로그 트리거(ABS_Z/RZ)를 ZL/ZR 누름으로
 KEEPALIVE_SEC = 0.1     # nxbt 는 0.3초 동안 입력이 없으면 중립으로 돌림
 MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 보내지 않음
 RUMBLE_HOLD_SEC = 0.25  # nxbt 는 진동 중 60ms 마다 다시 보냄: 끊기면 여기서 멈춤
-SCAN_SEC = 0.25         # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
+SCAN_SEC = 0.1          # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
 RETRY_SEC, DENIED_RETRY_SEC = 2, 30
 
 
