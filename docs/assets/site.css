@@ -134,3 +134,5 @@ footer nav a{color:var(--fg);padding:8px 0;display:inline-block}
 @keyframes rise{from{transform:translateY(32px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .figlink{display:block;border-radius:12px}
+.figlink.wide{margin-top:clamp(32px,5vw,56px)}.figlink.wide img{width:100%}
+.more{margin:28px 0 0;font-weight:600}

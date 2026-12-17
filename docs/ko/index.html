@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>switch2-remote: 브라우저로 하는 Switch&nbsp;2</title>
-<meta name="description" content="폰, 태블릿, PC 브라우저로 Switch&nbsp;2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 WebRTC로 보내고 블루투스 컨트롤러 역할을 합니다. 본체는 건드리지 않습니다.">
+<title>switch2-remote: 브라우저와 Moonlight로 하는 Switch&nbsp;2</title>
+<meta name="description" content="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch&nbsp;2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.">
 <meta property="og:title" content="switch2-remote">
-<meta property="og:description" content="폰, 태블릿, PC 브라우저로 Switch&nbsp;2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 WebRTC로 보내고 블루투스 컨트롤러 역할을 합니다. 본체는 건드리지 않습니다.">
+<meta property="og:description" content="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch&nbsp;2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.">
 <meta property="og:type" content="website">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
@@ -21,7 +21,8 @@
 <a class="name" href="./" translate="no">switch2-remote</a>
 <nav aria-label="사이트">
 <a href="#install">설치</a>
-<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 안내</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 방법</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="../" lang="en" hreflang="en">English</a>
 </nav>
@@ -29,9 +30,9 @@
 <main id="main">
 <div class="wrap hero">
 <div class="hero-grid">
-<h1>브라우저로 하는 Switch&nbsp;2</h1>
+<h1>Switch&nbsp;2 한 대를 어디서나</h1>
 <div>
-<p class="lead">독 옆에 둔 작은 리눅스 박스가 화면을 폰, 태블릿, PC로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. 본체에도, 플레이하는 기기에도 따로 설치할 것이 없습니다.</p>
+<p class="lead">독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.</p>
 <div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치 안내</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">v0.4.0 받기</a></div>
 <p class="meta">오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트</p>
 </div>
@@ -39,13 +40,27 @@
 <img class="scene" src="../images/wiki/hero.ko.svg" width="1280" height="320" fetchpriority="high" alt="독에 꽂힌 Switch&nbsp;2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.">
 </div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
-<h2 id="why">개조도, 앱도, 클라우드도 없이</h2>
+<h2 id="why">왜 switch2-remote인가</h2>
+<p class="intro">Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.</p>
+<a class="figlink wide" href="../images/wiki/fig-why.ko.svg"><img src="../images/wiki/fig-why.ko.svg" width="1200" height="520" loading="lazy" decoding="async" alt="Switch&nbsp;2 한 대는 독에 그대로 있고, 여러 사람이 각자 자기 기기로 플레이합니다. 폰 브라우저가 1P, PC의 Moonlight 앱이 2P, 태블릿과 게임패드가 3P, 그리고 링크로 구경하는 친구. 스위치 깨우기 버튼으로 절전 중인 본체를 페이지에서 켭니다. 자리마다 호스트에 블루투스 어댑터가 하나씩 필요합니다."></a>
 <ul>
+<li><h3>Switch가 없는 친구도 함께</h3><p>각자 자기 폰, 태블릿, PC, TV로 접속합니다. 자리 링크나 관전 링크를 보내면 됩니다. 자리 1~4는 자리마다 블루투스 어댑터가 하나씩 필요합니다(실험적).</p></li>
+<li><h3>페이지에서 깨우기</h3><p>Switch&nbsp;2가 절전 중이면 스위치 깨우기 버튼이 본체를 켜고 컨트롤러를 다시 붙입니다. 내 Switch&nbsp;2 컨트롤러를 한 번 등록해 둡니다.</p></li>
+<li><h3>Switch는 독에 그대로</h3><p>다른 방에서, 또는 Tailscale로 집 밖에서 플레이합니다. 들고 다닐 것도, 충전할 것도 없습니다.</p></li>
 <li><h3>본체는 그대로</h3><p>영상은 독의 HDMI 출력을 캡처카드로 받고, 입력은 평범한 블루투스 컨트롤러로 들어갑니다. 커스텀 펌웨어도, Switch에 설치할 것도 없습니다.</p></li>
-<li><h3>Switch&nbsp;2에 맞춰</h3><p>독에 꽂은 Switch&nbsp;2로 만들고 확인했습니다. 내 Switch&nbsp;2 컨트롤러의 신호를 한 번 기록해 두면 페이지에서 절전 중인 본체를 깨울 수도 있습니다.</p></li>
-<li><h3>내 서버에서</h3><p>Switch 옆 리눅스 호스트에서 Docker 컨테이너 세 개가 돕니다. 계정이 없고, 직접 열어 두지 않는 한 집 LAN이나 tailnet 안에만 있습니다.</p></li>
-<li><h3>브라우저만 있으면</h3><p>폰, 태블릿, PC에서 패드, 터치 화면, 키보드로 합니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.</p></li>
+<li><h3>브라우저로, 또는 Moonlight 앱으로</h3><p>브라우저는 설치가 없고 홈 화면에서 전체 화면으로 열립니다. 네이티브 앱과 실물 패드가 편하면 Moonlight를 씁니다.</p></li>
+<li><h3>내 서버에서</h3><p>Switch 옆 리눅스 호스트에서 Docker 컨테이너가 돕니다. 계정도, 우리가 운영하는 중계 서버도 없습니다. 영상은 내 서버에서 내 기기로 갑니다.</p></li>
 </ul>
+</div></section>
+<section class="how" aria-labelledby="ways"><div class="wrap">
+<h2 id="ways">플레이하는 두 가지 방법</h2>
+<a class="figlink wide" href="../images/wiki/fig-two-ways.ko.svg"><img src="../images/wiki/fig-two-ways.ko.svg" width="1200" height="540" loading="lazy" decoding="async" alt="플레이하는 방법은 두 가지이고, 둘을 함께 켜 둘 수 있습니다. 브라우저: 설치할 것이 없고, 터치 컨트롤러 · 키보드 · 게임패드를 쓰고, HD 진동과 친구용 링크가 됩니다. Moonlight 앱: 폰 · PC · TV · 휴대용 게임기의 네이티브 앱이고, 실물 패드에 맞고, 기기마다 PIN으로 페어링합니다. 둘 다 독 옆의 같은 리눅스 호스트로 들어가고, 호스트가 블루투스로 Switch&nbsp;2에 입력을 보내고 HDMI에서 화면을 받습니다."></a>
+<div class="cols">
+<div><h3>브라우저로</h3><p>주소를 열고 시작을 누릅니다. 설치할 것이 없고, 터치 컨트롤러, 키보드, 패드를 쓰며, HD 진동과 친구용 링크가 됩니다. 항상 켜져 있습니다.</p></div>
+<div><h3>Moonlight 앱으로</h3><p>.env에 한 줄을 넣고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. PC, TV, 폰, 휴대용 게임기에서 실물 패드로 할 때 맞습니다.</p></div>
+<div><h3>둘 다 함께</h3><p>둘은 나란히 돌고 같은 Switch&nbsp;2를 조작합니다. Moonlight는 집 LAN이나 Tailscale에서만 쓰고, 접근 토큰을 설정하세요. 토큰이 없으면 페이지를 여는 누구나 기기를 페어링할 수 있습니다.</p></div>
+</div>
+<p class="more"><a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight 단계별 안내</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
 <h2 id="screens">폰에서 보이는 화면</h2>
@@ -122,7 +137,7 @@
 <div class="cols">
 <div><h3>영상</h3><p>캡처카드가 독의 HDMI를 1080p60으로 받습니다. ffmpeg가 Intel 내장 GPU로 H.264와 Opus 소리를 만들고, mediamtx가 WebRTC로 브라우저에 보냅니다.</p></div>
 <div><h3>입력</h3><p>페이지가 버튼과 스틱을 UDP DataChannel로, UDP가 막히면 WebSocket으로 nxbt에 보냅니다. nxbt는 블루투스로 붙은 Switch의 Pro 컨트롤러이고, 진동도 같은 길로 돌려보냅니다.</p></div>
-<div><p class="big">≈ 10 ms</p><p>유선 LAN 인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
+<div><p class="big">≈ 10 ms</p><p>유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
 </div>
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">
@@ -130,9 +145,8 @@
 <p class="intro">모두 Docker Compose가 있는 x86-64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치 안내</a>에 있습니다.</p>
 <ol class="steps">
 <li><div class="txt"><h3>1. 장비 연결</h3><p>독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel 내장 GPU가 있으면 하드웨어로 인코딩합니다.</p></div><a class="figlink" href="../images/wiki/fig-hardware.ko.svg"><img src="../images/wiki/fig-hardware.ko.svg" width="1200" height="470" alt="Switch&nbsp;2는 독에 꽂아 둡니다. 독의 HDMI를 캡처카드에 잇고, 캡처카드는 리눅스 호스트의 USB 3 포트에 꽂습니다. 호스트의 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. 폰·태블릿·PC는 LAN이나 Tailscale로 호스트에 접속합니다." loading="lazy" decoding="async"></a></li>
-<li><div class="txt"><h3>2. compose 파일 받기</h3><p>미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.4.0으로 고정돼 있습니다. 점검은 블루투스, 캡처카드, VAAPI를 봅니다.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
-curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml
-docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="../images/wiki/fig-install-steps.ko.svg"><img src="../images/wiki/fig-install-steps.ko.svg" width="1200" height="490" alt="compose.yml을 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>2. 파일 두 개 받기</h3><p>compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.4.0으로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.4.0/.env.example</code></pre></div><a class="figlink" href="../images/wiki/fig-install-steps.ko.svg"><img src="../images/wiki/fig-install-steps.ko.svg" width="1200" height="490" alt="compose.yml과 .env를 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>3. 실행하고 페어링</h3><p>Switch&nbsp;2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.</p><pre><code>docker compose up -d</code></pre></div><a class="figlink" href="../images/wiki/fig-pairing.ko.svg"><img src="../images/wiki/fig-pairing.ko.svg" width="1200" height="450" alt="Switch&nbsp;2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 붙습니다. 나타나지 않으면 페이지에서 L과 R을 함께 누릅니다. Switch에서 A로 화면을 닫습니다. 그 뒤로는 다시 시작해도 저절로 붙습니다." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>4. 페이지 열기</h3><p>http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.</p><pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre></div><a class="figlink" href="../images/wiki/fig-remote-access.ko.svg"><img src="../images/wiki/fig-remote-access.ko.svg" width="1200" height="545" alt="LAN의 평문 http로는 영상, 화면 컨트롤러, 키보드가 됩니다. Tailscale serve나 리버스 프록시로 HTTPS를 더하면 브라우저가 패드, 화면 꺼짐 방지, 기울이기 조작도 허용합니다." loading="lazy" decoding="async"></a></li>
 </ol>
@@ -144,6 +158,7 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="..
 <article><div><h3>끊기지 않는 화면</h3><ul><li>WebRTC로 1080p60 H.264와 Opus 소리</li><li>화질 프리셋 넷, 패킷이 빠지면 한 단계 내리는 자동 화질</li><li>수신 버퍼 선택과 저지연 인코딩</li><li>지연·손실·비트레이트를 보여 주는 통계 오버레이</li></ul></div><img src="../images/wiki/fig-auto-quality.ko.svg" width="1200" height="380" alt="패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다." loading="lazy" decoding="async"></article>
 <article><div><h3>같이 하기</h3><ul><li>어댑터 하나에 자리 하나, 최대 네 자리(실험적)</li><li>접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크</li><li>링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다</li></ul></div><img src="../images/wiki/share-links.ko.webp" width="1600" height="720" alt="링크 공유 화면: 관전 링크와 자리 2 링크, 복사와 삭제 버튼" loading="lazy" decoding="async"></article>
 <article><div><h3>알아서 챙기는 것</h3><ul><li>네트워크가 끊기거나 다시 시작해도 알아서 다시 연결</li><li>본체가 절전 중이면 스위치 깨우기 버튼</li><li>진단: 부분마다 정상·주의·문제, 지연은 ms로</li><li>영상을 받지 않는 컨트롤러 전용 모드</li></ul></div><div class="duo"><img src="../images/wiki/wake-button.ko.webp" width="1600" height="720" alt="Switch&nbsp;2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면" loading="lazy" decoding="async"><img src="../images/wiki/diagnostics.ko.webp" width="800" height="1720" alt="모든 줄이 정상인 폰의 진단 화면" loading="lazy" decoding="async"></div></article>
+<article><div><h3>또는 Moonlight 앱으로</h3><ul><li>.env 한 줄이면 브라우저 옆에 Moonlight 호스트가 함께 뜹니다</li><li>설정 → Moonlight 페어링에서 기기마다 PIN 4자리로 페어링</li><li>패드는 빈 자리를 차례로 맡고, 진동은 모터 2개로</li><li>집 LAN이나 Tailscale에서만: 포트를 포트포워딩하지 마세요</li></ul></div><img src="../images/wiki/fig-moonlight-pair.ko.svg" width="1200" height="400" alt="세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch&nbsp;2를 시작합니다." loading="lazy" decoding="async"></article>
 </div>
 </div></section>
 <section class="field" aria-labelledby="faq"><div class="wrap">
@@ -152,6 +167,8 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="..
 <details><summary>Switch에 뭔가 바뀌나요?</summary><p>아니요. 공식 펌웨어 그대로인 Switch&nbsp;2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다.</p></details>
 <details><summary>어떤 장비가 필요한가요?</summary><p>독이 있는 Switch&nbsp;2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 리눅스 호스트입니다. 하드웨어 인코딩용 Intel 내장 GPU를 권합니다.</p></details>
 <details><summary>집 밖에서도 되나요?</summary><p>됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다.</p></details>
+<details><summary>Moonlight 앱으로도 되나요?</summary><p>됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다.</p></details>
+<details><summary>Switch가 없는 친구도 할 수 있나요?</summary><p>됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다.</p></details>
 <details><summary>인터넷에 열어 둬도 되나요?</summary><p>기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다.</p></details>
 <details><summary>어떤 패드가 되나요?</summary><p>HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다.</p></details>
 <details><summary>닌텐도 제품인가요?</summary><p>아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.</p></details>
@@ -162,7 +179,8 @@ docker compose run --rm nxbt check</code></pre></div><a class="figlink" href="..
 <nav aria-label="문서">
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Home-ko">위키</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치</a>
-<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 안내</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 방법</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.4.0">릴리즈 v0.4.0</a>
 <a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">변경 내역</a>

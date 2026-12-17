@@ -9,6 +9,11 @@
 - Joy-Con seats work from Moonlight as they do from a browser gamepad: the bridge sends the Pro layout and the server turns it sideways
 - Docs: [Connect with Moonlight](docs/configuration.md#connect-with-moonlight-optional) with ports, the Tailscale/LAN-only warning, and what differs from the browser; a connection figure for the Wiki
 
+### Setup and docs
+- `.env.example` lists every setting the compose files read, grouped and commented out, with its default and an example. The quick start is now three steps: download `compose.yml` and `.env` with one command, edit `.env` if needed, `docker compose up -d`. Moonlight is one line to uncomment
+- README, the project site, and the Wiki show the two ways to play side by side (browser and Moonlight) and lead with what the project is good at: friends without a Switch joining from their own devices, and waking the console from the page
+- New animated figures: one Switch with players on their own devices, the two ways to play, and PIN pairing
+
 ### Web app
 - Settings → Keyboard shows the key mapping as a keyboard picture instead of a long table: each key carries the Switch button it sends, colored by group as in the Wiki figure, and it follows Button remapping. On narrow screens only the picture scrolls sideways
 

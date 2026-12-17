@@ -226,12 +226,12 @@ def fig_hardware(lang):
 
 def fig_install(lang):
     f = Fig("install-steps", 1200, 490, lang, f_t(lang, "Install in six steps", "설치 여섯 단계"),
-            f_t(lang, "Download compose.yml, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080.",
-                "compose.yml을 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다."))
+            f_t(lang, "Download compose.yml and .env, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080.",
+                "compose.yml과 .env를 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다."))
     t = f.t
     steps = [
-        (t("Download compose.yml", "compose.yml 받기"), t("Into an empty folder on the host", "호스트의 빈 폴더에"), ["curl -fsSLo compose.yml …"]),
-        (t("Set devices (optional)", "장치 지정 (필요할 때)"), t("Only if yours are not the defaults", "기본값과 다를 때만 .env에"), ["VIDEO_DEVICE=/dev/video0", "AUDIO_DEVICE=hw:CARD=S3,DEV=0"]),
+        (t("Download two files", "파일 두 개 받기"), t("Into an empty folder on the host", "호스트의 빈 폴더에"), ["curl … -o compose.yml", "     … -o .env"]),
+        (t("Edit .env (optional)", ".env 고치기 (필요할 때)"), t("Devices, TOKEN, Moonlight", "장치 · TOKEN · Moonlight"), ["VIDEO_DEVICE=/dev/video0", "#COMPOSE_PROFILES=moonlight"]),
         (t("Check the environment", "환경 점검"), t("Bluetooth, capture card, VAAPI", "블루투스·캡처카드·VAAPI"), ["docker compose run --rm", "  nxbt check"]),
         (t("Start", "실행"), t("Three containers start", "컨테이너 세 개가 뜸"), ["docker compose up -d"]),
         (t("Pair on the Switch", "Switch에서 페어링"), t("Change Grip/Order, then press A", "잡는 방법/순서 변경 → A"), []),
