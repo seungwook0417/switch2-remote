@@ -729,6 +729,57 @@ def fig_seats(lang):
     return f
 
 
+def fig_multipad(lang):
+    f = Fig("multipad", 1200, 470, lang, f_t(lang, "Several gamepads: seats, turn rumble, follow the turn", "여러 패드: 자리, 차례 진동, 차례 따라가기"),
+            f_t(lang, "Three panels. One: gamepads get 1P, 2P and 3P in the order they connect and keep that seat when they reconnect. Two: rumble goes only to the gamepad on that seat, so you feel your turn. Three: with Follow the Turn on, one idle gamepad moves to the seat that rumbles.",
+                "세 칸입니다. 하나: 패드는 붙는 순서대로 1P, 2P, 3P 를 받고 다시 연결해도 그 자리로 돌아옵니다. 둘: 진동은 그 자리의 패드만 울려서 자기 차례를 알 수 있습니다. 셋: 차례 따라가기를 켜면 쉬고 있는 패드 하나가 울리는 자리로 넘어갑니다."))
+    t = f.t
+    cols = ["v", "i", "r"]
+    heads = [t("Seats by themselves", "자리는 알아서"), t("Rumble on your turn", "내 차례에만 진동"), t("One gamepad, every seat", "패드 하나로 여러 자리")]
+    for i, head in enumerate(heads):
+        x = 30 + i * 390
+        f.rect(x, 24, 360, 366, "node", 16)
+        f.num(x + 34, 60, i + 1)
+        f.text(x + 62, 67, head, "b", 20)
+
+    def seat(x, y, n, on=True):  # 자리 표시
+        f.rect(x, y, 54, 34, "tint" if on else "node", 17)
+        f.text(x + 27, y + 24, f"{n}P", f"c b c{cols[n - 1]}" if on else "c mut", 17)
+
+    def buzz(x, y):  # 울리는 패드 양옆의 떨림 줄
+        f.add(f'<path d="M{x-10} {y+16}q-9 12 0 24M{x-24} {y+8}q-14 20 0 40M{x+106} {y+16}q9 12 0 24M{x+120} {y+8}q14 20 0 40" class="ln lr pulse" style="stroke-width:2.5"/>')
+
+    # 1: 붙는 순서대로 1P · 2P · 3P
+    for n in (1, 2, 3):
+        y = 20 + n * 84
+        f.pad(56, y, 0.4)
+        f.flow(f"M170 {y+30}H290", cols[n - 1])
+        seat(300, y + 13, n)
+    f.lines(54, 356, [t("In the order they connect. Same seat after reconnecting.", "붙는 순서대로. 다시 연결해도 같은 자리.")], "mut", 14)
+    # 2: 2P 차례 → 2P 패드만 울림
+    for n in (1, 2, 3):
+        y = 20 + n * 84
+        f.pad(476, y, 0.4)
+        seat(690, y + 13, n, n == 2)
+        if n == 2:
+            buzz(476, y)
+            f.text(645, y + 36, t("2P's turn", "2P 차례"), "c b cr", 16)
+    f.lines(444, 356, [t("Only the gamepad on that seat rumbles.", "그 자리의 패드만 울립니다.")], "mut", 14)
+    # 3: 차례 따라가기
+    f.pad(900, 112, 0.55)
+    seat(836, 220, 1, False)
+    f.flow("M896 237H1030", "r")
+    seat(1040, 220, 2)
+    f.text(963, 226, t("2P rumbles", "2P 가 울림"), "c cr", 14)
+    f.lines(834, 290, [t("Off by default. Settings → Seats →", "기본은 꺼짐. 설정 → 자리 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14)
+    f.lines(834, 338, [t("Moves only while the gamepad is idle and", "패드를 쉬는 동안, 다른 자리 하나만"), t("only one other seat rumbles.", "울릴 때만 넘어갑니다.")], "mut", 14)
+    f.lines(30, 420, [t("One Bluetooth adapter on the server per seat. iPad Safari has no gamepad rumble: use the Moonlight app there.",
+                        "자리마다 서버의 블루투스 어댑터 하나. iPad Safari 는 패드 진동이 없습니다: iPad 에서는 Moonlight 앱을 쓰세요."),
+                      t("Browser: press a gamepad button on the start screen (Chrome, Edge); other browsers need one tap. Moonlight: no tap.",
+                        "브라우저: 시작 화면에서 패드 버튼을 누르면 됩니다(Chrome · Edge). 다른 브라우저는 화면을 한 번 누릅니다. Moonlight: 누를 것 없음.")], "mut", 15)
+    return f
+
+
 def fig_types(lang):
     f = Fig("controller-types", 1200, 380, lang, f_t(lang, "Controller types", "컨트롤러 종류"),
             f_t(lang, "Pro Controller, or one sideways Joy-Con L or R. Sideways, L and ZL send SL, R and ZR send SR, and the server turns stick and buttons so input stays screen-relative. Register with L plus R, sent as SL plus SR.",
@@ -970,7 +1021,7 @@ def f_t(lang, en, ko):
 
 
 FIGS = [fig_hardware, fig_install, fig_pairing, fig_access, fig_playscreen, fig_touch, fig_keyboard, fig_gamepad,
-        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_types, fig_trouble, fig_moonlight,
+        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_multipad, fig_types, fig_trouble, fig_moonlight,
         fig_twoways, fig_mlpair, fig_why]
 
 if __name__ == "__main__":

@@ -198,7 +198,7 @@ The [Moonlight](https://moonlight-stream.org) apps can connect too. It is option
 1. **Turn it on.** Uncomment `COMPOSE_PROFILES=moonlight` in `.env` and run `docker compose up -d`. Set `TOKEN` too: without it, anyone who can open the web app can pair a device.
 2. **Add the server in Moonlight.** On the same LAN it shows up as **Switch 2**; otherwise type the server's address. Moonlight shows a 4-digit PIN.
 3. **Enter the PIN** in the web app under **Settings → Moonlight Pairing** and press **Pair**.
-4. **Start the app Switch 2** in Moonlight and press a button on the gamepad. It takes the first free seat.
+4. **Start the app Switch 2** in Moonlight and press a button on the gamepad. Controller 1 takes the first free seat, controller 2 the next, and each keeps its seat when it reconnects.
 
 Use it on your LAN or over Tailscale only, and do not forward its ports on your router. Compared with the browser: rumble is two-motor instead of HD rumble, Moonlight's own overlay replaces our touch controller, and devices pair with a PIN instead of opening a link.
 

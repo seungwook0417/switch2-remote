@@ -84,7 +84,7 @@ services:
     profiles: [moonlight]
     build: ./moonlight-bridge
     network_mode: host
-    environment: [HOST, PORT, TOKEN]   # nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
+    environment: [HOST, PORT, TOKEN, TURN_FOLLOW]   # 앞 셋은 nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
     volumes:
       - /dev/input:/dev/input:ro   # 장치 노드 읽기 · 쓰기(진동)는 그대로 됨
     device_cgroup_rules:

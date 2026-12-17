@@ -49,6 +49,11 @@
            font: inherit; font-size: 16px; cursor: pointer; }
   #start:focus-visible { outline-offset: 3px; }
   body.playing #start { display: none; }
+  #startHint { position: fixed; top: calc(50% + 40px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+               margin: 0; padding: 4px 10px; border-radius: 6px; z-index: 3; text-align: center; background: rgb(0 0 0 / .72);
+               font-size: 13px; color: #e5e5e5; text-wrap: balance; pointer-events: none; }
+  #startHint:empty { display: none; }
+  body.playing #startHint { display: none; }
   /* 스위치 깨우기: 절전일 때 가장 먼저 보이게 시작 버튼 바로 위(재생 중엔 화면 가운데)에 둠 */
   #wakeBtn { position: fixed; left: 50%; top: 50%; translate: -50% calc(-100% - 36px); min-block-size: 44px; padding: 14px 22px; z-index: 3;
              border: 1px solid #fff; border-radius: 8px; background: #fff; color: #111; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
@@ -438,6 +443,7 @@
 <audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
+<p id="startHint" role="status"></p>
 <button id="wakeBtn" type="button" data-i18n="wakeSwitch" data-admin hidden>스위치 깨우기</button>
 <div id="hud">
   <div id="netWarn" role="status" data-i18n="netWarn" hidden>네트워크 불안정</div>
@@ -580,6 +586,11 @@
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
       <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
     </button>
+    <label class="toggle-field" for="turnFollowOpt">
+      <span data-i18n="turnFollow">차례 따라가기</span>
+      <input id="turnFollowOpt" type="checkbox" switch aria-describedby="turnFollowHint">
+    </label>
+    <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 맡을 때 켜세요. 패드를 쉬는 동안 다른 자리 하나만 울리면 그 자리로 넘어갑니다.</p>
     <div class="slot-subhead" data-i18n="slotListHeading">자리별 상태</div>
     <div id="slotCards" class="slot-cards"></div>
   </fieldset>
@@ -980,6 +991,15 @@
       <span class="help-kbd-sep" aria-hidden="true">·</span>
       <kbd>]</kbd><span>=</span><span data-i18n="seatHelpKbdNext">다음 자리</span>
     </div>
+  </section>
+  <section class="help-sec">
+    <h2 data-i18n="seatHelpAutoHeading">여러 패드</h2>
+    <ul class="help-list">
+      <li data-i18n="seatHelpAuto1">패드는 붙는 순서대로 1P · 2P · 3P 를 받고, 다시 연결해도 같은 자리로 돌아옵니다.</li>
+      <li data-i18n="seatHelpAuto2">진동은 그 자리의 패드만 울립니다. 자기 차례를 손으로 알 수 있어요.</li>
+      <li data-i18n="seatHelpAuto3">패드 하나로 여러 자리를 하려면 설정 → 자리 → 차례 따라가기를 켜세요.</li>
+      <li data-i18n="seatHelpAuto4">자리는 서버의 블루투스 어댑터 수만큼입니다. iPad Safari 는 패드 진동이 없으니 Moonlight 앱을 쓰세요.</li>
+    </ul>
   </section>
   <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>
 </dialog>
