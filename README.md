@@ -10,7 +10,7 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC, or from th
 
 **[How to use it: the step-by-step guide on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide)** · [Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight) · [Wiki home](https://github.com/seungwook0417/switch2-remote/wiki) · [Project site](https://seungwook0417.github.io/switch2-remote/) · [Docs](#documentation)
 
-<p align="center"><img src="docs/images/play-phone-landscape.webp" alt="The Switch 2 HOME menu streamed to a phone browser in landscape, with the on-screen controller over the picture" width="820"></p>
+<p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art and the user icon are blurred." width="820"></a><br><sub>34-second demo, game art blurred. <a href="docs/media/demo.mp4">Watch it as a sharper MP4</a>.</sub></p>
 
 ## Why switch2-remote
 

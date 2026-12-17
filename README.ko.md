@@ -10,7 +10,7 @@
 
 **[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
 
-<p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
+<p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림과 사용자 아이콘은 흐리게 가렸습니다." width="820"></a><br><sub>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="docs/media/demo.mp4">더 선명한 MP4로 보기</a>.</sub></p>
 
 ## 왜 switch2-remote인가
 

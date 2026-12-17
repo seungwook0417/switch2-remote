@@ -71,6 +71,7 @@ T = {
   lead="A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
   cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.4.0", REL),
   meta="Open source (MIT) · English and Korean UI · x86-64 Linux host with Docker",
+  demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
   hero="", scene_alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone's on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.",
   why_h="Why switch2-remote",
   why_p="A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.",
@@ -144,6 +145,7 @@ T["ko"] = dict(
   lead="독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
   cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.4.0 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트",
+  demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
   hero=".ko", scene_alt="독에 꽂힌 Switch 2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.",
   why_h="왜 switch2-remote인가",
   why_p="Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.",
@@ -278,6 +280,7 @@ def page(L):
     for h, p in L["ways"]:
         a(f"<div><h3>{h}</h3><p>{p}</p></div>")
     a(f'''</div>
+<a class="figlink wide" href="{r}media/demo.mp4"><img src="{r}images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="{esc(L["demo_alt"])}"></a>
 <p class="more"><a href="{L["ways_more"][1]}">{L["ways_more"][0]}</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
