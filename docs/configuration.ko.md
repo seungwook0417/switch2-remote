@@ -151,6 +151,7 @@ Moonlight 패드는 하나씩 빈 자리를 차례로 맡습니다(블루투스 
 - **Moonlight 페어링에 요청이 안 뜸:** 이 줄은 프로필로 시작한 서버에서 관리자에게만 보입니다. Moonlight에서 페어링을 다시 시작합니다.
 - **페어링이 끝나지 않거나 Moonlight에 오류 400이 나옴:** PIN이 틀렸거나, Moonlight가 이미 기다리지 않는 요청에 PIN을 넣었습니다. Moonlight에서 페어링을 다시 시작합니다. 바로 오류 400이 나오면 한 번 더 시작합니다. 호스트는 끝나지 않은 시도 뒤의 한 번을 거절합니다. 그다음 Moonlight에 PIN이 떠 있는 동안 새 PIN을 넣습니다.
 - **해제한 기기에서 서버가 오프라인으로 보임:** Moonlight 앱에서 서버를 지우고 다시 추가한 뒤 페어링합니다.
+- **Moonlight가 연결은 되는데 화면이 검음**(브라우저에서는 게임이 보임): HEVC(H.265) 인코더가 실패한 것입니다. 0.5.0에서는 호스트의 기본 HEVC 설정이 UHD 630 같은 일부 Intel GPU에서 동작하지 않습니다. 새 버전의 compose 파일을 받아 `docker compose up -d`를 실행하면 다음 시작 때 설정이 고쳐집니다. 그 전에는 Moonlight 앱 설정에서 **비디오 코덱**을 **H.264**로 바꿉니다. 이 경우 `docker compose logs wolf`에 `Failed to encode the frame`이 보입니다.
 - **화면은 나오는데 입력이 안 됨:** `docker compose logs moonlight-bridge`를 봅니다. `TOKEN` · `HOST` · `PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 합니다(같은 `.env`).
 
 더 많은 경우는 [문제 해결](troubleshooting.ko.md)에 있습니다. `wolf`는 인증서와 페어링된 기기를 `wolf` 볼륨에 두고, 페어링 화면이 쓰는 API 소켓을 `wolf-api` 볼륨의 `/run/wolf/wolf.sock`에 엽니다. 이 볼륨은 `nxbt`(페어링 화면)만 함께 씁니다. 처음부터 다시 하려면 볼륨을 지웁니다: `docker compose down` 뒤 `docker volume rm <프로젝트>_wolf`.
