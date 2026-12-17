@@ -19,6 +19,8 @@
 | 진단에 "영상 송출: 알 수 없음" 표시 | `mediamtx` API가 꺼져 있음(진단 화면이 생기기 전의 compose 파일) | `compose.yml`을 최신으로 맞추고(`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) `docker compose up -d` 실행 |
 | 서비스 실행 중 `nxbt check` 실패 | 블루투스 어댑터와 캡처 장치를 독점 사용함 | `docker compose down`으로 중지한 뒤 `docker compose run --rm nxbt check` 실행 |
 | 리눅스 PC의 다른 블루투스 기기가 끊김 | `nxbt`가 자체 `bluetoothd`를 띄워 `hci0`을 독점함 | 정상 동작. 전용 호스트나 별도 블루투스 어댑터 사용 권장 |
+| Moonlight 는 붙는데 패드가 안 먹음 | `moonlight-bridge` 가 안 떠 있거나, `nxbt` 에 못 붙었거나, `TOKEN` 이 다름 | `docker compose logs moonlight-bridge` 에 `nxbt 연결됨` 과, 버튼을 누른 뒤 패드 줄이 나와야 함. `TOKEN`·`HOST`·`PORT` 는 `nxbt` 와 `moonlight-bridge` 가 같아야 함(같은 `.env`) |
+| Moonlight 페어링이 끝나지 않음 | PIN 이 틀렸거나 오래됐거나, 클라이언트가 4096비트 인증서를 씀(moonlight-embedded) | Moonlight 에서 페어링을 다시 시작해 새 PIN 을 **설정 → Moonlight 페어링**에 넣음. moonlight-embedded 는 2048비트 클라이언트 인증서를 먼저 만듦 |
 
 주의 사항:
 

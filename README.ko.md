@@ -32,6 +32,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 - **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
 - **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크나 한 자리만 조작하는 링크를 만들어 줄 수 있고, 설정은 바꿀 수 없습니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
 - **집 밖에서도**: Tailscale로, 또는 포트포워딩이나 STUN/TURN 서버(`ICE_URL`, `PUBLIC_HOST`)로 Tailscale 없이 접속합니다. [원격 접속](#원격-접속) 참고.
+- **앱이 편하면 Moonlight 로**: 선택 compose 프로필이 Moonlight 호스트를 추가해, [Moonlight](https://moonlight-stream.org) 앱이 PIN 페어링으로 접속합니다. [Moonlight 로 연결](docs/configuration.ko.md#moonlight-로-연결-선택) 참고.
 - **통계와 진단**: 통계 오버레이, 그리고 구성 요소를 모두 점검하고 지연을 ms로 보여 주는 진단 화면.
 
 ## 스크린샷
@@ -103,7 +104,7 @@ docker compose up -d --build --remove-orphans
 단계별 안내는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)([설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko), [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko))에 있습니다. 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
-- [설정](docs/configuration.ko.md): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, 접속 토큰, 친구에게 줄 링크, Intel GPU 없이 인코딩
+- [설정](docs/configuration.ko.md): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight 로 연결, 접속 토큰, 친구에게 줄 링크, Intel GPU 없이 인코딩
 - [문제 해결](docs/troubleshooting.ko.md), [지연 재는 법](docs/latency.ko.md)
 - [구조](docs/architecture.ko.md): 서비스 구성, NXBT 패치, 파일 구조
 
@@ -158,6 +159,16 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > 기본 설정에는 로그인이 없습니다. `8080` 포트에 접근할 수 있는 누구나 화면을 보고 입력을 보낼 수 있습니다. 신뢰할 수 있는 LAN이나 개인 tailnet 안에서만 쓰고, 포트를 인터넷에 노출하지 마세요. [접속 토큰](docs/configuration.ko.md#접속-토큰-선택)을 켜면 토큰을 아는 기기만 접속할 수 있습니다.
 
 리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)에 따라 `ICE_URL`(STUN 또는 TURN 서버)과 `PUBLIC_HOST`를 설정하세요.
+
+### Moonlight 로 연결
+
+[Moonlight](https://moonlight-stream.org) 앱으로도 접속할 수 있습니다. 선택 기능이고, 켜도 브라우저 접속은 그대로 함께 됩니다.
+
+1. `.env` 에 `COMPOSE_PROFILES=moonlight` 를 넣고 `docker compose up -d` 를 실행합니다. Moonlight 호스트([Wolf](https://github.com/games-on-whales/wolf))와 입력 브리지가 뜹니다.
+2. Moonlight 에서 호스트를 추가합니다. PIN 4자리가 나옵니다.
+3. 웹 앱의 **설정 → Moonlight 페어링**에 PIN 을 넣고, 앱 **Switch 2** 를 시작합니다.
+
+집 안 네트워크(LAN)나 Tailscale 에서만 쓰고, 공유기에서 이 포트들(`47984`, `47989`, `48010/tcp`, `47999`, `48100`, `48200/udp`)을 포트포워딩하지 마세요. 브라우저와 비교하면 HD 진동이 모터 2개 진동으로 근사되고, 우리 터치 컨트롤러가 없고, 링크 대신 기기마다 PIN 으로 페어링합니다. 자세한 내용은 [Moonlight 로 연결](docs/configuration.ko.md#moonlight-로-연결-선택)에 있습니다.
 
 ## 지연
 

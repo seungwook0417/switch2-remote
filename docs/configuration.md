@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
-| `VAAPI_DEVICE` | `encoder` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
+| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
@@ -18,6 +18,7 @@
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
+| `COMPOSE_PROFILES` | Docker Compose | (unset) | Set to `moonlight` to also start `wolf` and `moonlight-bridge`. See [Connect with Moonlight](#connect-with-moonlight-optional) |
 
 ## Volumes and Ports
 
@@ -79,6 +80,56 @@ By default the browser connects straight to the host's own addresses, so video a
 The same `ICE_URL` is used by the browser, by `mediamtx` (video), and by the bridge (input). The browser receives it, including the TURN password, from `/ice`, which answers only requests that pass the access token and Origin checks. Set `TOKEN` whenever you set a TURN password: without a token, anyone who can open the page can read it.
 
 Cloudflare Realtime TURN is not supported: its credentials expire and must be issued again through an API, while `ICE_URL` holds one fixed credential that `mediamtx` reads only at start.
+
+## Connect with Moonlight (Optional)
+
+You can also play from the [Moonlight](https://moonlight-stream.org) app (Windows, macOS, Linux, Android, iOS, Apple TV, Steam Deck) instead of the browser. It is off by default and the browser keeps working next to it.
+
+<img src="images/wiki/fig-moonlight.svg" alt="Four steps to connect with Moonlight, and the path from the Moonlight app through wolf, moonlight-bridge and nxbt to the Switch 2" width="100%">
+
+Two more services start with the compose profile `moonlight`:
+
+| Service | Role |
+|---|---|
+| `wolf` | [Wolf](https://github.com/games-on-whales/wolf), the Moonlight host. It reads the encoder's RTSP stream, encodes it again for each Moonlight session, and creates a virtual gamepad on the host for each Moonlight controller |
+| `moonlight-bridge` | Reads those virtual gamepads and sends them to `nxbt` the same way a browser does. Rumble from the Switch goes back to the gamepad |
+
+### Turn it on
+
+1. Check that the host has `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if not). Like the encoder, `wolf` needs the Intel GPU (`VAAPI_DEVICE`).
+2. Add `COMPOSE_PROFILES=moonlight` to `.env` next to the compose file, then start as usual: `docker compose up -d` (add `--build` when you build from source). Without that line, nothing changes.
+3. In Moonlight, add the host. On the same LAN it shows up by itself as **Switch 2**; otherwise type the host's LAN or Tailscale address. Moonlight shows a 4-digit PIN.
+4. In the web app open **Settings → Moonlight Pairing**. The request appears there within a few seconds. Enter the PIN and press **Pair**.
+5. Start the app **Switch 2** in Moonlight.
+
+**Settings → Moonlight Pairing** also lists the paired devices and can unpair one. Only an admin sees it (everyone when `TOKEN` is unset).
+
+### Ports
+
+| Port | Use |
+|---|---|
+| `47984/tcp`, `47989/tcp` | Pairing and app list (HTTPS, HTTP) |
+| `48010/tcp` | Session setup (RTSP) |
+| `47999/udp` | Control and input |
+| `48100/udp`, `48200/udp` | Video, audio |
+
+> [!WARNING]
+> Use Moonlight on your LAN or over Tailscale only. Do not forward these ports on your router. `wolf` listens on every interface of the host. `TOKEN` and the watch and seat links do not apply to Moonlight: a paired device can watch and play until you unpair it.
+
+### What is different from the browser
+
+| | Browser | Moonlight |
+|---|---|---|
+| Access | Address, optional `TOKEN`, watch and seat links | PIN pairing per device. No watch-only mode |
+| Input | Gamepad, on-screen controller, keyboard | Gamepads only. Moonlight's own on-screen controls work as a gamepad; keyboard and mouse are not sent to the Switch |
+| Buttons | By position, with remapping | By position (bottom button → B), no remapping. Capture only if the gamepad shows up as a Nintendo type |
+| Rumble | HD rumble on phones and gamepads that support it | Two-motor rumble (low and high band strength) |
+| Motion | Phone or tablet tilt | Gyro of a gamepad that Moonlight reports with motion sensors, such as a DualSense. Experimental: the axes are not yet checked with a real controller |
+| Seats | You pick the seat | Each controller takes the first free seat, up to the number of Bluetooth adapters. When every seat is taken it shares one |
+| Video | The quality preset in Settings | Resolution, frame rate and bitrate from Moonlight's settings. H.264 is tested; HEVC and AV1 depend on the GPU and are not tested. The picture is encoded a second time by `wolf`, so the preset in Settings is still the upper limit |
+| Wake, pairing with the Switch, settings | In the page | Still in the page |
+
+`wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/config/wolf.sock` for the pairing screen. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.
 
 ## Security Notice
 

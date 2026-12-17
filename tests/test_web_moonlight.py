@@ -1,0 +1,78 @@
+"""설정의 Moonlight 페어링 화면 (Playwright Chromium)."""
+import json
+
+from test_web import FAKE_NET, INIT, STATUS, _open, base, browser  # noqa: F401 (base · browser 는 픽스처)
+
+SLOT = {"state": "connected", "mode": "pro", "users": 0, "pairing": False, "claimed": {"claimers": 0, "you": False}}
+ST = {"slots": [SLOT], "state": "connected", "role": "admin"}
+REQ = {"secret": "8C0C74A1BC4C86F2", "ip": "192.0.2.7"}
+RAW = "(m) => ws.onmessage({ data: JSON.stringify(m) })"  # 페어링 응답은 상태 없이 옴
+DEV = [{"id": "3194099194728284253", "ip": None}, {"id": "5494086340665792620", "ip": "192.0.2.7"}]
+
+
+def _sent(page):
+    return [json.loads(d) for _, d in page.evaluate("window.__sent")]
+
+
+def test_admin_pairs_and_unpairs_moonlight(browser, base):
+    """Wolf 가 켜진 서버의 관리자만 Moonlight 페어링이 보이고, PIN 넣기 · 해제(확인 뒤)를 보냄."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 390, "height": 844}, locale="en-US")
+    page.wait_for_timeout(300)
+    page.evaluate(STATUS, ST)
+    page.click("#settingsBtn")
+    assert not page.is_visible("#navMoonlight") and {"ml": "list"} not in _sent(page)  # Moonlight 를 안 켠 설치: 지금과 같음
+    page.evaluate(STATUS, {**ST, "moonlight": True})
+    assert {"ml": "list"} in _sent(page)
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV[:1]}})
+    assert page.text_content("#mlSum") == "1"
+    page.click("#navMoonlight")
+    assert page.text_content("#settingsTitle") == "Moonlight Pairing"
+    assert page.text_content("#mlPending") == "No requests waiting. Pick this server in Moonlight and it appears here."
+    assert page.evaluate("[...mlList.children].map((li) => li.firstChild.textContent)") == ["Device 1 · …4253"]
+
+    # Moonlight 에서 페어링을 시작하면 요청이 뜸: 4자리가 아니면 보내지 않음
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": DEV[:1]}})
+    assert page.text_content("#mlPending label") == "PIN for the request from 192.0.2.7"
+    page.evaluate("window.__sent.length = 0")
+    page.fill("#mlPin0", "48")
+    page.press("#mlPin0", "Enter")
+    assert _sent(page) == []
+    page.fill("#mlPin0", "4821")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": DEV[:1]}})  # 같은 목록이 다시 와도
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ, {"secret": "FF", "ip": "192.0.2.9"}], "clients": DEV[:1]}})  # 요청이 늘어도
+    assert page.input_value("#mlPin0") == "4821"  # 넣던 PIN 은 남음
+    page.press("#mlPin0", "Enter")
+    assert _sent(page) == [{"ml": "pair", "secret": REQ["secret"], "pin": "4821"}]
+    assert page.text_content("#mlMsg").startswith("PIN sent.")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV}})
+    assert page.text_content("#mlMsg") == "Device paired." and page.text_content("#mlSum") == "2"
+    assert page.evaluate("[...mlList.children].map((li) => li.firstChild.textContent)") == [
+        "Device 1 · …4253", "Device 2 · …2620 · streaming (192.0.2.7)"]
+    fit = page.evaluate("""() => { const d = settingsDlg.getBoundingClientRect();
+      return settingsDlg.scrollWidth <= settingsDlg.clientWidth && [...pageMoonlight.querySelectorAll('button, input')].every((b) => {
+        const r = b.getBoundingClientRect(); return r.height >= 44 && r.right <= d.right; }); }""")
+    assert fit
+
+    page.evaluate("window.__sent.length = 0")
+    page.click("#mlList li:nth-child(2) button")
+    assert page.text_content("#modeTitle") == "Unpair Device 2 · …2620?"
+    page.click("#modeDlg [value=cancel]")
+    page.wait_for_function("!modeDlg.open")
+    page.wait_for_timeout(50)
+    assert _sent(page) == []
+    page.click("#mlList li:nth-child(2) button")
+    page.click("#modeOk")
+    page.wait_for_function("window.__sent.length > 0")  # dialog 의 close 이벤트는 비동기
+    assert _sent(page) == [{"ml": "unpair", "id": DEV[1]["id"]}]
+    page.evaluate(RAW, {"ml": {"ok": False, "pending": [], "clients": []}})
+    assert page.text_content("#mlMsg").startswith("The Moonlight host (Wolf) is not answering.")
+    ctx.close()
+
+
+def test_moonlight_pairing_hidden_from_links(browser, base):
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 844, "height": 390}, locale="ko-KR")
+    page.wait_for_timeout(300)
+    page.evaluate(STATUS, {**ST, "role": "seat", "own": 0, "moonlight": True})
+    page.click("#settingsBtn")
+    assert not page.is_visible("#navMoonlight")
+    ctx.close()

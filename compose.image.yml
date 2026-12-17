@@ -61,7 +61,7 @@ services:
     restart: unless-stopped   # mediamtx 준비 전이거나 캡처가 끊기면 재시도
 
   # --- Moonlight 로 연결(선택): COMPOSE_PROFILES=moonlight 로 켬 (docs/configuration.md) ---
-  # Moonlight 호스트. 인코더의 RTSP 를 받아 다시 인코딩해 보냄. 포트 47984·47989·48010/tcp, 47998~48000·48010/udp
+  # Moonlight 호스트. 인코더의 RTSP 를 받아 다시 인코딩해 보냄. 포트 47984·47989·48010/tcp, 47999·48100·48200/udp
   wolf:
     profiles: [moonlight]
     image: ghcr.io/games-on-whales/wolf:stable@sha256:1e90e85a0527ea399e239efc9a1331d7fd702045c8540ec8cf0c816fdf090aa8

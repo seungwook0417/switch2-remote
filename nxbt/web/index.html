@@ -242,6 +242,11 @@
   .link-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a; font-size: 13px; }
   .link-row > span { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .link-row .action-btn { width: auto; flex: none; }
+  .ml-pin { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ml-pin label { flex: 1 1 200px; overflow-wrap: anywhere; }
+  .ml-pin input { box-sizing: border-box; inline-size: 7em; min-block-size: 44px; padding: 8px 10px; border: 1px solid #555; border-radius: 8px;
+    background: #111; color: #fff; font: 16px ui-monospace, monospace; letter-spacing: .2em; }
+  .ml-label { margin: 6px 0 0; font-size: 13px; color: #ddd; }
   .link-text { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; padding: 8px 10px; border: 1px solid #555; border-radius: 8px; background: #111; color: #ddd; font: 12px ui-monospace, monospace; }
   /* 진단: 한 줄에 상태(글자 + 색) · 이름 · 값, 문제일 때만 아래에 해결 힌트 */
   .diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -546,6 +551,11 @@
         <span id="linksSum" class="nav-row-val"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <button type="button" class="action-btn nav-row" data-page="pageMoonlight" id="navMoonlight" data-admin hidden>
+        <span data-i18n="secMoonlight">Moonlight 페어링</span>
+        <span id="mlSum" class="nav-row-val"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
       <button type="button" class="action-btn nav-row" data-page="pageDiag" data-admin>
         <span data-i18n="secDiag">진단</span>
         <span id="diagSum" class="nav-row-val"></span>
@@ -718,6 +728,14 @@
       <select id="linkKindSel" name="linkKind"></select>
     </div>
     <button id="linkAddBtn" type="button" class="action-btn" data-i18n="linkAdd">링크 만들기</button>
+  </fieldset>
+  <fieldset id="pageMoonlight" class="page">
+    <legend data-i18n="secMoonlight">Moonlight 페어링</legend>
+    <p class="slot-hint" data-i18n="mlHint">Moonlight 앱에서 이 서버를 고르면 PIN 4자리가 나옵니다. 그 요청이 아래에 뜨면 PIN 을 넣으세요.</p>
+    <ul id="mlPending" class="diag-list"></ul>
+    <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
+    <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>
+    <ul id="mlList" class="diag-list" aria-labelledby="mlPairedLabel"></ul>
   </fieldset>
   <fieldset id="pageDiag" class="page">
     <legend data-i18n="secDiag">진단</legend>

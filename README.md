@@ -32,6 +32,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
 - **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
 - **Play away from home**: works over Tailscale, or without it by forwarding a port or using a STUN/TURN server (`ICE_URL`, `PUBLIC_HOST`). See [Remote access](#remote-access).
+- **Moonlight, if you prefer an app**: an optional compose profile adds a Moonlight host, so the native [Moonlight](https://moonlight-stream.org) clients connect with PIN pairing. See [Connect with Moonlight](docs/configuration.md#connect-with-moonlight-optional).
 - **Stats and Diagnostics**: a stats overlay, plus a Diagnostics screen that checks every part of the setup and shows delay in ms.
 
 ## Screenshots
@@ -101,7 +102,7 @@ docker compose up -d --build --remove-orphans
 The step-by-step guides are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki) ([Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation), [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide)). The reference pages live in this repository:
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
-- [Configuration](docs/configuration.md): environment variables, volumes, ports, HTTPS, access from outside your home, access token, links for friends, encoding without an Intel GPU
+- [Configuration](docs/configuration.md): environment variables, volumes, ports, HTTPS, access from outside your home, connecting with Moonlight, access token, links for friends, encoding without an Intel GPU
 - [Troubleshooting](docs/troubleshooting.md) and [Measuring latency](docs/latency.md)
 - [Architecture](docs/architecture.md): services, NXBT patches, file layout
 
@@ -156,6 +157,16 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 > There is no login by default. Anyone who can reach port `8080` can watch the screen and send inputs. Keep it on a trusted LAN or a private tailnet, and do not expose the port to the internet. An optional [access token](docs/configuration.md#access-token-optional) limits access to devices that know it.
 
 Reverse proxy setup and the full security notes are in [Configuration](docs/configuration.md#https-optional). Without Tailscale, set `ICE_URL` (a STUN or TURN server) and `PUBLIC_HOST` as described in [Access from outside your home](docs/configuration.md#access-from-outside-your-home).
+
+### Connect with Moonlight
+
+The [Moonlight](https://moonlight-stream.org) apps can connect too. It is optional and the browser keeps working next to it.
+
+1. Add `COMPOSE_PROFILES=moonlight` to `.env` and run `docker compose up -d`. This starts a Moonlight host ([Wolf](https://github.com/games-on-whales/wolf)) and an input bridge.
+2. Add the host in Moonlight. It shows a 4-digit PIN.
+3. Enter the PIN in the web app under **Settings → Moonlight Pairing**, then start the app **Switch 2**.
+
+Use it on your LAN or over Tailscale only, and do not forward its ports (`47984`, `47989`, `48010/tcp`; `47999`, `48100`, `48200/udp`) on your router. Compared with the browser, HD rumble becomes two-motor rumble, there is no touch controller of ours, and devices pair with a PIN instead of opening a link. Details are in [Connect with Moonlight](docs/configuration.md#connect-with-moonlight-optional).
 
 ## Latency
 

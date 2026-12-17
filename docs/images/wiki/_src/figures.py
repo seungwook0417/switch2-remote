@@ -783,12 +783,54 @@ def fig_trouble(lang):
     return f
 
 
+def fig_moonlight(lang):
+    f = Fig("moonlight", 1200, 480, lang, f_t(lang, "Connect with Moonlight", "Moonlight 로 연결"),
+            f_t(lang, "Four steps: turn on the compose profile moonlight, add the host in the Moonlight app, which shows a 4-digit PIN, enter the PIN in Settings, Moonlight Pairing, then start the app Switch 2. Below, the path: the Moonlight app sends gamepad input to wolf, moonlight-bridge passes it to nxbt, and nxbt sends it to the Switch 2 over Bluetooth. Video and sound go from the encoder through wolf to the Moonlight app.",
+                "네 단계: compose 프로필 moonlight 를 켜고, Moonlight 앱에서 호스트를 추가하면 PIN 4자리가 나오고, 설정 → Moonlight 페어링에 PIN 을 넣은 뒤, 앱 Switch 2 를 시작합니다. 아래는 경로: Moonlight 앱이 패드 입력을 wolf 로 보내고, moonlight-bridge 가 nxbt 로 넘기고, nxbt 가 블루투스로 Switch 2 에 보냅니다. 영상과 소리는 인코더에서 wolf 를 거쳐 Moonlight 앱으로 갑니다."))
+    t = f.t
+    f.steps_css(4, 1.6)
+    steps = [(t("Turn on the profile", "프로필 켜기"), "COMPOSE_PROFILES=moonlight", True),
+             (t("Add the host", "호스트 추가"), t("Moonlight shows a 4-digit PIN", "Moonlight 에 PIN 4자리가 나옴"), False),
+             (t("Enter the PIN", "PIN 넣기"), t("Settings → Moonlight Pairing", "설정 → Moonlight 페어링"), False),
+             (t("Start “Switch 2”", "“Switch 2” 시작"), t("with a gamepad plugged in", "패드를 연결한 채로"), False)]
+    for i, (a, b, mono) in enumerate(steps):
+        x = 30 + i * 288
+        f.rect(x, 30, 276, 110, f"node st{i}")
+        f.num(x + 32, 66, i + 1)
+        f.text(x + 60, 72, a, "b", 17)
+        f.text(x + 22, 114, b, "mut m" if mono else "mut", 15 if mono else 16)
+        if i < 3:
+            f.flow(f"M{x+278} 85H{x+286}", "h", animate=False, marker=False)
+    f.text(30, 190, t("What runs", "동작 경로"), "b", 22)
+    f.laptop(40, 232, 130)
+    f.pad(66, 330, .32)
+    f.text(105, 404, "Moonlight", "c b", 17)
+    for x, name, sub in ((300, "wolf", t("Moonlight host", "Moonlight 호스트")), (560, "moonlight-bridge", t("gamepad → seat", "패드 → 자리")),
+                         (820, "nxbt", t("Bluetooth controller", "블루투스 컨트롤러"))):
+        f.box(x, 250, 200, 90, name, (sub,), tsize=18, ssize=15, mono_title=True)
+    f.console(1070, 250, 100)
+    f.text(1120, 352, "Switch 2", "c b", 17)
+    f.flow("M186 276H292", "i")
+    f.flow("M292 314H186", "v")
+    f.text(239, 264, t("input", "입력"), "c ci", 14)
+    f.text(239, 338, t("video, sound", "영상 · 소리"), "c cv", 14)
+    f.flow("M502 295H552", "i")
+    f.flow("M762 295H812", "i")
+    f.flow("M1022 295H1062", "i")
+    f.box(300, 384, 200, 56, "encoder", (), tsize=17, mono_title=True)
+    f.flow("M400 384V346", "v")
+    f.text(412, 370, "RTSP", "cv m", 14)
+    f.lines(560, 400, [t("Rumble comes back the same way. The browser keeps working next to it.", "진동은 같은 길로 돌아옵니다. 브라우저 접속도 그대로 함께 됩니다."),
+                       t("Use it on your LAN or Tailscale only. Do not forward these ports on your router.", "집 안 네트워크나 Tailscale 에서만 쓰고, 공유기에서 포트를 열지 마세요.")], "mut", 15)
+    return f
+
+
 def f_t(lang, en, ko):
     return ko if lang == "ko" else en
 
 
 FIGS = [fig_hardware, fig_install, fig_pairing, fig_access, fig_playscreen, fig_touch, fig_keyboard, fig_gamepad,
-        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_types, fig_trouble]
+        fig_rumble, fig_quality, fig_latency, fig_wake, fig_links, fig_seats, fig_types, fig_trouble, fig_moonlight]
 
 if __name__ == "__main__":
     for fn in FIGS:

@@ -4,7 +4,10 @@
 
 ### Moonlight
 - Connect with [Moonlight](https://moonlight-stream.org) as well as the browser (optional, off by default): the compose profile `moonlight` adds [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host and a small input bridge. Wolf reads the encoder's existing RTSP stream, so the capture card is still opened once, and the browser path is unchanged
-- `moonlight-bridge` reads the gamepad Wolf creates for each Moonlight controller and sends it to seat 1 the same way a browser does. Buttons map by position, rumble comes back as two-motor rumble, and a DualSense-type pad's gyro and accelerometer drive the Switch motion controls. It connects as an admin when `TOKEN` is set
+- `moonlight-bridge` reads the gamepad Wolf creates for each Moonlight controller and sends it to a seat the same way a browser does: each controller takes the first free seat, up to the number of Bluetooth adapters. Buttons map by position, rumble comes back as two-motor rumble, and a DualSense-type pad's gyro and accelerometer drive the Switch motion controls. It connects as an admin when `TOKEN` is set
+- Settings → Moonlight Pairing (admin only, shown when the profile is on): enter the PIN from the Moonlight app, see paired devices, and unpair one. It talks to Wolf's API through a socket in the `config` volume
+- Joy-Con seats work from Moonlight as they do from a browser gamepad: the bridge sends the Pro layout and the server turns it sideways
+- Docs: [Connect with Moonlight](docs/configuration.md#connect-with-moonlight-optional) with ports, the Tailscale/LAN-only warning, and what differs from the browser; a connection figure for the Wiki
 
 ### Web app
 - Settings → Keyboard shows the key mapping as a keyboard picture instead of a long table: each key carries the Switch button it sends, colored by group as in the Wiki figure, and it follows Button remapping. On narrow screens only the picture scrolls sideways

@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 영상 캡처 장치 (컨테이너에도 이 장치가 들어감) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA 오디오 캡처 장치 (`arecord -l`로 확인) |
-| `VAAPI_DEVICE` | `encoder` | `/dev/dri/renderD128` | Intel VAAPI 하드웨어 H.264 인코딩용 DRM 렌더 노드 |
+| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI 하드웨어 H.264 인코딩용 DRM 렌더 노드 |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 캡처 픽셀 포맷: `auto`(1080p60 기준 `nv12` → `yuyv422` → `mjpeg` 자동 감지 후 캐시) 또는 `nv12`·`yuyv422`·`mjpeg` 강제 지정 |
 | `HOST` | `nxbt` | `0.0.0.0` | 브리지 바인드 주소. 로컬 리버스 프록시나 Tailscale만 쓰려면 `127.0.0.1` |
 | `PORT` | `nxbt` | `8080` | PWA, WebSocket(`/ws`), WHEP 프록시(`/whep`) 포트 |
@@ -18,6 +18,7 @@
 | `PUBLIC_HOST` | `mediamtx` | (없음) | `8189/udp`를 호스트로 포트포워딩할 때 공유기의 공인 IP 주소나 DNS 이름 |
 | `PAIR` | `nxbt` | (없음) | `1`로 설정하면 저장된 Switch 주소를 무시하고 페어링 대기 |
 | `SLOTS` | `nxbt` | `4` | 최대 자리 수 (블루투스 어댑터당 1자리) |
+| `COMPOSE_PROFILES` | Docker Compose | (없음) | `moonlight` 로 두면 `wolf` 와 `moonlight-bridge` 도 함께 시작. [Moonlight 로 연결](#moonlight-로-연결-선택) 참고 |
 
 ## 볼륨 및 포트
 
@@ -79,6 +80,56 @@ Intel VAAPI 대신 CPU로 인코딩하려면(미검증, CPU 사용량과 지연 
 같은 `ICE_URL`을 브라우저, `mediamtx`(영상), 브리지(입력)가 함께 씁니다. 브라우저는 TURN 비밀번호를 포함한 이 값을 `/ice`에서 받고, `/ice`는 접속 토큰과 Origin 검사를 통과한 요청에만 답합니다. TURN 비밀번호를 정했다면 `TOKEN`도 반드시 정하세요. 토큰이 없으면 페이지를 열 수 있는 누구나 비밀번호를 읽을 수 있습니다.
 
 Cloudflare Realtime TURN은 지원하지 않습니다. 자격 증명이 만료되어 API로 다시 발급받아야 하는데, `ICE_URL`은 고정된 자격 증명 하나이고 `mediamtx`는 시작할 때만 읽기 때문입니다.
+
+## Moonlight 로 연결 (선택)
+
+브라우저 대신 [Moonlight](https://moonlight-stream.org) 앱(Windows, macOS, Linux, Android, iOS, Apple TV, Steam Deck)으로도 플레이할 수 있습니다. 기본은 꺼져 있고, 켜도 브라우저 접속은 그대로 함께 됩니다.
+
+<img src="images/wiki/fig-moonlight.ko.svg" alt="Moonlight 로 연결하는 네 단계와, Moonlight 앱에서 wolf, moonlight-bridge, nxbt 를 거쳐 Switch 2 로 가는 경로" width="100%">
+
+compose 프로필 `moonlight` 를 켜면 서비스 두 개가 더 뜹니다.
+
+| 서비스 | 역할 |
+|---|---|
+| `wolf` | Moonlight 호스트인 [Wolf](https://github.com/games-on-whales/wolf). 인코더의 RTSP 영상을 받아 Moonlight 세션마다 다시 인코딩하고, Moonlight 컨트롤러마다 호스트에 가상 패드를 만듭니다 |
+| `moonlight-bridge` | 그 가상 패드를 읽어 브라우저와 같은 방식으로 `nxbt` 에 보냅니다. 스위치의 진동은 패드로 돌려보냅니다 |
+
+### 켜는 법
+
+1. 호스트에 `/dev/uinput` 과 `/dev/uhid` 가 있는지 확인합니다(없으면 `sudo modprobe uinput uhid`). `wolf` 도 인코더처럼 Intel GPU(`VAAPI_DEVICE`)를 씁니다.
+2. compose 파일 옆 `.env` 에 `COMPOSE_PROFILES=moonlight` 를 넣고 평소대로 시작합니다: `docker compose up -d` (소스에서 빌드하면 `--build` 추가). 이 줄이 없으면 아무것도 달라지지 않습니다.
+3. Moonlight 에서 호스트를 추가합니다. 같은 LAN 이면 **Switch 2** 가 저절로 보이고, 아니면 호스트의 LAN 주소나 Tailscale 주소를 넣습니다. Moonlight 에 PIN 4자리가 나옵니다.
+4. 웹 앱에서 **설정 → Moonlight 페어링**을 엽니다. 몇 초 안에 요청이 뜹니다. PIN 을 넣고 **페어링**을 누릅니다.
+5. Moonlight 에서 앱 **Switch 2** 를 시작합니다.
+
+**설정 → Moonlight 페어링**에는 페어링된 기기 목록도 있고, 거기서 해제할 수 있습니다. 관리자에게만 보입니다(`TOKEN` 이 없으면 모두).
+
+### 포트
+
+| 포트 | 용도 |
+|---|---|
+| `47984/tcp`, `47989/tcp` | 페어링과 앱 목록(HTTPS, HTTP) |
+| `48010/tcp` | 세션 설정(RTSP) |
+| `47999/udp` | 제어와 입력 |
+| `48100/udp`, `48200/udp` | 영상, 소리 |
+
+> [!WARNING]
+> Moonlight 는 집 안 네트워크(LAN)나 Tailscale 에서만 쓰세요. 공유기에서 이 포트들을 포트포워딩하지 마세요. `wolf` 는 호스트의 모든 인터페이스에서 받습니다. `TOKEN` 과 관전 · 자리 링크는 Moonlight 에 적용되지 않습니다. 페어링된 기기는 해제할 때까지 보고 조작할 수 있습니다.
+
+### 브라우저와 달라지는 점
+
+| | 브라우저 | Moonlight |
+|---|---|---|
+| 접속 | 주소, 선택 `TOKEN`, 관전 · 자리 링크 | 기기마다 PIN 페어링. 관전만 하는 방식은 없음 |
+| 입력 | 패드, 화면 컨트롤러, 키보드 | 패드만. Moonlight 의 화면 컨트롤러는 패드로 동작하고, 키보드와 마우스는 스위치로 가지 않음 |
+| 버튼 | 위치 기준, 버튼 바꾸기 가능 | 위치 기준(아래쪽 버튼 → B), 버튼 바꾸기 없음. 캡처는 패드가 Nintendo 종류로 잡힐 때만 |
+| 진동 | 지원하는 폰 · 패드에서 HD 진동 | 모터 2개 진동(저 · 고주파 세기)으로 근사 |
+| 모션 | 폰 · 태블릿 기울이기 | Moonlight 가 모션 센서를 알려 주는 패드(DualSense 등)의 자이로. 실험적: 축 방향은 아직 실제 패드로 확인하지 못함 |
+| 자리 | 직접 고름 | 컨트롤러마다 빈 자리부터 차례로, 블루투스 어댑터 수까지. 다 차 있으면 한 자리를 같이 씀 |
+| 영상 | 설정의 화질 프리셋 | Moonlight 설정의 해상도 · 프레임 · 비트레이트. H.264 는 확인했고, HEVC · AV1 은 GPU 에 따라 다르며 확인하지 않음. `wolf` 가 한 번 더 인코딩하므로 설정의 프리셋이 여전히 상한 |
+| 깨우기, 스위치 페어링, 설정 | 페이지에서 | 그대로 페이지에서 |
+
+`wolf` 는 인증서와 페어링된 기기를 `wolf` 볼륨에 두고, 페어링 화면이 쓰는 API 소켓을 `/config/wolf.sock` 에 엽니다. 처음부터 다시 하려면 볼륨을 지웁니다: `docker compose down` 뒤 `docker volume rm <프로젝트>_wolf`.
 
 ## 보안 주의
 
