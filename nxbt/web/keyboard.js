@@ -233,12 +233,70 @@
           dir.textContent = hint;
           item.appendChild(dir);
         }
-        td.appendChild(item);
+        td.append(item, ' ');  // 표가 화면에 없어 여백 CSS 도 없음: 읽을 때 키 이름이 붙지 않게
       }
       tr.append(th, td);
       frag.appendChild(tr);
     }
     kbdMapBody.replaceChildren(frag);
+    renderKeyFigure();
+  }
+
+  // 키보드 그림: 배열·표시·색 묶음은 Wiki 의 fig-keyboard(docs/images/wiki/_src/figures.py)와 같고, 버튼 재지정을 따라감
+  const U = 58;
+  const GAP = 6;
+  const caps = (s) => [...s].map((c) => [(c < 'A' ? 'Digit' : 'Key') + c, c]);
+  const FIG_ROWS = [
+    [['Backquote', '`'], ...caps('1234567890'), ['Minus', '-'], ['Equal', '='], ['Backspace', 'Bksp', 1.9]],
+    [['Tab', 'Tab', 1.5], ...caps('QWERTYUIOP'), ['BracketLeft', '['], ['BracketRight', ']']],
+    [['CapsLock', 'Caps', 1.75], ...caps('ASDFGHJKL'), ['Semicolon', ';'], ['Quote', "'"], ['Enter', 'Enter', 2.15]],
+    [['ShiftLeft', 'Shift', 2.25], ...caps('ZXCVBNM'), ['Comma', ','], ['Period', '.'], ['Slash', '/']],
+  ];
+  const FIG_NAV = [
+    ['Home', 'Home', 966, 0, 96], ['End', 'End', 1068, 0, 96],
+    ['ArrowUp', '↑', 1036, 128], ['ArrowLeft', '←', 972, 192], ['ArrowDown', '↓', 1036, 192], ['ArrowRight', '→', 1100, 192],
+  ];
+  const MARK = { DPAD_UP: '↑', DPAD_LEFT: '←', DPAD_DOWN: '↓', DPAD_RIGHT: '→', LS: 'L3', RS: 'R3', PLUS: '+', MINUS: '−', CAPTURE: 'CAP' };
+  const GROUP = { A: 'h', B: 'h', X: 'h', Y: 'h', L: 'r', R: 'r', ZL: 'r', ZR: 'r', LS: 'i', RS: 'i' };
+  // 그 키가 맡은 것: [표시, 색 묶음]. 맡은 것이 없으면 undefined
+  function keyMark(code) {
+    if (STICK_CODES.has(code)) return [code.startsWith('Key') ? 'LS' : 'RS', 'i'];
+    if (code === SHAKE_CODE) return ['~', 'r'];
+    if (SLOT_CYCLE_MAP[code]) return [SLOT_CYCLE_MAP[code] < 0 ? '◀' : '▶', 'm'];
+    const btn = BUTTON_MAP[code];
+    if (btn) return [MARK[btn] ?? btn, btn.startsWith('DPAD') ? 'v' : GROUP[btn] ?? 'm'];
+  }
+  const svgEl = (tag, attrs, text = '') => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.textContent = text;
+    return el;
+  };
+  const kbdFig = document.getElementById('kbdFig');
+  function renderKeyFigure() {
+    if (!kbdFig) return;
+    const frag = document.createDocumentFragment();
+    const drawn = new Set();
+    const key = (code, cap, x, y, w = U) => {
+      const m = keyMark(code);
+      drawn.add(code);
+      frag.append(svgEl('rect', { x, y, width: w, height: U, rx: 8, class: m ? 'on' : '' }), svgEl('text', { x: x + 8, y: y + 19 }, cap));
+      if (m) frag.append(svgEl('text', { x: x + w / 2, y: y + 46, class: `mk kc-${m[1]}`, 'data-code': code }, m[0]));
+    };
+    FIG_ROWS.forEach((row, r) => {
+      let x = 0;
+      for (const [code, cap, units = 1] of row) {
+        const w = units * U + (units - 1) * GAP;
+        key(code, cap, x, r * (U + GAP), w);
+        x += w + GAP;
+      }
+    });
+    for (const [code, cap, x, y, w] of FIG_NAV) key(code, cap, x, y, w);
+    kbdFig.replaceChildren(frag);
+    // 그림에 없는 키(Space · F1 등)로 재지정한 버튼은 그림 아래 한 줄로
+    const other = Object.keys(BUTTON_MAP).filter((c) => !drawn.has(c)).map((c) => `${keyLabel(c)} = ${keyMark(c)[0]}`);
+    document.getElementById('kbdMapOther').hidden = !other.length;
+    document.getElementById('kbdMapOtherList').textContent = other.join(' · ');
   }
   renderKeyTable();
 
