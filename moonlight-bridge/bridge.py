@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 # linux/input-event-codes.h 값(커널 ABI 라 바뀌지 않음). evdev 없이도 테스트가 돌도록 숫자로 둠
 EV_SYN, EV_KEY, EV_ABS, EV_FF = 0x00, 0x01, 0x03, 0x15
+SYN_DROPPED = 3
 ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y = 0, 1, 2, 3, 4, 5, 16, 17
 FF_RUMBLE = 0x50
 # 버튼은 글자가 아니라 위치로 옮김: 아래쪽 버튼(BTN_SOUTH, Xbox A · PS ✕) → Switch 의 아래쪽 버튼 B
@@ -56,9 +57,7 @@ class Pad:
     def __init__(self, dev, name, uniq, absinfo=(), held=()):
         self.dev, self.name, self.uniq = dev, name, uniq
         self.keymap = XBOX_KEYS if "X-Box" in name else KEYS
-        self.rng = {c: a[:2] for c, a in dict(absinfo).items()}  # {ABS 코드: (최소, 최대)}
-        self.abs = {c: a[3] for c, a in dict(absinfo).items()}   # 붙을 때 이미 눌려 있던 것부터 시작
-        self.keys = {self.keymap[k] for k in held if k in self.keymap}
+        self.sync(dict(absinfo), held)
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
         self.task = self.motion_task = None
         self.motion_path = None   # 짝인 모션 장치
@@ -68,6 +67,16 @@ class Pad:
         self.rumble_at = 0.0
         self.dirty = asyncio.Event()
         self.rumble_evt = asyncio.Event()
+
+    def sync(self, absinfo, held):
+        """장치의 지금 상태로 맞춤: 붙을 때(이미 눌려 있던 것)와 커널이 이벤트를 버렸을 때."""
+        self.rng = {c: a[:2] for c, a in absinfo.items()}  # {ABS 코드: (최소, 최대)}
+        self.abs = {c: a[3] for c, a in absinfo.items()}
+        self.keys = {self.keymap[k] for k in held if k in self.keymap}
+
+    def sync_motion(self, absinfo, held=()):
+        self.motion_res = {c: a[2] for c, a in absinfo.items()}
+        self.motion_val = {c: a[3] for c, a in absinfo.items()}
 
     def feed(self, etype, code, value):
         if etype == EV_KEY and code in self.keymap:
@@ -118,6 +127,7 @@ class Pad:
         want = self.want
         if want == self.have:
             return
+        self.have = None  # 중간에 실패하면 다음 요청 때 다시 함
         try:
             if self.fx is not None:
                 self.dev.erase_effect(self.fx)  # 재생 중인 효과는 지우면 멈춤
@@ -125,9 +135,9 @@ class Pad:
             if any(want):
                 self.fx = self.dev.upload_effect(make_effect(*want))
                 self.dev.write(EV_FF, self.fx, 1)
-        except OSError:
-            pass  # 패드가 빠지는 중이거나 진동이 없는 패드
-        self.have = want
+            self.have = want
+        except (OSError, ValueError):
+            pass  # 패드가 빠지는 중(닫힌 장치는 ValueError)이거나 진동이 없는 패드
 
 
 class Bridge:
@@ -139,6 +149,7 @@ class Bridge:
         self.ws = None
         self.seq = 0
         self.claimed = None
+        self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
     # --- 장치 ---
     def pick_seat(self, pad):
@@ -176,10 +187,9 @@ class Bridge:
                     dev, absinfo, _ = self.open_dev(path)
                 except OSError:
                     return
-                pad.motion_res = {c: a[2] for c, a in absinfo.items()}
-                pad.motion_val = {c: a[3] for c, a in absinfo.items()}
+                pad.sync_motion(absinfo)
                 pad.motion_path = path
-                pad.motion_task = asyncio.create_task(self.read(dev, pad.feed_motion, pad.dirty))
+                pad.motion_task = asyncio.create_task(self.read(dev, pad.feed_motion, pad.sync_motion, pad.dirty))
                 log(f"모션 연결: {name} ({path})")
                 return
 
@@ -195,11 +205,13 @@ class Bridge:
             pad.motion_path = None
             await self.send(pad)
 
-    async def read(self, dev, feed, dirty):
+    async def read(self, dev, feed, sync, dirty):
         """장치 이벤트를 상태에 반영. 장치가 사라지면(OSError) 끝남."""
         try:
             async for ev in dev.async_read_loop():
                 if ev.type == EV_SYN:
+                    if ev.code == SYN_DROPPED:  # 놓친 이벤트(버튼 떼기 등)가 있음: 장치에서 다시 읽음
+                        sync(*self.dev_state(dev))
                     dirty.set()
                 else:
                     feed(ev.type, ev.code, ev.value)
@@ -214,7 +226,7 @@ class Bridge:
 
     async def run_pad(self, pad):
         """바뀔 때마다, 안 바뀌어도 KEEPALIVE_SEC 마다 입력을 보냄. 장치가 사라지면 끝나고 다음 scan 이 정리함."""
-        reader = asyncio.create_task(self.read(pad.dev, pad.feed, pad.dirty))
+        reader = asyncio.create_task(self.read(pad.dev, pad.feed, pad.sync, pad.dirty))
         rumbler = asyncio.create_task(self.rumble_loop(pad))
         try:
             while not reader.done():
@@ -223,6 +235,8 @@ class Bridge:
                 except asyncio.TimeoutError:
                     pass
                 pad.dirty.clear()
+                if reader.done():  # 빠진 패드의 마지막 상태를 다시 보내지 않음 (scan 이 중립을 보냄)
+                    break
                 if any(pad.want) and time.monotonic() - pad.rumble_at > RUMBLE_HOLD_SEC:
                     pad.set_rumble(0, 0)
                 await self.send(pad)
@@ -247,8 +261,8 @@ class Bridge:
     async def _send(self, msg):
         try:
             await self.ws.send_str(json.dumps(msg))
-        except (ConnectionError, RuntimeError, AttributeError):
-            pass  # 끊기는 중: serve 가 다시 붙음
+        except Exception:  # 끊기는 중(aiohttp 버전마다 예외가 다름): serve 가 다시 붙음
+            pass
 
     async def claim(self):
         """맡은 자리를 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
@@ -294,7 +308,10 @@ class Bridge:
     async def run(self):
         server = asyncio.create_task(self.serve())
         while not server.done():
-            await self.scan()
+            try:
+                await self.scan()
+            except Exception as e:  # 장치 하나의 문제로 브리지 전체가 죽지 않게
+                log(f"장치 확인 실패: {e!r}")
             await asyncio.sleep(SCAN_SEC)
         await server
 
@@ -305,9 +322,9 @@ def list_inputs():
     for name_path in glob.glob("/sys/class/input/event*/device/name"):
         base = os.path.dirname(name_path)
         try:
-            with open(name_path) as f:
+            with open(name_path, errors="replace") as f:
                 name = f.read().strip()
-            with open(base + "/uniq") as f:
+            with open(base + "/uniq", errors="replace") as f:
                 uniq = f.read().strip()
         except OSError:
             continue
@@ -315,11 +332,16 @@ def list_inputs():
     return out
 
 
+def dev_state(dev):
+    """→ ({ABS 코드: (최소, 최대, 해상도, 지금 값)}, 눌린 키 코드들)"""
+    absinfo = {c: (a.min, a.max, a.resolution, a.value) for c, a in dev.capabilities(absinfo=True).get(EV_ABS, [])}
+    return absinfo, dev.active_keys()
+
+
 def open_dev(path):
     import evdev
     dev = evdev.InputDevice(path)
-    absinfo = {c: (a.min, a.max, a.resolution, a.value) for c, a in dev.capabilities(absinfo=True).get(EV_ABS, [])}
-    return dev, absinfo, dev.active_keys()
+    return (dev, *dev_state(dev))
 
 
 def nxbt_url(env):

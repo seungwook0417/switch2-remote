@@ -101,12 +101,12 @@ configs:
     content: |
       if [ ! -f "$$WOLF_CFG_FILE" ]; then
         # Wolf 를 잠깐 띄워 기본 설정(인코더 파이프라인 · 호스트 uuid)을 받고, 기본 앱들을 "Switch 2" 하나로 바꿈
-        mkdir -p "$$WOLF_CFG_FOLDER"
+        mkdir -p "$$WOLF_CFG_FOLDER"; rm -f /tmp/wolf.toml
         WOLF_CFG_FOLDER=/tmp WOLF_CFG_FILE=/tmp/wolf.toml WOLF_SOCKET_PATH=/tmp/wolf.sock /wolf/wolf >/dev/null 2>&1 &
         for _ in $$(seq 50); do [ -s /tmp/wolf.toml ] && break; sleep 0.2; done
-        sleep 1; kill $$! || true; wait || true
+        sleep 1; kill -9 $$! || true; wait || true
         [ -s /tmp/wolf.toml ] || { echo "switch2-remote: Wolf 기본 설정을 받지 못함"; exit 1; }
-        { sed -e 's/^hostname = .*/hostname = "Switch 2"/' -e '/^\[\[profiles\]\]/,/^\[gstreamer/{/^\[gstreamer/!d}' /tmp/wolf.toml; cat <<'EOF'
+        { sed -e 's/^hostname = .*/hostname = "Switch 2"/' -e '/^\[\[profiles\]\]/,/^\[gstreamer/{/^\[gstreamer/!d}' /tmp/wolf.toml && cat <<'EOF'
 
       [[profiles]]
       id = "moonlight-profile-id"
@@ -126,5 +126,5 @@ configs:
       [profiles.apps.audio]
       source = "rtspsrc location=rtsp://127.0.0.1:8554/switch latency=0 protocols=tcp ! rtpopusdepay ! opusdec"
       EOF
-        } > "$$WOLF_CFG_FILE.new" && mv "$$WOLF_CFG_FILE.new" "$$WOLF_CFG_FILE"
+        } > "$$WOLF_CFG_FILE.new" && mv "$$WOLF_CFG_FILE.new" "$$WOLF_CFG_FILE" || { echo "switch2-remote: Wolf 설정을 만들지 못함"; exit 1; }
       fi

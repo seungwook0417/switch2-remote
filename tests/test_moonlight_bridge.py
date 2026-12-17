@@ -109,6 +109,25 @@ def test_hat_and_analog_triggers_become_buttons():
     assert p.snapshot()["b"] == ["DPAD_DOWN", "DPAD_LEFT", "ZL"]
 
 
+def test_dropped_events_resync_from_device():
+    """커널이 이벤트를 버리면(SYN_DROPPED) 떼는 이벤트를 놓쳤을 수 있음: 장치의 지금 상태로 다시 맞춤."""
+    async def run():
+        dev = FakeDev()
+        inputs = [("/dev/input/event7", DS_NAME, "")]
+        br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, [])})
+        br.dev_state = lambda d: (XBOX, [0x130])  # 장치에는 B 만 눌려 있음
+        await br.scan()
+        dev.put((B.EV_KEY, 0x131, 1), (B.EV_ABS, B.ABS_X, 32767))
+        await asyncio.sleep(0.05)
+        assert br.ws.sent[-1]["b"] == ["A"] and br.ws.sent[-1]["l"] == [100, 0]
+        dev.q.put_nowait(Ev(type=B.EV_SYN, code=B.SYN_DROPPED, value=0))
+        await asyncio.sleep(0.05)
+        assert br.ws.sent[-1]["b"] == ["B"] and br.ws.sent[-1]["l"] == [0, 0]
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
 def test_dualsense_stick_range_centres_on_zero():
     p = pad({B.ABS_X: (0, 255, 0, 128), B.ABS_Y: (0, 255, 0, 128)})
     assert p.snapshot()["l"] == [0, 0]
@@ -202,7 +221,17 @@ def test_rumble_plays_updates_and_stops():
 
         br.on_message({"lh": [0.2, 0], "s": 0})  # nxbt 가 멈춤을 못 보내고 끊겨도 스스로 멈춤
         await asyncio.sleep(B.RUMBLE_HOLD_SEC + B.KEEPALIVE_SEC * 2.5)
-        assert dev.calls[-1] == ("erase", 7)
+        assert dev.calls[3:] == [("upload", (13107, 0)), ("write", B.EV_FF, 7, 1), ("erase", 7)]
+
+        dev.erase_effect = lambda fx: (_ for _ in ()).throw(OSError(5, "I/O error"))  # 멈춤이 실패하면
+        br.on_message({"lh": [0.2, 0], "s": 0})
+        await asyncio.sleep(0.05)
+        br.on_message({"lh": [0, 0], "s": 0})
+        await asyncio.sleep(0.05)
+        del dev.erase_effect
+        br.on_message({"lh": [0, 0], "s": 0})  # 다음 멈춤 때 다시 지움
+        await asyncio.sleep(0.05)
+        assert dev.calls[-1] == ("erase", 7) and br.pads["/dev/input/event7"].fx is None
         await br.detach("/dev/input/event7")
 
     asyncio.run(run())
