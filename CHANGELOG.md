@@ -5,13 +5,14 @@
 ### Moonlight
 - Connect with [Moonlight](https://moonlight-stream.org) as well as the browser (optional, off by default): the compose profile `moonlight` adds [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host and a small input bridge. Wolf reads the encoder's existing RTSP stream, so the capture card is still opened once, and the browser path is unchanged
 - `moonlight-bridge` reads the gamepad Wolf creates for each Moonlight controller and sends it to a seat the same way a browser does: each controller takes the first free seat, up to the number of Bluetooth adapters. Buttons map by position, rumble comes back as two-motor rumble, and a DualSense-type pad's gyro and accelerometer drive the Switch motion controls. It connects as an admin when `TOKEN` is set
-- Settings → Moonlight Pairing (admin only, shown when the profile is on): enter the PIN from the Moonlight app, see paired devices, and unpair one. It talks to Wolf's API through a socket in the `config` volume
+- Settings → Moonlight Pairing (admin only, shown when the profile is on): enter the PIN from the Moonlight app, see paired devices, and unpair one. It talks to Wolf's API through a socket in the `wolf-api` volume, which only `nxbt` and `wolf` mount
 - Joy-Con seats work from Moonlight as they do from a browser gamepad: the bridge sends the Pro layout and the server turns it sideways
 - Docs: [Connect with Moonlight](docs/configuration.md#connect-with-moonlight-optional) with ports, the Tailscale/LAN-only warning, and what differs from the browser; a connection figure for the Wiki
 
 ### Setup and docs
 - `.env.example` lists every setting the compose files read, grouped and commented out, with its default and an example. The quick start is now three steps: download `compose.yml` and `.env` with one command, edit `.env` if needed, `docker compose up -d`. Moonlight is one line to uncomment
 - README, the project site, and the Wiki show the two ways to play side by side (browser and Moonlight) and lead with what the project is good at: friends without a Switch joining from their own devices, and waking the console from the page
+- The compose files now need Docker Compose 2.23.1 or newer (inline `configs` content), also when Moonlight is off. To update an existing install, download only the compose file, not `.env`
 - New animated figures: one Switch with players on their own devices, the two ways to play, and PIN pairing
 
 ### Web app

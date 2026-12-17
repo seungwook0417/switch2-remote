@@ -150,7 +150,7 @@ Each Moonlight gamepad takes the first free seat, up to the number of Bluetooth 
 - **Pairing does not finish:** the PIN was wrong or old. Start pairing again and enter the new PIN.
 - **Picture but no input:** see `docker compose logs moonlight-bridge`. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (the same `.env`).
 
-More cases are in [Troubleshooting](troubleshooting.md). `wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/config/wolf.sock` for the pairing screen. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.
+More cases are in [Troubleshooting](troubleshooting.md). `wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/run/wolf/wolf.sock` in the `wolf-api` volume, which only `nxbt` (the pairing screen) shares. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.
 
 ## Security Notice
 

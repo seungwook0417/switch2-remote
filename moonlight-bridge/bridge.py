@@ -20,7 +20,6 @@ KEYS = {0x130: "B", 0x131: "A", 0x133: "X", 0x134: "Y", 0x135: "CAPTURE", 0x136:
 XBOX_KEYS = {**KEYS, 0x133: "Y", 0x134: "X"}
 
 PAD_PREFIX, PAD_SUFFIX = "Wolf ", "(virtual) pad"
-MOTION_SUFFIX = PAD_SUFFIX + " Motion Sensors"  # DualSense 가상 패드에만 생김
 TRIGGER_ON = 0.3        # 아날로그 트리거(ABS_Z/RZ)를 ZL/ZR 누름으로 보는 깊이
 KEEPALIVE_SEC = 0.1     # nxbt 는 0.3초 동안 입력이 없으면 중립으로 돌림
 MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 보내지 않음
@@ -70,7 +69,7 @@ class Pad:
 
     def sync(self, absinfo, held):
         """장치의 지금 상태로 맞춤: 붙을 때(이미 눌려 있던 것)와 커널이 이벤트를 버렸을 때."""
-        self.rng = {c: a[:2] for c, a in absinfo.items()}  # {ABS 코드: (최소, 최대)}
+        self.rng = {c: a[:2] for c, a in absinfo.items() if a[0] < a[1]}  # {ABS 코드: (최소, 최대)}, 범위 없는 축은 뺌(0 으로 나눔)
         self.abs = {c: a[3] for c, a in absinfo.items()}
         self.keys = {self.keymap[k] for k in held if k in self.keymap}
 
@@ -359,7 +358,8 @@ def open_dev(path):
 
 def nxbt_url(env):
     host = env.get("HOST") or "127.0.0.1"
-    url = f"ws://{'127.0.0.1' if host == '0.0.0.0' else host}:{env.get('PORT') or 8080}/ws"
+    # nxbt 는 같은 호스트에 있음: 모든 주소로 듣는 값(0.0.0.0 · ::)과 IPv6 주소는 루프백으로
+    url = f"ws://{'127.0.0.1' if ':' in host or host == '0.0.0.0' else host}:{env.get('PORT') or 8080}/ws"
     return url + ("?k=" + quote(env["TOKEN"], safe="") if env.get("TOKEN") else "")
 
 

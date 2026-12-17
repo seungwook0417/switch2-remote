@@ -150,7 +150,7 @@ Moonlight 패드는 하나씩 빈 자리를 차례로 맡습니다(블루투스 
 - **페어링이 끝나지 않음:** PIN이 틀렸거나 오래됐습니다. 페어링을 다시 시작해 새 PIN을 넣습니다.
 - **화면은 나오는데 입력이 안 됨:** `docker compose logs moonlight-bridge`를 봅니다. `TOKEN` · `HOST` · `PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 합니다(같은 `.env`).
 
-더 많은 경우는 [문제 해결](troubleshooting.ko.md)에 있습니다. `wolf`는 인증서와 페어링된 기기를 `wolf` 볼륨에 두고, 페어링 화면이 쓰는 API 소켓을 `/config/wolf.sock`에 엽니다. 처음부터 다시 하려면 볼륨을 지웁니다: `docker compose down` 뒤 `docker volume rm <프로젝트>_wolf`.
+더 많은 경우는 [문제 해결](troubleshooting.ko.md)에 있습니다. `wolf`는 인증서와 페어링된 기기를 `wolf` 볼륨에 두고, 페어링 화면이 쓰는 API 소켓을 `wolf-api` 볼륨의 `/run/wolf/wolf.sock`에 엽니다. 이 볼륨은 `nxbt`(페어링 화면)만 함께 씁니다. 처음부터 다시 하려면 볼륨을 지웁니다: `docker compose down` 뒤 `docker volume rm <프로젝트>_wolf`.
 
 ## 보안 주의
 

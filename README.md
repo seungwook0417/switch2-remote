@@ -110,7 +110,7 @@ Then, the first time only:
 
 If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and VAAPI: `docker compose down && docker compose run --rm nxbt check`.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. To update, download the compose file of the new version and run `docker compose up -d` again; the image tag is pinned to the release (`0.4.0`), never `latest`. Your `.env` stays as it is.
+To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.4.0`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
 Every step with pictures: [Installation on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/Installation#install-with-the-prebuilt-images).
 

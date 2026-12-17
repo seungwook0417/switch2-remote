@@ -110,7 +110,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 무언가 시작되지 않으면 서비스를 멈추고 블루투스·캡처보드·VAAPI를 점검합니다: `docker compose down && docker compose run --rm nxbt check`.
 
-나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 업데이트할 때는 새 버전의 compose 파일을 받아 `docker compose up -d`를 다시 실행합니다. 이미지 태그는 릴리즈 버전(`0.4.0`)으로 고정되어 있고 `latest`는 쓰지 않습니다. `.env`는 그대로 둡니다.
+나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.4.0`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
 
 그림과 함께 보는 단계별 안내: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#미리-빌드한-이미지로-설치).
 

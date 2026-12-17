@@ -212,3 +212,20 @@ def test_moonlight_pairing_is_admin_only_and_goes_to_wolf(env, monkeypatch, tmp_
     _run_ws([{"ml": "pair", "secret": "../x", "pin": "1234"}, {"ml": "pair", "secret": "AB12", "pin": "12a4"},
              {"ml": "pair", "secret": "AB12", "pin": 1234}, {"ml": "unpair", "id": "1/../2"}, {"ml": "apps/add"}], _req(k="s3cret"))
     assert calls == []
+
+
+def test_moonlight_reply_survives_an_unexpected_wolf_answer(monkeypatch):
+    """Wolf 가 다른 모양으로 답해도 예외로 끊지 않고 실패로 알림."""
+    class Sock:
+        closed, sent = False, None
+
+        async def send_str(self, s):
+            self.sent = json.loads(s)
+
+    async def odd_wolf(path, body=None):
+        return {"success": True, "requests": [{}], "clients": ["x"], "sessions": None}
+
+    monkeypatch.setattr(server, "wolf_api", odd_wolf)
+    sock = Sock()
+    asyncio.run(server.moonlight_reply(sock, None))
+    assert sock.sent == {"ml": {"ok": False, "pending": [], "clients": []}}

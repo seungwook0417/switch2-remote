@@ -1727,7 +1727,7 @@ async def class_guard():
         await asyncio.sleep(2)
 
 
-WOLF_SOCK = "/config/wolf.sock"  # compose 프로필 moonlight 의 Wolf 가 여는 API 소켓. 없으면 Moonlight 를 안 켠 설치
+WOLF_SOCK = "/run/wolf/wolf.sock"  # compose 프로필 moonlight 의 Wolf 가 여는 API 소켓. 없으면 Moonlight 를 안 켠 설치
 
 
 async def wolf_api(path, body=None):
@@ -1749,7 +1749,7 @@ def parse_ml(data):
     if op == "pair":  # Moonlight 화면에 나온 PIN 을 대기 중인 요청(secret)에 넣음
         secret, pin = data["secret"], data["pin"]
         if not (isinstance(secret, str) and re.fullmatch(r"[0-9A-Za-z]{1,64}", secret)
-                and isinstance(pin, str) and re.fullmatch(r"[0-9]{4,8}", pin)):
+                and isinstance(pin, str) and re.fullmatch(r"[0-9]{4}", pin)):
             raise ValueError("ml")
         return "pair/client", {"pair_secret": secret, "pin": pin}
     if op == "unpair":
@@ -1762,14 +1762,17 @@ def parse_ml(data):
 
 async def moonlight_reply(sock, call):
     """페어링 · 해제를 Wolf 에 넘기고, 대기 중인 요청과 페어링된 기기(스트리밍 중이면 그 주소)를 돌려줌."""
-    ok = call is None or (await wolf_api(*call)).get("success") is True
-    pending, paired, sessions = await asyncio.gather(wolf_api("pair/pending"), wolf_api("clients"), wolf_api("sessions"))
-    live = {s.get("client_id"): s.get("client_ip") for s in sessions.get("sessions", [])}
-    msg = {"ml": {
-        "ok": ok and paired.get("success") is True,
-        "pending": [{"secret": r["pair_secret"], "ip": r["client_ip"]} for r in pending.get("requests", [])],
-        "clients": [{"id": c["client_id"], "ip": live.get(c["client_id"])} for c in paired.get("clients", [])],
-    }}
+    try:  # Wolf 응답 모양이 다르면(버전 차이 등) 실패로 알림: 예외로 /ws 를 끊지 않음
+        ok = call is None or (await wolf_api(*call)).get("success") is True
+        pending, paired, sessions = await asyncio.gather(wolf_api("pair/pending"), wolf_api("clients"), wolf_api("sessions"))
+        live = {s.get("client_id"): s.get("client_ip") for s in sessions.get("sessions", [])}
+        msg = {"ml": {
+            "ok": ok and paired.get("success") is True,
+            "pending": [{"secret": r["pair_secret"], "ip": r["client_ip"]} for r in pending.get("requests", [])],
+            "clients": [{"id": c["client_id"], "ip": live.get(c["client_id"])} for c in paired.get("clients", [])],
+        }}
+    except (AttributeError, KeyError, TypeError):
+        msg = {"ml": {"ok": False, "pending": [], "clients": []}}
     if not sock.closed:
         await sock.send_str(json.dumps(msg))
 

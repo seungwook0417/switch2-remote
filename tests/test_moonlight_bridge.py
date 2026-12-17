@@ -154,6 +154,7 @@ def test_motion_axes_follow_pro_controller():
 def test_nxbt_url_carries_token_and_port():
     assert B.nxbt_url({}) == "ws://127.0.0.1:8080/ws"
     assert B.nxbt_url({"HOST": "0.0.0.0", "PORT": "9000", "TOKEN": "a b&c"}) == "ws://127.0.0.1:9000/ws?k=a%20b%26c"
+    assert B.nxbt_url({"HOST": "::"}) == "ws://127.0.0.1:8080/ws"
     assert B.nxbt_url({"HOST": "100.64.0.1"}) == "ws://100.64.0.1:8080/ws"
 
 
