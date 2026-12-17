@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<!-- iOS/iPadOS 는 매니페스트 SVG 아이콘을 쓰지 않음: PNG 가 없으면 홈 화면 아이콘이 스크린샷이 됨 -->
+<!-- iOS/iPadOS는 매니페스트 SVG 아이콘을 쓰지 않음: PNG가 없으면 홈 화면 아이콘이 스크린샷이 됨 -->
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Switch 2 리모트</title>
 <style>
@@ -123,7 +123,7 @@
   .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
   #settingsClose, .dlg-close { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
                                border: 1px solid #444; border-radius: 8px; background: #222; color: #ddd; cursor: pointer; }
-  #settingsDlg fieldset { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px;
+  #settingsDlg fieldset { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px; min-inline-size: 0;
                           display: flex; flex-direction: column; gap: 10px; }
   #settingsDlg fieldset:last-of-type { margin-bottom: 0; }
   #settingsDlg legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: #aaa; }
@@ -132,6 +132,9 @@
                   border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
   .slot-subhead { font-size: 12px; font-weight: 600; color: #aaa; }
   .slot-hint { margin: 0; font-size: 11px; color: #999; }
+  #mlMsg.err { font-size: 13px; color: #ff7b72; }
+  .ml-pin input:user-invalid { border-color: #ff7b72; }
+  :lang(ko) :is(p, li, label, legend, h1, h2, span, button) { word-break: keep-all; overflow-wrap: anywhere; }
   .slot-sources, .slot-cards { display: flex; flex-direction: column; gap: 8px; }
   .slot-sources .field label { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
   .slot-sources .field select { min-inline-size: 92px; }
@@ -317,10 +320,10 @@
   .keymap-wrap summary::-webkit-details-marker { display: none; }
   .keymap-wrap summary::before { content: '▸'; margin-inline-end: 8px; }
   .keymap-wrap[open] summary::before { content: '▾'; }
-  /* 키보드 그림: 색 묶음은 Wiki 의 fig-keyboard 와 같음. 좁은 화면에서는 그림 안에서만 가로로 밀림 */
+  /* 키보드 그림: 색 묶음은 Wiki의 fig-keyboard와 같음. 좁은 화면에서는 그림 안에서만 가로로 밀림 */
   #settingsDlg:has(#pageKeyboard.on .keymap-wrap[open]) { max-width: min(960px, calc(100vw - 24px)); }
   .keymap-wrap > :not(summary) { margin-block: 0 8px; }
-  #pageKeyboard { min-inline-size: 0; }  /* fieldset 기본 min-content 를 풀어야 그림만 밀림 */
+  #pageKeyboard { min-inline-size: 0; }  /* fieldset 기본 min-content를 풀어야 그림만 밀림 */
   .keyfig { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; }
   .keyfig svg { display: block; inline-size: 100%; min-inline-size: 760px; block-size: auto; }
   .keyfig rect { fill: #1c1c1c; }
@@ -343,10 +346,10 @@
   #modeDlg .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   #modeDlg button { min-inline-size: 72px; min-block-size: 44px; padding: 8px 16px; border: 1px solid #555; border-radius: 8px;
                     background: #222; color: #fff; font: inherit; cursor: pointer; }
-  #modeOk { border-color: #4af; background: #16324a; }
+  #modeDlg #modeOk { border-color: #4af; background: #16324a; }
   @media (hover: hover) {
     #topActions button:hover, #settingsClose:hover, .dlg-close:hover, .action-btn:hover, .slot-card-actions button:hover, #modeDlg button:hover { border-color: #888; background: #2a2a2a; }
-    #modeOk:hover { border-color: #6cf; background: #1d4261; }
+    #modeDlg #modeOk:hover { border-color: #6cf; background: #1d4261; }
     body.playing #seatBar:hover { opacity: .94; }
     .seat-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
     .seat-btn[aria-checked="true"]:hover { background: rgb(68 170 255 / .32); }
@@ -357,7 +360,7 @@
     .seat-pick-card:hover { border-color: #4af; background: #222a33; }
   }
   /* --- 화면 컨트롤러 --- */
-  /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135 를 넘지 않게 */
+  /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135를 넘지 않게 */
   #tp { --tp-scale: 1; --tp-opacity: .6; --u: calc(min(1vmin, 100vw / 135) * var(--tp-scale, 1)); display: none; position: fixed; inset: 0; z-index: 1;
         flex-direction: column; justify-content: space-between;
         /* 위쪽은 상태줄·도구 버튼 아래로 */
@@ -391,7 +394,7 @@
     body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
     body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
-    /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats 는 켠 사람만 보므로 제자리) */
+    /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats는 켠 사람만 보므로 제자리) */
     body.tp-on #topActions { top: calc(100vw * 9 / 16 + 4px); }
     body.tp-on #status, body.tp-on.playing #status { position: fixed; top: calc(100vw * 9 / 16 + 4px); left: max(12px, env(safe-area-inset-left));
                          max-width: calc(100vw - 204px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
@@ -653,7 +656,7 @@
       <li class="kc-m" data-i18n="kbdLegSystem">− + HOME 캡처(CAP), 자리 ◀ ▶</li>
     </ul>
     <p id="kbdMapOther" class="slot-hint" aria-hidden="true" hidden><span data-i18n="kbdMapOther">그림에 없는 키:</span> <span id="kbdMapOtherList"></span></p>
-    <p class="slot-hint" data-i18n="kbdMapNote">Shift+F 나 Alt+Enter 로 전체 화면. 버튼 키는 설정 → 버튼 재지정에서 바꿉니다.</p>
+    <p class="slot-hint" data-i18n="kbdMapNote">Shift+F나 Alt+Enter로 전체 화면. 버튼 키는 설정 → 버튼 재지정에서 바꿉니다.</p>
     <!-- 같은 내용의 표: 그림을 못 보는 스크린리더용 -->
     <div class="visually-hidden">
     <table class="keymap" aria-labelledby="kbdMapSummary">
@@ -731,7 +734,7 @@
   </fieldset>
   <fieldset id="pageMoonlight" class="page">
     <legend data-i18n="secMoonlight">Moonlight 페어링</legend>
-    <p class="slot-hint" data-i18n="mlHint">Moonlight 앱에서 이 서버를 고르면 PIN 4자리가 나옵니다. 그 요청이 아래에 뜨면 PIN 을 넣으세요.</p>
+    <p class="slot-hint" data-i18n="mlHint">Moonlight 앱에서 이 서버를 고르면 PIN 4자리가 나옵니다. 그 요청이 아래에 뜨면 PIN을 넣으세요.</p>
     <ul id="mlPending" class="diag-list"></ul>
     <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
     <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>

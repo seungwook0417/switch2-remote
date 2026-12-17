@@ -3354,6 +3354,7 @@ const mlList = document.getElementById('mlList');
 const mlMsg = document.getElementById('mlMsg');
 let mlNow = null; // { pending: [{ secret, ip }], clients: [{ id, ip }] }
 let mlSig = null;
+let mlBad = false; // 직전 응답이 실패였음
 function mlSend(msg) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
@@ -3366,8 +3367,13 @@ function mlRow(text) {
 }
 function renderMoonlight(data = mlNow) {
   if (!data) return;
-  if (data.ok === false) mlMsg.textContent = t('mlFailed');
-  else if (mlNow && data.clients.length > mlNow.clients.length) mlMsg.textContent = t('mlPaired');
+  const bad = data.ok === false;
+  mlMsg.classList.toggle('err', bad);
+  if (bad) mlMsg.textContent = t('mlFailed');
+  else if (mlBad) mlMsg.textContent = ''; // 실패 뒤 첫 정상 응답: 늘어난 것으로 보지 않음
+  else if (mlNow && data.clients.length !== mlNow.clients.length) mlMsg.textContent = data.clients.length > mlNow.clients.length ? t('mlPaired') : '';
+  mlBad = bad;
+  if (bad && mlNow) return; // 실패 응답의 빈 목록으로 덮지 않고 마지막 목록을 둠
   mlNow = data;
   document.getElementById('mlSum').textContent = mlNow.clients.length ? t('mlCount', { n: mlNow.clients.length }) : t('valNone');
   const sig = `${i18n.getLang()}|${JSON.stringify([mlNow.pending, mlNow.clients])}`;
@@ -3383,9 +3389,10 @@ function renderMoonlight(data = mlNow) {
     form.className = 'ml-pin';
     const label = document.createElement('label');
     label.htmlFor = `mlPin${i}`;
-    label.textContent = t('mlPinLabel', { ip: req.ip });
+    label.textContent = t('mlPinLabel', { ip: req.ip }) + (mlNow.pending.length > 1 ? ` (${i + 1})` : ''); // 같은 주소의 요청을 가려냄
     const input = document.createElement('input');
     Object.assign(input, { id: `mlPin${i}`, name: 'pin', inputMode: 'numeric', autocomplete: 'one-time-code', enterKeyHint: 'go', maxLength: 4, pattern: '[0-9]{4}', required: true, spellcheck: false });
+    input.title = t('mlPinFormat'); // 형식이 틀렸을 때 브라우저 안내에 붙음
     input.dataset.secret = req.secret;
     input.value = typed.get(req.secret) ?? '';
     const b = document.createElement('button');

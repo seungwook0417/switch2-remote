@@ -943,7 +943,7 @@ def fig_why(lang):
     for i, (x, y, seat, who, how) in enumerate(cards):
         f.rect(x, y, 260, 160, "node")
         f.text(x + 20, y + 36, seat, "b chi", 20)
-        f.text(x + 30 + tw(seat, 20), y + 36, who, "b", 17)
+        f.text(x + 36 + tw(seat, 20), y + 36, who, "b", 17)
         f.text(x + 20, y + 60, how, "mut", 14)
         if i == 0:
             f.phone(x + 20, y + 76, 116, 68)

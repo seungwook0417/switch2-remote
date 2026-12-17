@@ -141,7 +141,7 @@ T["ko"] = dict(
   desc="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch 2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.",
   skip="본문으로 건너뛰기",
   nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub")],
-  h1="Switch 2 한 대를 어디서나",
+  h1="Switch 2 한&nbsp;대를 어디서나",
   lead="독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
   cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.4.0 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트",
