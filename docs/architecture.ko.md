@@ -23,7 +23,7 @@ flowchart LR
 | `mediamtx` | RTSP를 받아 UDP 최대 페이로드 `1200`바이트(Tailscale MTU 1280 대응)로 WebRTC(WHEP) 재전송. 시그널링은 `127.0.0.1:8889`에서만 받고 `nxbt`가 `/whep`로 프록시 | `127.0.0.1:8889`, `8189/udp` (WebRTC 미디어) |
 | `nxbt` | [NXBT](https://github.com/Brikwerk/nxbt)와 자체 `dbus`·`bluetoothd`로 컨트롤러를 에뮬레이션하고, `aiohttp`로 PWA·`/ws` 시그널링/폴백 브리지·`/whep` 프록시를 제공하며, `aiortc`로 WebRTC DataChannel(UDP) 입력·진동 전달 수행 | `8080/tcp` (기본값), 호스트 임시 UDP 포트 (`aiortc` DataChannel), `bt`·`config` 볼륨 |
 | `wolf` (프로필 `moonlight`) | Moonlight 호스트인 [Wolf](https://github.com/games-on-whales/wolf): 인코더의 RTSP를 디코드해 Moonlight 세션마다 다시 인코딩하고, Moonlight 컨트롤러마다 가상 패드(uinput/uhid)를 만듦. 설정은 첫 시작 때 Wolf 기본값에서 앱 "Switch 2" 하나로 만들어짐 | `47984`·`47989`·`48010/tcp`, `47999`·`48100`·`48200/udp`, `wolf`·`config` 볼륨 |
-| `moonlight-bridge` (프로필 `moonlight`) | `/dev/input`에서 Wolf 가상 패드를 찾아 패드마다 빈 자리를 맡고, 그 상태를 로컬 `/ws` 클라이언트로 `nxbt`에 보냄(`{b,l,r,m,s,seq}`). `nxbt`의 진동은 포스 피드백으로 재생 | 없음 (호스트 네트워크, `127.0.0.1:8080`에 접속) |
+| `moonlight-bridge` (프로필 `moonlight`) | `/dev/input`에서 Wolf 가상 패드를 찾아 컨트롤러 번호대로 자리를 맡고, 그 상태를 로컬 `/ws` 클라이언트로 `nxbt`에 보냄(`{b,l,r,m,s,seq}`). `nxbt`의 진동은 포스 피드백으로 재생 | 없음 (호스트 네트워크, `127.0.0.1:8080`에 접속) |
 
 > [!NOTE]
 > `mediamtx`는 영상·오디오에 고정 포트 `8189/udp`를 사용하며, `nxbt`(`network_mode: host`, `ICE_URL`을 정하지 않으면 외부 STUN 없이 호스트 ICE 후보만 사용하는 `aiortc`)는 입력·진동 DataChannel에 OS가 할당하는 임시 UDP 포트를 바인딩합니다. 호스트 방화벽이 이 인바운드 UDP 포트를 막으면 입력은 자동으로 WebSocket(`/ws`)으로 폴백합니다.

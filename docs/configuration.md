@@ -20,6 +20,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
+| `TURN_FOLLOW` | `moonlight-bridge` | (unset) | Set to `1` to let one idle Moonlight gamepad follow the seat that rumbles. See [Seats](#4-seats) |
 | `COMPOSE_PROFILES` | Docker Compose | (unset) | Set to `moonlight` to also start `wolf` and `moonlight-bridge`. See [Connect with Moonlight](#connect-with-moonlight-optional) |
 
 ## Volumes and Ports
@@ -134,7 +135,9 @@ If a host firewall is on, allow these from your LAN or tailnet: `47984/tcp` and 
 
 ### 4. Seats
 
-Each Moonlight gamepad takes the first free seat, up to the number of Bluetooth adapters. When every seat is taken it shares one. Seats taken by browsers count too. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
+Seats follow the Moonlight controller number: controller 1 is the first free seat, controller 2 the next, up to the number of Bluetooth adapters. A gamepad that disconnects and reconnects gets its number, and so its seat, back. Seats taken by browsers are skipped while free ones remain. Rumble goes only to the gamepad on that seat.
+
+One gamepad can play several seats: hold − + left stick click and press L / R to change seat (the same shortcut as in the browser), or set `TURN_FOLLOW=1` so an idle gamepad moves to the seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); after `moonlight-bridge` restarts mid-session the order can differ until the gamepads reconnect. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
 
 ### What is different from the browser
 

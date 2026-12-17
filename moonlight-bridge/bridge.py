@@ -26,6 +26,10 @@ MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 �
 RUMBLE_HOLD_SEC = 0.25  # nxbt 는 진동 중 60ms 마다 다시 보냄: 끊기면 여기서 멈춤
 SCAN_SEC = 0.1          # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
 RETRY_SEC, DENIED_RETRY_SEC = 2, 30
+COMBO = {"MINUS", "LS", "L", "R"}  # − + L스틱을 누른 채 L / R: 자리 바꾸기(브라우저와 같은 조합)
+STICK_IDLE = 20         # 이보다 작은 스틱 기울기(-100..100)는 조작으로 안 봄
+# 차례 따라가기: 이만큼 쉰 패드만, 다른 자리가 이만큼 울린 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
+TURN_IDLE_SEC, TURN_CONFIRM_SEC, TURN_QUIET_SEC = 1.0, 0.15, 0.5
 
 
 def log(*a):
@@ -43,6 +47,18 @@ def motion_to_pro(val, res):
     return [round(x, 4) for x in (-v(ABS_Z), -v(ABS_X), v(ABS_Y), -v(ABS_RZ), -v(ABS_RX), v(ABS_RY))]
 
 
+def turn_target(cur, now, idle, rumbles):
+    """차례 따라가기로 넘어갈 자리(없으면 None). rumbles: {자리: (울리기 시작한 때, 마지막으로 울린 때)}.
+    그 자리가 울리기 직전(TURN_CONFIRM_SEC)부터 다른 자리(내 자리 포함)도 울렸으면 차례 알림이 아니라 모두에게 가는 연출로 보고 넘어가지 않음."""
+    if idle < TURN_IDLE_SEC:
+        return None
+    for s, (since, last) in rumbles.items():
+        if (s != cur and now - last <= TURN_QUIET_SEC and now - since >= TURN_CONFIRM_SEC
+                and all(o == s or o_last < since - TURN_CONFIRM_SEC for o, (_, o_last) in rumbles.items())):
+            return s
+    return None
+
+
 def make_effect(strong, weak):
     from evdev import ff
     # Wolf 는 재생 길이를 지키지 않고 커널(uhid DualSense)은 지킴: 길게 주고 멈춤은 직접 보냄
@@ -56,8 +72,12 @@ class Pad:
     def __init__(self, dev, name, uniq, absinfo=(), held=()):
         self.dev, self.name, self.uniq = dev, name, uniq
         self.keymap = XBOX_KEYS if "X-Box" in name else KEYS
+        self.combo = False        # 자리 바꾸기 조합을 누르는 중
         self.sync(dict(absinfo), held)
+        self.num = None           # 컨트롤러 번호(0 부터): 자리를 정하는 기준
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
+        self.combo_prev = set()   # 직전에 눌려 있던 L / R
+        self.active_at = time.monotonic()           # 마지막으로 조작한 때
         self.task = self.motion_task = None
         self.motion_path = None   # 짝인 모션 장치
         self.motion_val, self.motion_res = {}, {}
@@ -94,7 +114,7 @@ class Pad:
         return max(-100, min(100, round((self.abs[code] - (lo + hi) / 2) / ((hi - lo) / 2) * 100)))
 
     def snapshot(self):
-        b = set(self.keys)
+        b = self.keys - COMBO if self.combo else set(self.keys)  # 자리 바꾸기 조합은 스위치로 안 보냄
         for code, name in ((ABS_Z, "ZL"), (ABS_RZ, "ZR")):
             if code in self.abs and code in self.rng:
                 lo, hi = self.rng[code]
@@ -140,8 +160,10 @@ class Pad:
 
 
 class Bridge:
-    def __init__(self, url, list_inputs, open_dev):
+    def __init__(self, url, list_inputs, open_dev, follow=False):
         self.url = url
+        self.follow = follow            # 차례 따라가기(패드가 하나일 때만 동작)
+        self.rumbles = {}               # 자리 → (울리기 시작한 때, 마지막으로 울린 때)
         self.list_inputs = list_inputs  # () → [(경로, 이름, uniq)]
         self.open_dev = open_dev        # 경로 → (장치, {ABS 코드: (최소, 최대, 해상도, 지금 값)}, 눌린 키 코드들)
         self.pads = {}                  # 경로 → Pad
@@ -152,16 +174,20 @@ class Bridge:
         self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
     # --- 장치 ---
-    def pick_seat(self):
-        """빈 자리부터: 우리 패드도 다른 접속도 안 맡은 가장 앞 자리, 다 찼으면 우리 패드가 안 쓰는 가장 앞 자리(같이 조작).
-        자리는 nxbt 의 블루투스 어댑터 수만큼이라, 그보다 많은 패드는 자리가 날 때까지 입력을 보내지 않음."""
+    def seat_for(self, num):
+        """컨트롤러 번호 → 자리: 다른 접속(브라우저)이 안 맡은 자리부터 번호 순서대로. 한 번 정한 자리는 패드가 빠질 때까지 유지.
+        자리는 nxbt 의 블루투스 어댑터 수만큼이라, 그보다 큰 번호는 자리가 없음(입력을 보내지 않음)."""
         ours = {p.seat for p in self.pads.values()}
 
         def taken(i):  # 다른 접속(브라우저)이 맡은 자리
             claimed = self.slots[i].get("claimed") or {}
             return claimed.get("claimers", 0) - bool(claimed.get("you")) > 0
 
-        return min((i for i in range(len(self.slots)) if i not in ours), key=lambda i: (taken(i), i), default=None)
+        order = sorted(range(len(self.slots)), key=lambda i: (taken(i), i))
+        if num >= len(order):
+            return None
+        # 그 자리를 우리 다른 패드가 이미 쓰면(브라우저가 드나든 뒤) 남은 자리로
+        return order[num] if order[num] not in ours else next((i for i in order if i not in ours), order[num])
 
     async def scan(self):
         """붙고 빠진 Wolf 가상 패드와 모션 장치를 반영."""
@@ -175,12 +201,16 @@ class Bridge:
                 except OSError as e:
                     log(f"패드를 열지 못함 {path}: {e}")
                     continue
-                pad = self.pads[path] = Pad(dev, name, uniq, absinfo, held)
-                log(f"패드 연결: {name} ({path})")
+                pad = Pad(dev, name, uniq, absinfo, held)
+                # Wolf 는 Moonlight 컨트롤러 번호를 장치에 남기지 않음: Moonlight 와 같은 규칙(가장 낮은 빈 번호)으로 따라감.
+                # 패드가 빠졌다 다시 붙으면 Moonlight 가 같은 번호를 주므로 같은 자리로 돌아옴
+                pad.num = min(set(range(len(self.pads) + 1)) - {p.num for p in self.pads.values()})
+                self.pads[path] = pad
+                log(f"패드 연결: {name} ({path}) 컨트롤러 {pad.num + 1}")
                 pad.task = asyncio.create_task(self.run_pad(pad))
         for path, pad in self.pads.items():
             if pad.seat is None:
-                pad.seat = self.pick_seat()
+                pad.seat = self.seat_for(pad.num)
                 if pad.seat is not None:
                     log(f"자리 {pad.seat + 1}: {pad.name} ({path})")
             if pad.motion_task is None or pad.motion_task.done():
@@ -214,6 +244,36 @@ class Bridge:
             pad.abs.clear()
             pad.motion_path = None
             await self.send(pad)
+
+    def next_seat(self, pad, now):
+        """자리를 옮겨야 하면 그 자리, 아니면 None. 수동 조합(− + L스틱 누른 채 L / R)이 먼저, 다음이 차례 따라가기."""
+        keys, n = pad.keys, len(self.slots)
+        snap = pad.snapshot()
+        if keys or snap["b"] or any(abs(v) > STICK_IDLE for v in snap["l"] + snap["r"]):
+            pad.active_at = now
+        if pad.seat is None or n < 2:
+            pad.combo = False
+            return None
+        step = 0
+        if {"MINUS", "LS"} <= keys:
+            pad.combo = True
+            step = ("R" in keys and "R" not in pad.combo_prev) - ("L" in keys and "L" not in pad.combo_prev)
+        elif not keys & COMBO:  # 조합에 쓴 버튼을 다 뗄 때까지는 스위치로 안 보냄
+            pad.combo = False
+        pad.combo_prev = keys & {"L", "R"}
+        if step:
+            return (pad.seat + step) % n
+        if self.follow and len(self.pads) == 1:
+            return turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
+        return None
+
+    async def move(self, pad, seat):
+        old, pad.seat = pad.seat, seat  # 기다리는 동안 scan 이 옛 자리를 보지 않게 먼저 바꿈
+        self.seq += 1  # 떠나는 자리에 눌린 채로 남지 않게 중립을 한 번 보냄
+        await self._send({"b": [], "l": [0, 0], "r": [0, 0], "s": old, "seq": self.seq})
+        pad.set_rumble(0, 0)  # 떠난 자리의 진동은 멈춤(새 자리가 울리는 중이면 nxbt 가 60ms 안에 다시 보냄)
+        log(f"자리 {seat + 1}: {pad.name} (옮김)")
+        await self.claim()
 
     async def read(self, dev, feed, sync, dirty):
         """장치 이벤트를 상태에 반영. 장치가 사라지면(OSError) 끝남."""
@@ -249,6 +309,9 @@ class Bridge:
                     break
                 if any(pad.want) and time.monotonic() - pad.rumble_at > RUMBLE_HOLD_SEC:
                     pad.set_rumble(0, 0)
+                seat = self.next_seat(pad, time.monotonic())
+                if seat is not None:
+                    await self.move(pad, seat)
                 await self.send(pad)
                 await asyncio.sleep(MIN_SEND_SEC)
         finally:
@@ -289,6 +352,10 @@ class Bridge:
             self.slots = data["slots"]
         if "lh" in data:
             lo, hi = data["lh"]
+            if lo or hi:
+                now, s = time.monotonic(), data.get("s", 0)
+                since, last = self.rumbles.get(s, (now, 0))
+                self.rumbles[s] = (since if now - last <= TURN_QUIET_SEC else now, now)
             for pad in self.pads.values():
                 if pad.seat == data.get("s", 0):
                     pad.set_rumble(lo, hi)
@@ -364,4 +431,5 @@ def nxbt_url(env):
 
 
 if __name__ == "__main__":
-    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev).run())
+    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev,
+                       follow=os.environ.get("TURN_FOLLOW", "") not in ("", "0")).run())

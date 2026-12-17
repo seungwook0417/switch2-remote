@@ -368,7 +368,7 @@ def test_every_toggle_is_a_switch(browser, base):
     page.keyboard.press("Space")
     on = page.evaluate("statsOpt.checked")
     ctx.close()
-    assert len(roles) == 10 and all(roles) and ring and on
+    assert len(roles) == 11 and all(roles) and ring and on
 
 
 DIAG_OK = {

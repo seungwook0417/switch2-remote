@@ -62,10 +62,10 @@ class FakeWs:
         self.sent.append(json.loads(s))
 
 
-def make_bridge(inputs, devs, seats=1):
+def make_bridge(inputs, devs, seats=1, follow=False):
     """inputs: [(경로, 이름, uniq)] (테스트가 바꿔 가며 붙이고 뺌), devs: 경로 → (FakeDev, absinfo, 눌린 키)."""
-    br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path])
-    br.ws = FakeWs()
+    br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path], follow=follow)
+    br.ws, br.devs = FakeWs(), devs
     br.on_message({"slots": [slot() for _ in range(seats)]})
     return br
 
@@ -205,13 +205,128 @@ def test_pads_take_free_seats_first_up_to_seat_count():
         await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
         assert {m["s"] for m in br.ws.sent if "s" in m} == {0, 1}
 
-        # 우리가 맡은 자리(you)는 다른 접속으로 세지 않음. 패드가 빠지면 기다리던 패드가 그 자리를 받음
+        # 우리가 맡은 자리(you)는 다른 접속으로 세지 않음. 패드가 빠져도 남은 패드는 번호 · 자리를 그대로 가짐
         br.on_message({"slots": [slot(claimers=2, you=True), slot(claimers=1, you=True)]})
-        del inputs[0]
+        gone = inputs.pop(0)
         await br.scan()
-        assert [p.seat for p in br.pads.values()] == [0, 1]
+        assert [(p.num, p.seat) for p in br.pads.values()] == [(1, 0), (2, None)]
+        # 다시 붙은 패드는 비어 있던 번호 1번(Moonlight 와 같은 규칙)과 남은 자리를 받음
+        inputs.append(("/dev/input/event20", XBOX_NAME, ""))
+        br.devs["/dev/input/event20"] = (FakeDev(), XBOX, [])
+        await br.scan()
+        assert [(p.num, p.seat) for p in br.pads.values()] == [(1, 0), (2, None), (0, 1)]
         for p in list(br.pads):
             await br.detach(p)
+
+    asyncio.run(run())
+
+
+def test_reconnected_pad_returns_to_its_seat():
+    """컨트롤러 번호로 자리 고정: 2번 패드가 빠졌다 다른 장치 경로로 다시 붙어도 2P, 그동안 3번 패드는 3P 그대로."""
+    async def run():
+        inputs = [(f"/dev/input/event{n}", DS_NAME, f"mac{n}") for n in (7, 8, 9)]
+        devs = {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}
+        br = make_bridge(inputs, devs, seats=3)
+        await br.scan()
+        assert [p.seat for p in br.pads.values()] == [0, 1, 2]
+        del inputs[1]
+        await br.scan()
+        inputs.append(("/dev/input/event30", DS_NAME, "other-mac"))
+        devs["/dev/input/event30"] = (FakeDev(), XBOX, [])
+        await br.scan()
+        assert {path: p.seat for path, p in br.pads.items()} == {
+            "/dev/input/event7": 0, "/dev/input/event9": 2, "/dev/input/event30": 1}
+        for p in list(br.pads):
+            await br.detach(p)
+
+    asyncio.run(run())
+
+
+def test_manual_combo_switches_seat_and_is_not_sent():
+    async def run():
+        dev = FakeDev()
+        br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (dev, XBOX, [])}, seats=3)
+        await br.scan()
+        dev.put((B.EV_KEY, 0x13A, 1), (B.EV_KEY, 0x13D, 1))  # − + L스틱
+        await asyncio.sleep(0.03)
+        dev.put((B.EV_KEY, 0x137, 1))                         # R: 다음 자리
+        await asyncio.sleep(0.03)
+        pad = br.pads["/dev/input/event7"]
+        assert pad.seat == 1 and br.ws.sent[-1]["s"] == 1 and br.ws.sent[-1]["b"] == []
+        assert {"seat": [1]} in br.ws.sent
+        assert [m for m in br.ws.sent if m.get("s") == 0][-1]["b"] == []  # 떠난 자리는 중립
+        dev.put((B.EV_KEY, 0x137, 0), (B.EV_KEY, 0x13D, 0))  # − 만 남음: 다 뗄 때까지 안 보냄
+        await asyncio.sleep(0.03)
+        assert br.ws.sent[-1]["b"] == []
+        dev.put((B.EV_KEY, 0x13A, 0))
+        await asyncio.sleep(0.03)
+        dev.put((B.EV_KEY, 0x137, 1))
+        await asyncio.sleep(0.03)
+        assert pad.seat == 1 and br.ws.sent[-1]["b"] == ["R"]
+        dev.put((B.EV_KEY, 0x13A, 1), (B.EV_KEY, 0x13D, 1))  # R 을 누른 채 조합을 잡으면 안 넘어감
+        dev.put((B.EV_KEY, 0x137, 0), (B.EV_KEY, 0x136, 1))  # L: 이전 자리
+        await asyncio.sleep(0.03)
+        assert pad.seat == 0
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_turn_target_rules():
+    T = B.turn_target
+    assert T(0, 10, 5, {1: (9.8, 10)}) == 1                    # 쉬는 중 + 다른 자리 하나만 울림
+    assert T(0, 10, 0.2, {1: (9.8, 10)}) is None               # 조작 중
+    assert T(0, 10, 5, {1: (9.95, 10)}) is None                # 아직 확인 시간 전(내 자리도 곧 울릴 수 있음)
+    assert T(0, 10, 5, {0: (9.8, 10), 1: (9.8, 10)}) is None   # 내 자리도 울림: 모두에게 가는 연출
+    assert T(0, 10, 5, {1: (9.8, 10), 2: (9.8, 10)}) is None   # 두 자리가 같이 울림
+    assert T(1, 10, 5, {1: (9.8, 10)}) is None                 # 이미 그 자리
+    assert T(0, 10, 5, {0: (1, 9), 1: (9.8, 10)}) == 1         # 내 자리 진동은 한참 전에 끝남
+    assert T(0, 10, 5, {1: (5, 9)}) is None                    # 다른 자리 진동도 이미 끝남
+    assert T(0, 10, 5, {0: (9.8, 9.9), 1: (9.8, 10)}) is None  # 같이 울리다 내 자리가 먼저 멈춤
+
+
+def test_turn_follow_moves_the_only_idle_pad():
+    async def run():
+        dev = FakeDev()
+        inputs = [("/dev/input/event7", XBOX_NAME, "")]
+        devs = {"/dev/input/event7": (dev, XBOX, []), "/dev/input/event8": (FakeDev(), XBOX, [])}
+        br = make_bridge(inputs, devs, seats=3, follow=True)
+        await br.scan()
+        pad = br.pads["/dev/input/event7"]
+        br.on_message({"lh": [0.5, 0], "s": 2})  # 방금 붙은(조작한) 패드는 안 넘어감
+        await asyncio.sleep(B.KEEPALIVE_SEC * 2.5)
+        assert pad.seat == 0
+        pad.active_at -= 10
+        br.on_message({"lh": [0.5, 0], "s": 2})
+        await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
+        assert pad.seat == 2 and br.ws.sent[-1]["s"] == 2 and {"seat": [2]} in br.ws.sent
+        br.on_message({"lh": [0.5, 0], "s": 2})  # 옮긴 자리의 진동은 이 패드로 옴
+        await asyncio.sleep(0.05)
+        assert dev.calls[-1] == ("write", B.EV_FF, 7, 1)
+
+        inputs.append(("/dev/input/event8", XBOX_NAME, ""))  # 패드가 둘이면 각자 자리: 따라가지 않음
+        await br.scan()
+        br.rumbles.clear()
+        for p in br.pads.values():
+            p.active_at -= 10
+        br.on_message({"lh": [0.5, 0], "s": 1})
+        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
+        assert sorted(p.seat for p in br.pads.values()) == [1, 2]
+        for p in list(br.pads):
+            await br.detach(p)
+
+    asyncio.run(run())
+
+
+def test_turn_follow_is_off_by_default():
+    async def run():
+        br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (FakeDev(), XBOX, [])}, seats=2)
+        await br.scan()
+        br.pads["/dev/input/event7"].active_at -= 10
+        br.on_message({"lh": [0.5, 0], "s": 1})
+        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
+        assert br.pads["/dev/input/event7"].seat == 0
+        await br.detach("/dev/input/event7")
 
     asyncio.run(run())
 

@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## Unreleased (v0.6.0)
 
+### Several gamepads
+- Gamepads get their seats by themselves: in a browser, each gamepad takes the next free seat (1P, 2P, 3P) in the order it connects and the page remembers it, so the same gamepad returns to the same seat after a reconnect or a reload. A seat you pick yourself wins over the automatic one, a seat link keeps the seat the server gave it, and the seat picker no longer opens once a gamepad has a seat
+- Moonlight: seats follow the controller number (controller 1 is the first free seat), and a gamepad that reconnects returns to its seat. Before, a waiting gamepad could take over a seat another one had left
+- Follow the Turn (off by default): one idle gamepad moves to the seat that rumbles, so one gamepad can play 2 or 3 seats in a turn-based game. It does not move when your own seat or two seats rumble together. Browser: Settings → Seats. Moonlight: `TURN_FOLLOW=1`
+- Moonlight gamepads can change seat with the same shortcut as the browser (hold − + left stick click, press L / R)
+- The start screen accepts a gamepad button where the browser counts it as a user action (Chrome, Edge); other browsers show that one tap is needed
+- Docs: a figure and the limits (one Bluetooth adapter per seat, identical gamepads are told apart only by connection order in a browser, no gamepad rumble in iPad Safari)
+
+### Moonlight
 - Moonlight: fixed a black screen when the app picks HEVC (its default on many devices). Wolf's default HEVC setting (`target-usage=6`) fails from the first frame on some Intel GPUs such as UHD 630; the `wolf` service now sets a value that works at every start, also in a config that already exists
 - Moonlight pairing: the pairing screen now says what to do when a PIN did not lead to a paired device (the request was one Moonlight had stopped waiting for, after which the app shows error 400 once), and the docs explain it
 
