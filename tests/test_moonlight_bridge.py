@@ -347,10 +347,40 @@ def test_seat_is_given_again_when_nxbt_comes_back_with_fewer_seats():
         br.on_message({"slots": [slot()]})
         await br.scan()
         assert [p.seat for p in br.pads.values()] == [0, None] and br.ws.sent[-1] == {"seat": [0]}
+
+        br.on_message({"slots": [slot(), slot()]})  # 자리를 바꿔 앉아 있던 중에 줄어도 한 자리에 둘이 앉지 않음
+        await br.scan()
+        first, second = br.pads.values()
+        await br.move(first, 1)
+        await br.move(second, 0)
+        br.on_message({"slots": [slot()]})
+        await br.scan()
+        assert [p.seat for p in br.pads.values()] == [0, None] and br.ws.sent[-1] == {"seat": [0]}
         for p in list(br.pads):
             await br.detach(p)
 
     asyncio.run(run())
+
+
+def test_button_held_when_the_pad_appears_is_sent_at_once():
+    """Wolf 는 첫 입력 때 패드를 만듦: 그 버튼을 바로 떼도(다음 유지 전송 전) 눌림이 스위치에 감."""
+    async def run():
+        dev = FakeDev()
+        inputs = [("/dev/input/event7", XBOX_NAME, "")]
+        br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, [0x131])})
+        await br.scan()
+        await asyncio.sleep(B.KEEPALIVE_SEC / 4)
+        dev.put((B.EV_KEY, 0x131, 0))
+        await asyncio.sleep(B.KEEPALIVE_SEC / 4)
+        assert [m["b"] for m in br.ws.sent if "b" in m] == [["A"], []]
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_turn_follow_setting():
+    assert [B.follow_on({"TURN_FOLLOW": v}) for v in ("1", "true", "ON", "", "0", "off", "false")] == [True] * 3 + [False] * 4
+    assert not B.follow_on({})
 
 
 def test_pad_waits_for_nxbt_seats():
@@ -410,11 +440,11 @@ def test_rumble_plays_updates_and_stops():
         dev.erase_effect = lambda fx: (_ for _ in ()).throw(OSError(5, "I/O error"))  # 멈춤이 실패하면
         br.on_message({"lh": [0.2, 0], "s": 0})
         await asyncio.sleep(0.05)
-        br.on_message({"lh": [0, 0], "s": 0})
+        br.on_message({"lh": [0, 0], "s": 0})  # nxbt 는 멈춤을 한 번만 보냄
         await asyncio.sleep(0.05)
+        assert br.pads["/dev/input/event7"].fx == 7
         del dev.erase_effect
-        br.on_message({"lh": [0, 0], "s": 0})  # 다음 멈춤 때 다시 지움
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(B.KEEPALIVE_SEC * 2.5)  # 될 때까지 스스로 다시 지움(길게 올린 효과가 계속 울리지 않게)
         assert dev.calls[-1] == ("erase", 7) and br.pads["/dev/input/event7"].fx is None
         await br.detach("/dev/input/event7")
 

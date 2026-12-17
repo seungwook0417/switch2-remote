@@ -171,6 +171,7 @@ class Bridge:
         self.seq = 0
         self.claimed = None
         self.slots = []                 # nxbt 가 알려 준 자리들(상태 메시지의 slots)
+        self.seat_count = 0             # 지난 scan 때의 자리 수
         self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
     # --- 장치 ---
@@ -206,11 +207,14 @@ class Bridge:
                 # 패드가 빠졌다 다시 붙으면 Moonlight 가 같은 번호를 주므로 같은 자리로 돌아옴
                 pad.num = min(set(range(len(self.pads) + 1)) - {p.num for p in self.pads.values()})
                 self.pads[path] = pad
+                pad.dirty.set()  # Wolf 는 첫 입력 때 패드를 만듦: 이미 눌린 버튼을 유지 전송을 기다리지 않고 바로 보냄
                 log(f"패드 연결: {name} ({path}) 컨트롤러 {pad.num + 1}")
                 pad.task = asyncio.create_task(self.run_pad(pad))
-        for path, pad in self.pads.items():
-            if pad.seat is not None and pad.seat >= len(self.slots):  # nxbt 가 자리를 줄여 다시 뜸
+        if len(self.slots) != self.seat_count:  # nxbt 가 자리 수를 바꿔 다시 뜸: 컨트롤러 번호 순서대로 다시 앉힘
+            self.seat_count = len(self.slots)
+            for pad in self.pads.values():
                 pad.seat = None
+        for path, pad in self.pads.items():
             if pad.seat is None:
                 pad.seat = self.seat_for(pad.num)
                 if pad.seat is not None:
@@ -313,6 +317,8 @@ class Bridge:
                     break
                 if any(pad.want) and time.monotonic() - pad.rumble_at > RUMBLE_HOLD_SEC:
                     pad.set_rumble(0, 0)
+                elif pad.have is None and not any(pad.want):  # 멈춤이 실패했음: nxbt 는 멈춤을 한 번만 보내므로 될 때까지 다시
+                    pad.rumble_evt.set()
                 seat = self.next_seat(pad, time.monotonic())
                 if seat is not None:
                     await self.move(pad, seat)
@@ -427,6 +433,10 @@ def open_dev(path):
     return (dev, *dev_state(dev))
 
 
+def follow_on(env):
+    return env.get("TURN_FOLLOW", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def nxbt_url(env):
     host = env.get("HOST") or "127.0.0.1"
     # nxbt 는 같은 호스트에 있음: 모든 주소로 듣는 값(0.0.0.0 · ::)과 IPv6 주소는 루프백으로
@@ -435,5 +445,4 @@ def nxbt_url(env):
 
 
 if __name__ == "__main__":
-    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev,
-                       follow=os.environ.get("TURN_FOLLOW", "") not in ("", "0")).run())
+    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ)).run())
