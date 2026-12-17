@@ -3355,6 +3355,9 @@ const mlMsg = document.getElementById('mlMsg');
 let mlNow = null; // { pending: [{ secret, ip }], clients: [{ id, ip }] }
 let mlSig = null;
 let mlBad = false; // 직전 응답이 실패였음
+let mlStuck = false; // PIN 을 보냈는데 기기가 늘지 않음
+let mlWait = 0;
+const ML_PAIR_WAIT_MS = 10000;
 function mlSend(msg) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
@@ -3368,7 +3371,8 @@ function mlRow(text) {
 function renderMoonlight(data = mlNow) {
   if (!data) return;
   const bad = data.ok === false;
-  mlMsg.classList.toggle('err', bad);
+  if (!bad && mlNow && data.clients.length !== mlNow.clients.length) { mlStuck = false; clearTimeout(mlWait); }
+  mlMsg.classList.toggle('err', bad || mlStuck);
   if (bad) mlMsg.textContent = t('mlFailed');
   else if (mlBad) mlMsg.textContent = ''; // 실패 뒤 첫 정상 응답: 늘어난 것으로 보지 않음
   else if (mlNow && data.clients.length !== mlNow.clients.length) mlMsg.textContent = data.clients.length > mlNow.clients.length ? t('mlPaired') : '';
@@ -3425,6 +3429,14 @@ mlPending.addEventListener('submit', (e) => {
   const input = e.target.elements.pin;
   mlSend({ ml: 'pair', secret: input.dataset.secret, pin: input.value });
   mlMsg.textContent = t('mlPinSent');
+  // Moonlight 가 이미 기다리기를 그만둔 요청에 PIN 을 넣으면 끝나지 않고, 다음 시도는 한 번 400 으로 거절됨: 무엇을 할지 알림
+  mlStuck = false;
+  clearTimeout(mlWait);
+  mlWait = setTimeout(() => {
+    mlStuck = true;
+    mlMsg.textContent = t('mlPinNoPair');
+    mlMsg.classList.add('err');
+  }, ML_PAIR_WAIT_MS);
 });
 mlList.addEventListener('click', (e) => {
   const i = mlNow ? mlNow.clients.findIndex((c) => c.id === e.target.closest('[data-id]')?.dataset.id) : -1;

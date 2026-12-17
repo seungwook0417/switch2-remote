@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Moonlight pairing: the pairing screen now says what to do when a PIN did not lead to a paired device (the request was one Moonlight had stopped waiting for, after which the app shows error 400 once), and the docs explain it
+
 ## v0.5.0 — 2026-12-18
 
 ### Moonlight
