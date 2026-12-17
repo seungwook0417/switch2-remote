@@ -320,7 +320,7 @@
   .keyfig svg { display: block; inline-size: 100%; min-inline-size: 760px; block-size: auto; }
   .keyfig rect { fill: #1c1c1c; }
   .keyfig rect.on { fill: #2a2a2a; stroke: #555; stroke-width: 1.5; }
-  .keyfig text { fill: #8f8f8f; font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .keyfig text { fill: #a6a6a6; font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .keyfig text.mk { fill: var(--kc); font: 700 17px system-ui, sans-serif; text-anchor: middle; }
   .kc-i { --kc: #ff9d45; } .kc-v, .kc-h { --kc: #5aa9ff; } .kc-r { --kc: #ec7fd0; } .kc-m { --kc: #a2abb6; }
   .keyfig-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #ccc; }
@@ -632,8 +632,8 @@
     <!-- 주로 폰·태블릿에서 쓰므로 PC 키 표는 접어 둠 -->
     <details class="keymap-wrap">
     <summary id="kbdMapSummary" data-i18n="kbdMapCaption">PC 키보드 키 매핑 보기</summary>
-    <div class="keyfig" tabindex="0" role="group" aria-labelledby="kbdMapSummary">
-      <svg id="kbdFig" viewBox="-1 -1 1166 252" aria-hidden="true"></svg>
+    <div class="keyfig" tabindex="0">
+      <svg id="kbdFig" viewBox="-1 -1 1166 252" role="img" aria-labelledby="kbdMapSummary"></svg>
     </div>
     <ul class="keyfig-legend" aria-hidden="true">
       <li class="kc-i" data-i18n="kbdLegSticks">스틱(LS·RS)·스틱 누르기(L3·R3)</li>
@@ -645,7 +645,8 @@
     <p id="kbdMapOther" class="slot-hint" aria-hidden="true" hidden><span data-i18n="kbdMapOther">그림에 없는 키:</span> <span id="kbdMapOtherList"></span></p>
     <p class="slot-hint" data-i18n="kbdMapNote">Shift+F 나 Alt+Enter 로 전체 화면. 버튼 키는 설정 → 버튼 재지정에서 바꿉니다.</p>
     <!-- 같은 내용의 표: 그림을 못 보는 스크린리더용 -->
-    <table class="keymap visually-hidden" aria-labelledby="kbdMapSummary">
+    <div class="visually-hidden">
+    <table class="keymap" aria-labelledby="kbdMapSummary">
       <thead>
         <tr>
           <th scope="col" data-i18n="kbdColControl">Switch 입력</th>
@@ -654,6 +655,7 @@
       </thead>
       <tbody id="kbdMapBody"></tbody>
     </table>
+    </div>
     </details>
   </fieldset>
   <fieldset id="pageRemap" class="page">

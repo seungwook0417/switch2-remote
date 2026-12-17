@@ -233,7 +233,7 @@
           dir.textContent = hint;
           item.appendChild(dir);
         }
-        td.appendChild(item);
+        td.append(item, ' ');  // 표가 화면에 없어 여백 CSS 도 없음: 읽을 때 키 이름이 붙지 않게
       }
       tr.append(th, td);
       frag.appendChild(tr);
