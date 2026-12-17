@@ -2,11 +2,13 @@
 
 Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC. A small Linux box next to the dock streams the HDMI picture over WebRTC and acts as a Bluetooth controller. Self-hosted, with nothing to install on the Switch or on the device you play from.
 
+<p align="center"><img src="docs/images/wiki/hero.svg" alt="switch2-remote: a Switch 2 streamed to a browser" width="820"></p>
+
 **English** · [한국어](README.ko.md)
 
-[![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Wiki](https://github.com/seungwook0417/switch2-remote/wiki)** · [Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation) · [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide) · [Docs](#documentation)
+**[Wiki](https://github.com/seungwook0417/switch2-remote/wiki)** · [Project site](https://seungwook0417.github.io/switch2-remote/) · [Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation) · [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide) · [Docs](#documentation)
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="The Switch 2 HOME menu streamed to a phone browser in landscape, with the on-screen controller over the picture" width="820"></p>
 
@@ -29,6 +31,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
 - **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
+- **Play away from home**: works over Tailscale, or without it by forwarding a port or using a STUN/TURN server (`ICE_URL`, `PUBLIC_HOST`). See [Remote access](#remote-access).
 - **Stats and Diagnostics**: a stats overlay, plus a Diagnostics screen that checks every part of the setup and shows delay in ms.
 
 ## Screenshots

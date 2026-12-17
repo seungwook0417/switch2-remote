@@ -2,11 +2,13 @@
 
 폰·태블릿·PC 브라우저에서 Nintendo Switch 2를 원격으로 플레이합니다. 독 옆에 둔 리눅스 PC 한 대가 HDMI 화면을 WebRTC로 보내고, 블루투스 컨트롤러 역할을 합니다. 직접 운영하는 방식이라 Switch에도, 플레이하는 기기에도 설치할 것이 없습니다.
 
+<p align="center"><img src="docs/images/wiki/hero.ko.svg" alt="switch2-remote: 브라우저로 스트리밍되는 Switch 2" width="820"></p>
+
 [English](README.md) · **한국어**
 
-[![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)** · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko) · [문서](#문서)
+**[위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)** · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/) · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [사용 가이드](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko) · [문서](#문서)
 
 <p align="center"><img src="docs/images/play-phone-landscape.webp" alt="가로로 놓은 휴대폰 브라우저에 Switch 2 HOME 메뉴가 나오고 그 위에 화면 컨트롤러가 겹쳐 보이는 모습" width="820"></p>
 
@@ -29,6 +31,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 - **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추며, 영상을 받지 않는 컨트롤러 전용 모드가 있습니다.
 - **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
 - **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크나 한 자리만 조작하는 링크를 만들어 줄 수 있고, 설정은 바꿀 수 없습니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
+- **집 밖에서도**: Tailscale로, 또는 포트포워딩이나 STUN/TURN 서버(`ICE_URL`, `PUBLIC_HOST`)로 Tailscale 없이 접속합니다. [원격 접속](#원격-접속) 참고.
 - **통계와 진단**: 통계 오버레이, 그리고 구성 요소를 모두 점검하고 지연을 ms로 보여 주는 진단 화면.
 
 ## 스크린샷
