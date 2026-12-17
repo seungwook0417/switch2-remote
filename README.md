@@ -53,6 +53,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
 - **1080p60 video and audio over WebRTC**: Intel VAAPI H.264 and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
+- **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and one gamepad can follow the turn across seats. See [Multiple players](docs/usage.md#multiple-players-experimental).
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
@@ -89,7 +90,7 @@ Prebuilt images are published to the GitHub Container Registry (x86-64), so ther
 1. **Download two files** into an empty folder: the compose file and the settings file.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.5.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.5.0/.env.example
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/.env.example
    ```
 
 2. **Edit `.env`** if you need to. Every line is commented out and explained, so the defaults work as they are. The usual changes:
@@ -110,7 +111,7 @@ Then, the first time only:
 
 If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and VAAPI: `docker compose down && docker compose run --rm nxbt check`.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.5.0`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
+To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.6.0`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
 Every step with pictures: [Installation on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/Installation#install-with-the-prebuilt-images).
 
