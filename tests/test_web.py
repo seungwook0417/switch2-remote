@@ -615,6 +615,18 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     assert page.evaluate(VISIBLE, "remapList") and row_x.get_attribute("aria-pressed") == "false"
     page.click("#settingsBack")
     assert page.locator("#remapSum").inner_text() == "바꿈"
+    page.click('[data-page="pageKeyboard"]')  # 키보드 그림도 재지정을 따라감
+    page.click("#kbdMapSummary")
+    marks = "() => Object.fromEntries([...document.querySelectorAll('#kbdFig [data-code]')].map((e) => [e.dataset.code, e.textContent]))"
+    fig = page.evaluate(marks)
+    assert (fig["KeyJ"], fig["KeyI"], fig["KeyW"], fig["Enter"]) == ("X", "Y", "LS", "A") and len(fig) == 31
+    assert not page.evaluate(VISIBLE, "kbdMapOther")
+    page.evaluate("window.keyboardRemap.set('A', 'Space')")  # 그림에 없는 키는 그림 아래 줄에
+    fig = page.evaluate(marks)
+    assert "Enter" not in fig and "KeyL" not in fig and page.locator("#kbdMapOtherList").inner_text() == "Space = A"
+    page.evaluate("window.keyboardRemap.set('A', 'Enter')")
+    assert page.evaluate("(() => { const f = document.querySelector('.keyfig'); return f.scrollWidth <= f.clientWidth; })()")
+    page.click("#settingsBack")
     page.click("#settingsClose")
     assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("X",)}
     assert _sent_buttons(page, lambda: page.keyboard.press("KeyI", delay=40)) == {("Y",)}

@@ -307,21 +307,25 @@
   .range-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .range-head output { color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; }
   .range-field input[type="range"] { width: 100%; min-block-size: 44px; margin: 0; accent-color: #4af; cursor: pointer; }
-  .keymap { width: 100%; border-collapse: collapse; font-size: 12px; }
   .keymap-wrap summary { min-block-size: 44px; display: flex; align-items: center; cursor: pointer; color: #bbb; font-size: 13px; }
   .keymap-wrap[open] summary { margin-bottom: 4px; }
   .keymap-wrap summary::-webkit-details-marker { display: none; }
   .keymap-wrap summary::before { content: '▸'; margin-inline-end: 8px; }
   .keymap-wrap[open] summary::before { content: '▾'; }
-  .keymap th, .keymap td { padding: 5px 6px; border-bottom: 1px solid #2b2b2b; text-align: left; vertical-align: middle; }
-  .keymap thead th { color: #bbb; font-weight: 600; border-bottom-color: #444; }
-  .keymap tbody th { font-weight: 500; color: #ddd; width: 46%; }
-  .keymap tbody tr:last-child th, .keymap tbody tr:last-child td { border-bottom: 0; }
-  .kbd-keys { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
-  .key-item { display: inline-flex; align-items: center; gap: 2px; }
-  .keymap kbd { display: inline-block; padding: 1px 5px; border: 1px solid #4a4a4a; border-radius: 4px; background: #242424;
-                color: #f0f0f0; font: 500 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .key-dir { color: #aaa; font-size: 11px; }
+  /* 키보드 그림: 색 묶음은 Wiki 의 fig-keyboard 와 같음. 좁은 화면에서는 그림 안에서만 가로로 밀림 */
+  #settingsDlg:has(#pageKeyboard.on .keymap-wrap[open]) { max-width: min(960px, calc(100vw - 24px)); }
+  .keymap-wrap > :not(summary) { margin-block: 0 8px; }
+  #pageKeyboard { min-inline-size: 0; }  /* fieldset 기본 min-content 를 풀어야 그림만 밀림 */
+  .keyfig { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; }
+  .keyfig svg { display: block; inline-size: 100%; min-inline-size: 760px; block-size: auto; }
+  .keyfig rect { fill: #1c1c1c; }
+  .keyfig rect.on { fill: #2a2a2a; stroke: #555; stroke-width: 1.5; }
+  .keyfig text { fill: #8f8f8f; font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .keyfig text.mk { fill: var(--kc); font: 700 17px system-ui, sans-serif; text-anchor: middle; }
+  .kc-i { --kc: #ff9d45; } .kc-v, .kc-h { --kc: #5aa9ff; } .kc-r { --kc: #ec7fd0; } .kc-m { --kc: #a2abb6; }
+  .keyfig-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #ccc; }
+  .keyfig-legend li { display: flex; align-items: center; gap: 6px; }
+  .keyfig-legend li::before { content: ''; inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--kc); }
   /* --- 진동 시각 피드백 (하드웨어 진동 불가 환경용 화면 가장자리 테두리) --- */
   #rumbleFx { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
               box-shadow: inset 0 0 var(--rumble-blur, 20px) var(--rumble-spread, 6px) #4af; }
@@ -628,7 +632,20 @@
     <!-- 주로 폰·태블릿에서 쓰므로 PC 키 표는 접어 둠 -->
     <details class="keymap-wrap">
     <summary id="kbdMapSummary" data-i18n="kbdMapCaption">PC 키보드 키 매핑 보기</summary>
-    <table class="keymap" aria-labelledby="kbdMapSummary">
+    <div class="keyfig" tabindex="0" role="group" aria-labelledby="kbdMapSummary">
+      <svg id="kbdFig" viewBox="-1 -1 1166 252" aria-hidden="true"></svg>
+    </div>
+    <ul class="keyfig-legend" aria-hidden="true">
+      <li class="kc-i" data-i18n="kbdLegSticks">스틱(LS·RS)·스틱 누르기(L3·R3)</li>
+      <li class="kc-v">D-pad</li>
+      <li class="kc-h">A B X Y</li>
+      <li class="kc-r" data-i18n="kbdLegShoulder">L R ZL ZR, 흔들기(~)</li>
+      <li class="kc-m" data-i18n="kbdLegSystem">− + HOME 캡처(CAP), 자리 ◀ ▶</li>
+    </ul>
+    <p id="kbdMapOther" class="slot-hint" aria-hidden="true" hidden><span data-i18n="kbdMapOther">그림에 없는 키:</span> <span id="kbdMapOtherList"></span></p>
+    <p class="slot-hint" data-i18n="kbdMapNote">Shift+F 나 Alt+Enter 로 전체 화면. 버튼 키는 설정 → 버튼 재지정에서 바꿉니다.</p>
+    <!-- 같은 내용의 표: 그림을 못 보는 스크린리더용 -->
+    <table class="keymap visually-hidden" aria-labelledby="kbdMapSummary">
       <thead>
         <tr>
           <th scope="col" data-i18n="kbdColControl">Switch 입력</th>

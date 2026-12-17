@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Web app
+- Settings → Keyboard shows the key mapping as a keyboard picture instead of a long table: each key carries the Switch button it sends, colored by group as in the Wiki figure, and it follows Button remapping. On narrow screens only the picture scrolls sideways
+
 ## v0.4.0 — 2026-12-17
 
 ### Remote access
