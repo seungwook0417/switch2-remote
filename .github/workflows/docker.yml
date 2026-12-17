@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false   # 한 이미지의 일시적 실패가 다른 이미지 빌드를 취소하지 않게
       matrix:
-        image: [nxbt, encoder]
+        image: [nxbt, encoder, moonlight-bridge]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

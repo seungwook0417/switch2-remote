@@ -60,6 +60,74 @@ services:
     depends_on: [mediamtx]
     restart: unless-stopped   # mediamtx 준비 전이거나 캡처가 끊기면 재시도
 
+  # --- Moonlight 로 연결(선택): COMPOSE_PROFILES=moonlight 로 켬 (docs/configuration.md) ---
+  # Moonlight 호스트. 인코더의 RTSP 를 받아 다시 인코딩해 보냄. 포트 47984·47989·48010/tcp, 47998~48000·48010/udp
+  wolf:
+    profiles: [moonlight]
+    image: ghcr.io/games-on-whales/wolf:stable@sha256:1e90e85a0527ea399e239efc9a1331d7fd702045c8540ec8cf0c816fdf090aa8
+    network_mode: host
+    environment:
+      WOLF_RENDER_NODE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
+      WOLF_SOCKET_PATH: /config/wolf.sock   # 페어링 API: nxbt 설정 화면이 config 볼륨으로 씀
+    configs:
+      - source: wolf-init
+        target: /etc/cont-init.d/90-switch2.sh   # Wolf 의 entrypoint 가 시작할 때 실행
+    devices:
+      - /dev/dri
+      - /dev/uinput   # 가상 패드(Xbox · Switch)
+      - /dev/uhid     # 가상 패드(DualSense: 모션)
+    volumes:
+      - wolf:/etc/wolf   # 호스트 인증서 · 페어링한 기기
+      - config:/config
+    restart: unless-stopped
+
+  # Wolf 가상 패드 → nxbt 입력, nxbt 진동 → 패드
+  moonlight-bridge:
+    profiles: [moonlight]
+    image: ghcr.io/seungwook0417/switch2-remote/moonlight-bridge:0.4.0
+    network_mode: host
+    environment: [HOST, PORT, TOKEN]   # nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
+    volumes:
+      - /dev/input:/dev/input
+    device_cgroup_rules:
+      - "c 13:* rw"   # 실행 중에 생기는 가상 패드(input 장치)를 열 수 있게
+    restart: unless-stopped
+
 volumes:
   bt:
   config:
+  wolf:
+
+configs:
+  # Wolf 설정 파일이 없을 때만 만듦 (Wolf 가 페어링한 기기를 그 파일에 적으므로 덮어쓰지 않음)
+  wolf-init:
+    content: |
+      if [ ! -f "$$WOLF_CFG_FILE" ]; then
+        # Wolf 를 잠깐 띄워 기본 설정(인코더 파이프라인 · 호스트 uuid)을 받고, 기본 앱들을 "Switch 2" 하나로 바꿈
+        mkdir -p "$$WOLF_CFG_FOLDER"
+        WOLF_CFG_FOLDER=/tmp WOLF_CFG_FILE=/tmp/wolf.toml WOLF_SOCKET_PATH=/tmp/wolf.sock /wolf/wolf >/dev/null 2>&1 &
+        for _ in $$(seq 50); do [ -s /tmp/wolf.toml ] && break; sleep 0.2; done
+        sleep 1; kill $$! || true; wait || true
+        [ -s /tmp/wolf.toml ] || { echo "switch2-remote: Wolf 기본 설정을 받지 못함"; exit 1; }
+        { sed -e 's/^hostname = .*/hostname = "Switch 2"/' -e '/^\[\[profiles\]\]/,/^\[gstreamer/{/^\[gstreamer/!d}' /tmp/wolf.toml; cat <<'EOF'
+
+      [[profiles]]
+      id = "moonlight-profile-id"
+
+      [[profiles.apps]]
+      title = "Switch 2"
+      start_virtual_compositor = false
+      start_audio_server = false
+
+      [profiles.apps.runner]
+      type = "process"
+      run_cmd = "sh -c \"while :; do sleep 3600; done\""
+
+      [profiles.apps.video]
+      source = "rtspsrc location=rtsp://127.0.0.1:8554/switch latency=0 protocols=tcp ! rtph264depay ! h264parse ! vah264dec"
+
+      [profiles.apps.audio]
+      source = "rtspsrc location=rtsp://127.0.0.1:8554/switch latency=0 protocols=tcp ! rtpopusdepay ! opusdec"
+      EOF
+        } > "$$WOLF_CFG_FILE.new" && mv "$$WOLF_CFG_FILE.new" "$$WOLF_CFG_FILE"
+      fi

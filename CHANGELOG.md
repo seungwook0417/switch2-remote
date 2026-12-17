@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Moonlight
+- Connect with [Moonlight](https://moonlight-stream.org) as well as the browser (optional, off by default): the compose profile `moonlight` adds [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host and a small input bridge. Wolf reads the encoder's existing RTSP stream, so the capture card is still opened once, and the browser path is unchanged
+- `moonlight-bridge` reads the gamepad Wolf creates for each Moonlight controller and sends it to seat 1 the same way a browser does. Buttons map by position, rumble comes back as two-motor rumble, and a DualSense-type pad's gyro and accelerometer drive the Switch motion controls. It connects as an admin when `TOKEN` is set
+
 ### Web app
 - Settings → Keyboard shows the key mapping as a keyboard picture instead of a long table: each key carries the Switch button it sends, colored by group as in the Wiki figure, and it follows Button remapping. On narrow screens only the picture scrolls sideways
 

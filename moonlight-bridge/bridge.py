@@ -1,0 +1,332 @@
+"""moonlight-bridge: Wolf(Moonlight 호스트)가 만든 가상 패드를 읽어 nxbt 에 로컬 WS 좌석 클라이언트로 넘긴다.
+입력은 브라우저와 같은 JSON {b,l,r,m,s,seq}, nxbt 가 보낸 {rumble, lh} 는 패드의 FF 진동으로 돌려보낸다."""
+import asyncio
+import glob
+import json
+import os
+import time
+from urllib.parse import quote
+
+# linux/input-event-codes.h 값(커널 ABI 라 바뀌지 않음). evdev 없이도 테스트가 돌도록 숫자로 둠
+EV_SYN, EV_KEY, EV_ABS, EV_FF = 0x00, 0x01, 0x03, 0x15
+ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y = 0, 1, 2, 3, 4, 5, 16, 17
+FF_RUMBLE = 0x50
+# 버튼은 글자가 아니라 위치로 옮김: 아래쪽 버튼(BTN_SOUTH, Xbox A · PS ✕) → Switch 의 아래쪽 버튼 B
+KEYS = {0x130: "B", 0x131: "A", 0x133: "X", 0x134: "Y", 0x135: "CAPTURE", 0x136: "L", 0x137: "R",
+        0x138: "ZL", 0x139: "ZR", 0x13A: "MINUS", 0x13B: "PLUS", 0x13C: "HOME", 0x13D: "LS", 0x13E: "RS",
+        0x220: "DPAD_UP", 0x221: "DPAD_DOWN", 0x222: "DPAD_LEFT", 0x223: "DPAD_RIGHT"}
+# Wolf 의 Xbox 가상 패드만 0x133 이 왼쪽(X), 0x134 가 위쪽(Y) 버튼임 (DualSense · Nintendo 는 코드가 곧 위치)
+XBOX_KEYS = {**KEYS, 0x133: "Y", 0x134: "X"}
+
+PAD_PREFIX, PAD_SUFFIX = "Wolf ", "(virtual) pad"
+MOTION_SUFFIX = PAD_SUFFIX + " Motion Sensors"  # DualSense 가상 패드에만 생김
+TRIGGER_ON = 0.3        # 아날로그 트리거(ABS_Z/RZ)를 ZL/ZR 누름으로 보는 깊이
+KEEPALIVE_SEC = 0.1     # nxbt 는 0.3초 동안 입력이 없으면 중립으로 돌림
+MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 보내지 않음
+RUMBLE_HOLD_SEC = 0.25  # nxbt 는 진동 중 60ms 마다 다시 보냄: 끊기면 여기서 멈춤
+SCAN_SEC = 0.25         # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
+RETRY_SEC, DENIED_RETRY_SEC = 2, 30
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def is_pad(name):
+    return name.startswith(PAD_PREFIX) and name.endswith(PAD_SUFFIX)
+
+
+def motion_to_pro(val, res):
+    """DualSense 모션(evdev: X 오른쪽 · Y 위 · Z 몸쪽, 값/해상도 = G · deg/s)
+    → nxbt m = Pro 컨트롤러 축 [앞, 왼쪽, 위] 가속도(G) 3 + 같은 축 자이로(deg/s) 3."""
+    v = lambda c: val.get(c, 0) / (res.get(c) or 1)
+    return [round(x, 4) for x in (-v(ABS_Z), -v(ABS_X), v(ABS_Y), -v(ABS_RZ), -v(ABS_RX), v(ABS_RY))]
+
+
+def make_effect(strong, weak):
+    from evdev import ff
+    # Wolf 는 재생 길이를 지키지 않고 커널(uhid DualSense)은 지킴: 길게 주고 멈춤은 직접 보냄
+    return ff.Effect(FF_RUMBLE, -1, 0, ff.Trigger(0, 0), ff.Replay(60000, 0),
+                     ff.EffectType(ff_rumble_effect=ff.Rumble(strong_magnitude=strong, weak_magnitude=weak)))
+
+
+class Pad:
+    """가상 패드 하나의 입력 상태와 진동. dev 는 evdev.InputDevice(테스트에서는 가짜)."""
+
+    def __init__(self, dev, name, uniq, absinfo=(), held=()):
+        self.dev, self.name, self.uniq = dev, name, uniq
+        self.keymap = XBOX_KEYS if "X-Box" in name else KEYS
+        self.rng = {c: a[:2] for c, a in dict(absinfo).items()}  # {ABS 코드: (최소, 최대)}
+        self.abs = {c: a[3] for c, a in dict(absinfo).items()}   # 붙을 때 이미 눌려 있던 것부터 시작
+        self.keys = {self.keymap[k] for k in held if k in self.keymap}
+        self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
+        self.task = self.motion_task = None
+        self.motion_path = None   # 짝인 모션 장치
+        self.motion_val, self.motion_res = {}, {}
+        self.want = self.have = (0, 0)  # 진동 (strong, weak) 0..65535
+        self.fx = None
+        self.rumble_at = 0.0
+        self.dirty = asyncio.Event()
+        self.rumble_evt = asyncio.Event()
+
+    def feed(self, etype, code, value):
+        if etype == EV_KEY and code in self.keymap:
+            (self.keys.add if value else self.keys.discard)(self.keymap[code])
+        elif etype == EV_ABS:
+            self.abs[code] = value
+
+    def feed_motion(self, etype, code, value):
+        if etype == EV_ABS:
+            self.motion_val[code] = value
+
+    def _stick(self, code):  # -100..100
+        if code not in self.abs or code not in self.rng:
+            return 0
+        lo, hi = self.rng[code]
+        return max(-100, min(100, round((self.abs[code] - (lo + hi) / 2) / ((hi - lo) / 2) * 100)))
+
+    def snapshot(self):
+        b = set(self.keys)
+        for code, name in ((ABS_Z, "ZL"), (ABS_RZ, "ZR")):
+            if code in self.abs and code in self.rng:
+                lo, hi = self.rng[code]
+                if (self.abs[code] - lo) / (hi - lo) > TRIGGER_ON:
+                    b.add(name)
+        hx, hy = self.abs.get(ABS_HAT0X, 0), self.abs.get(ABS_HAT0Y, 0)
+        if hx:
+            b.add("DPAD_RIGHT" if hx > 0 else "DPAD_LEFT")
+        if hy:
+            b.add("DPAD_DOWN" if hy > 0 else "DPAD_UP")
+        # evdev 스틱 Y 는 아래가 +, nxbt 는 위가 +
+        return {"b": sorted(b), "l": [self._stick(ABS_X), -self._stick(ABS_Y)],
+                "r": [self._stick(ABS_RX), -self._stick(ABS_RY)]}
+
+    def message(self, seq):
+        msg = {**self.snapshot(), "s": self.seat, "seq": seq}
+        if self.motion_path:
+            msg["m"] = motion_to_pro(self.motion_val, self.motion_res)
+        return msg
+
+    def set_rumble(self, lo, hi, now=None):
+        """nxbt lh(저 · 고주파 0..1) → FF strong · weak. 실제 재생은 apply_rumble 이 함."""
+        self.want = tuple(max(0, min(65535, int(v * 65535))) for v in (lo, hi))
+        self.rumble_at = time.monotonic() if now is None else now
+        self.rumble_evt.set()
+
+    def apply_rumble(self):
+        """장치 호출이 막힐 수 있어 스레드에서 부름(uinput FF 업로드는 Wolf 의 응답을 기다림)."""
+        want = self.want
+        if want == self.have:
+            return
+        try:
+            if self.fx is not None:
+                self.dev.erase_effect(self.fx)  # 재생 중인 효과는 지우면 멈춤
+                self.fx = None
+            if any(want):
+                self.fx = self.dev.upload_effect(make_effect(*want))
+                self.dev.write(EV_FF, self.fx, 1)
+        except OSError:
+            pass  # 패드가 빠지는 중이거나 진동이 없는 패드
+        self.have = want
+
+
+class Bridge:
+    def __init__(self, url, list_inputs, open_dev):
+        self.url = url
+        self.list_inputs = list_inputs  # () → [(경로, 이름, uniq)]
+        self.open_dev = open_dev        # 경로 → (장치, {ABS 코드: (최소, 최대, 해상도, 지금 값)}, 눌린 키 코드들)
+        self.pads = {}                  # 경로 → Pad
+        self.ws = None
+        self.seq = 0
+        self.claimed = None
+
+    # --- 장치 ---
+    def pick_seat(self, pad):
+        """첫 패드만 자리 0 을 맡음."""
+        return 0 if not any(p.seat == 0 for p in self.pads.values()) else None
+
+    async def scan(self):
+        """붙고 빠진 Wolf 가상 패드와 모션 장치를 반영."""
+        found = {p: (name, uniq) for p, name, uniq in self.list_inputs()}
+        for path in [p for p, pad in self.pads.items() if p not in found or pad.task.done()]:
+            await self.detach(path)
+        for path, (name, uniq) in sorted(found.items()):
+            if is_pad(name) and path not in self.pads:
+                try:
+                    dev, absinfo, held = self.open_dev(path)
+                except OSError as e:
+                    log(f"패드를 열지 못함 {path}: {e}")
+                    continue
+                pad = self.pads[path] = Pad(dev, name, uniq, absinfo, held)
+                pad.seat = self.pick_seat(pad)
+                log(f"패드 연결: {name} ({path}) → 자리 {pad.seat}")
+                pad.task = asyncio.create_task(self.run_pad(pad))
+        for pad in self.pads.values():
+            if pad.motion_task is None or pad.motion_task.done():
+                self.attach_motion(pad, found)
+        await self.claim()
+
+    def attach_motion(self, pad, found):
+        """패드와 uniq(패드마다 다른 주소)가 같은 모션 장치를 붙임."""
+        pad.motion_task = pad.motion_path = None
+        used = {p.motion_path for p in self.pads.values()}
+        for path, (name, uniq) in sorted(found.items()):
+            if name == pad.name + " Motion Sensors" and uniq == pad.uniq and path not in used:
+                try:
+                    dev, absinfo, _ = self.open_dev(path)
+                except OSError:
+                    return
+                pad.motion_res = {c: a[2] for c, a in absinfo.items()}
+                pad.motion_val = {c: a[3] for c, a in absinfo.items()}
+                pad.motion_path = path
+                pad.motion_task = asyncio.create_task(self.read(dev, pad.feed_motion, pad.dirty))
+                log(f"모션 연결: {name} ({path})")
+                return
+
+    async def detach(self, path):
+        pad = self.pads.pop(path)
+        for task in (pad.task, pad.motion_task):
+            if task:
+                task.cancel()
+        log(f"패드 빠짐: {pad.name} ({path})")
+        if pad.seat is not None:  # 눌린 채로 남지 않게 중립을 한 번 보냄
+            pad.keys.clear()
+            pad.abs.clear()
+            pad.motion_path = None
+            await self.send(pad)
+
+    async def read(self, dev, feed, dirty):
+        """장치 이벤트를 상태에 반영. 장치가 사라지면(OSError) 끝남."""
+        try:
+            async for ev in dev.async_read_loop():
+                if ev.type == EV_SYN:
+                    dirty.set()
+                else:
+                    feed(ev.type, ev.code, ev.value)
+        except OSError:
+            pass
+        finally:
+            dirty.set()
+            try:
+                dev.close()
+            except OSError:
+                pass
+
+    async def run_pad(self, pad):
+        """바뀔 때마다, 안 바뀌어도 KEEPALIVE_SEC 마다 입력을 보냄. 장치가 사라지면 끝나고 다음 scan 이 정리함."""
+        reader = asyncio.create_task(self.read(pad.dev, pad.feed, pad.dirty))
+        rumbler = asyncio.create_task(self.rumble_loop(pad))
+        try:
+            while not reader.done():
+                try:
+                    await asyncio.wait_for(pad.dirty.wait(), KEEPALIVE_SEC)
+                except asyncio.TimeoutError:
+                    pass
+                pad.dirty.clear()
+                if any(pad.want) and time.monotonic() - pad.rumble_at > RUMBLE_HOLD_SEC:
+                    pad.set_rumble(0, 0)
+                await self.send(pad)
+                await asyncio.sleep(MIN_SEND_SEC)
+        finally:
+            reader.cancel()
+            rumbler.cancel()
+
+    async def rumble_loop(self, pad):
+        while True:
+            await pad.rumble_evt.wait()
+            pad.rumble_evt.clear()
+            await asyncio.to_thread(pad.apply_rumble)
+
+    # --- nxbt ---
+    async def send(self, pad):
+        if self.ws is None or pad.seat is None:
+            return
+        self.seq += 1
+        await self._send(pad.message(self.seq))
+
+    async def _send(self, msg):
+        try:
+            await self.ws.send_str(json.dumps(msg))
+        except (ConnectionError, RuntimeError, AttributeError):
+            pass  # 끊기는 중: serve 가 다시 붙음
+
+    async def claim(self):
+        """맡은 자리를 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
+        seats = sorted({p.seat for p in self.pads.values() if p.seat is not None})
+        if self.ws is not None and seats != self.claimed:
+            self.claimed = seats
+            await self._send({"seat": seats})
+
+    def on_message(self, data):
+        """nxbt → 브리지. 반환값: 접속이 거부됐으면 False."""
+        if data.get("denied"):
+            return False
+        if "lh" in data:
+            lo, hi = data["lh"]
+            for pad in self.pads.values():
+                if pad.seat == data.get("s", 0):
+                    pad.set_rumble(lo, hi)
+        return True
+
+    async def serve(self):
+        import aiohttp
+        async with aiohttp.ClientSession() as http:
+            while True:
+                wait = RETRY_SEC
+                try:
+                    async with http.ws_connect(self.url, heartbeat=10) as ws:
+                        log("nxbt 연결됨")
+                        self.ws, self.claimed = ws, None
+                        await self.claim()
+                        async for m in ws:
+                            if m.type == aiohttp.WSMsgType.TEXT and not self.on_message(json.loads(m.data)):
+                                log("nxbt 가 접속을 거부함: TOKEN 이 nxbt 와 같은지 확인")
+                                wait = DENIED_RETRY_SEC
+                                break
+                except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
+                    log(f"nxbt 연결 실패: {type(e).__name__}")
+                finally:
+                    self.ws = None
+                    for pad in self.pads.values():
+                        pad.set_rumble(0, 0)
+                await asyncio.sleep(wait)
+
+    async def run(self):
+        server = asyncio.create_task(self.serve())
+        while not server.done():
+            await self.scan()
+            await asyncio.sleep(SCAN_SEC)
+        await server
+
+
+def list_inputs():
+    """/sys 에서 이름을 읽어 장치를 열지 않고 고름."""
+    out = []
+    for name_path in glob.glob("/sys/class/input/event*/device/name"):
+        base = os.path.dirname(name_path)
+        try:
+            with open(name_path) as f:
+                name = f.read().strip()
+            with open(base + "/uniq") as f:
+                uniq = f.read().strip()
+        except OSError:
+            continue
+        out.append(("/dev/input/" + os.path.basename(os.path.dirname(base)), name, uniq))
+    return out
+
+
+def open_dev(path):
+    import evdev
+    dev = evdev.InputDevice(path)
+    absinfo = {c: (a.min, a.max, a.resolution, a.value) for c, a in dev.capabilities(absinfo=True).get(EV_ABS, [])}
+    return dev, absinfo, dev.active_keys()
+
+
+def nxbt_url(env):
+    host = env.get("HOST") or "127.0.0.1"
+    url = f"ws://{'127.0.0.1' if host == '0.0.0.0' else host}:{env.get('PORT') or 8080}/ws"
+    return url + ("?k=" + quote(env["TOKEN"], safe="") if env.get("TOKEN") else "")
+
+
+if __name__ == "__main__":
+    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev).run())
