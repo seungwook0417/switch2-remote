@@ -13,7 +13,7 @@ def _services(name):
 def test_image_compose_matches_source_compose():
     version = re.search(r"^## v(\S+)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M).group(1)
     expected = re.sub(
-        r"build: \./(\w+)",
+        r"build: \./([\w-]+)",
         rf"image: ghcr.io/seungwook0417/switch2-remote/\1:{version}",
         _services("compose.yml"),
     )

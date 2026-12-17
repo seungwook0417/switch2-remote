@@ -1,0 +1,241 @@
+"""moonlight-bridge 를 가짜 evdev 장치·가짜 nxbt WS 로 검증 (evdev·aiohttp·하드웨어 없이 돎)."""
+import asyncio
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace as Ev
+
+spec = importlib.util.spec_from_file_location(
+    "moonlight_bridge", Path(__file__).resolve().parent.parent / "moonlight-bridge" / "bridge.py")
+bridge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bridge)
+bridge.log = lambda *a: None
+bridge.make_effect = lambda strong, weak: (strong, weak)
+
+B = bridge
+# {ABS 코드: (최소, 최대, 해상도, 지금 값)}
+XBOX = {B.ABS_X: (-32768, 32767, 0, 0), B.ABS_Y: (-32768, 32767, 0, 0), B.ABS_RX: (-32768, 32767, 0, 0),
+        B.ABS_RY: (-32768, 32767, 0, 0), B.ABS_Z: (0, 255, 0, 0), B.ABS_RZ: (0, 255, 0, 0),
+        B.ABS_HAT0X: (-1, 1, 0, 0), B.ABS_HAT0Y: (-1, 1, 0, 0)}
+DS_MOTION = {c: (-32768, 32768, 8192, 0) for c in (B.ABS_X, B.ABS_Y, B.ABS_Z)} | {
+    c: (-2097152, 2097152, 1024, 0) for c in (B.ABS_RX, B.ABS_RY, B.ABS_RZ)}
+XBOX_NAME, DS_NAME = "Wolf X-Box One (virtual) pad", "Wolf DualSense (virtual) pad"
+
+
+class FakeDev:
+    def __init__(self):
+        self.q = asyncio.Queue()
+        self.calls = []
+        self.closed = False
+
+    def put(self, *events):  # (type, code, value) 들 + SYN_REPORT
+        for t, c, v in events:
+            self.q.put_nowait(Ev(type=t, code=c, value=v))
+        self.q.put_nowait(Ev(type=B.EV_SYN, code=0, value=0))
+
+    async def async_read_loop(self):
+        while True:
+            ev = await self.q.get()
+            if ev is None:
+                raise OSError(19, "No such device")
+            yield ev
+
+    def upload_effect(self, effect):
+        self.calls.append(("upload", effect))
+        return 7
+
+    def erase_effect(self, fx):
+        self.calls.append(("erase", fx))
+
+    def write(self, etype, code, value):
+        self.calls.append(("write", etype, code, value))
+
+    def close(self):
+        self.closed = True
+
+
+class FakeWs:
+    def __init__(self):
+        self.sent = []
+
+    async def send_str(self, s):
+        self.sent.append(json.loads(s))
+
+
+def make_bridge(inputs, devs):
+    """inputs: [(경로, 이름, uniq)] (테스트가 바꿔 가며 붙이고 뺌), devs: 경로 → (FakeDev, absinfo, 눌린 키)."""
+    br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path])
+    br.ws = FakeWs()
+    return br
+
+
+def pad(absinfo=XBOX, name=DS_NAME, held=()):
+    return B.Pad(FakeDev(), name, "", absinfo, held)
+
+
+def test_buttons_map_by_position_and_sticks_flip_y():
+    p = pad()
+    for code in (0x130, 0x131, 0x133, 0x134, 0x13C):  # SOUTH EAST NORTH WEST MODE
+        p.feed(B.EV_KEY, code, 1)
+    p.feed(B.EV_KEY, 0x2C0, 1)  # 모르는 버튼은 버림
+    p.feed(B.EV_ABS, B.ABS_X, 32767)
+    p.feed(B.EV_ABS, B.ABS_Y, 32767)   # evdev 아래 = nxbt -100
+    p.feed(B.EV_ABS, B.ABS_RY, -32768)
+    assert p.snapshot() == {"b": ["A", "B", "HOME", "X", "Y"], "l": [100, -100], "r": [0, 100]}
+    p.feed(B.EV_KEY, 0x130, 0)
+    assert "B" not in p.snapshot()["b"]
+
+
+def test_xbox_pad_swaps_x_and_y_codes():
+    """Wolf Xbox 가상 패드는 왼쪽 버튼(X)이 0x133, 위쪽 버튼(Y)이 0x134: 위치로 옮기면 Switch Y · X."""
+    p = pad(name=XBOX_NAME)
+    p.feed(B.EV_KEY, 0x133, 1)
+    assert p.snapshot()["b"] == ["Y"]
+    p.feed(B.EV_KEY, 0x134, 1)
+    assert p.snapshot()["b"] == ["X", "Y"]
+
+
+def test_state_held_at_attach_is_kept():
+    p = pad({**XBOX, B.ABS_HAT0X: (-1, 1, 0, 1)}, held=[0x131, 0x2C0])
+    assert p.snapshot()["b"] == ["A", "DPAD_RIGHT"]
+
+
+def test_hat_and_analog_triggers_become_buttons():
+    p = pad()
+    p.feed(B.EV_ABS, B.ABS_HAT0X, -1)
+    p.feed(B.EV_ABS, B.ABS_HAT0Y, 1)
+    p.feed(B.EV_ABS, B.ABS_Z, 200)
+    p.feed(B.EV_ABS, B.ABS_RZ, 40)  # 얕게 누름
+    assert p.snapshot()["b"] == ["DPAD_DOWN", "DPAD_LEFT", "ZL"]
+
+
+def test_dropped_events_resync_from_device():
+    """커널이 이벤트를 버리면(SYN_DROPPED) 떼는 이벤트를 놓쳤을 수 있음: 장치의 지금 상태로 다시 맞춤."""
+    async def run():
+        dev = FakeDev()
+        inputs = [("/dev/input/event7", DS_NAME, "")]
+        br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, [])})
+        br.dev_state = lambda d: (XBOX, [0x130])  # 장치에는 B 만 눌려 있음
+        await br.scan()
+        dev.put((B.EV_KEY, 0x131, 1), (B.EV_ABS, B.ABS_X, 32767))
+        await asyncio.sleep(0.05)
+        assert br.ws.sent[-1]["b"] == ["A"] and br.ws.sent[-1]["l"] == [100, 0]
+        dev.q.put_nowait(Ev(type=B.EV_SYN, code=B.SYN_DROPPED, value=0))
+        await asyncio.sleep(0.05)
+        assert br.ws.sent[-1]["b"] == ["B"] and br.ws.sent[-1]["l"] == [0, 0]
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_dualsense_stick_range_centres_on_zero():
+    p = pad({B.ABS_X: (0, 255, 0, 128), B.ABS_Y: (0, 255, 0, 128)})
+    assert p.snapshot()["l"] == [0, 0]
+    p.feed(B.EV_ABS, B.ABS_X, 128)
+    p.feed(B.EV_ABS, B.ABS_Y, 0)
+    assert p.snapshot()["l"] == [0, 100]
+
+
+def test_motion_axes_follow_pro_controller():
+    res = {c: a[2] for c, a in DS_MOTION.items()}
+    # 평평히 놓인 DualSense: 위(Y) +1G → Pro 의 az +1G (nxbt IMU_REST 와 같음)
+    assert B.motion_to_pro({B.ABS_Y: 8192}, res) == [0, 0, 1, 0, 0, 0]
+    # 몸쪽(Z) +1G → 앞 -1G, 오른쪽(X) +1G → 왼쪽 -1G
+    assert B.motion_to_pro({B.ABS_Z: 8192, B.ABS_X: 4096}, res)[:3] == [-1, -0.5, 0]
+    # 자이로도 같은 축 회전: 100 deg/s 씩
+    assert B.motion_to_pro({B.ABS_RX: 102400, B.ABS_RY: 204800, B.ABS_RZ: -102400}, res)[3:] == [100, -100, 200]
+
+
+def test_nxbt_url_carries_token_and_port():
+    assert B.nxbt_url({}) == "ws://127.0.0.1:8080/ws"
+    assert B.nxbt_url({"HOST": "0.0.0.0", "PORT": "9000", "TOKEN": "a b&c"}) == "ws://127.0.0.1:9000/ws?k=a%20b%26c"
+    assert B.nxbt_url({"HOST": "100.64.0.1"}) == "ws://100.64.0.1:8080/ws"
+
+
+def test_attach_input_motion_and_detach():
+    async def run():
+        dev, mdev = FakeDev(), FakeDev()
+        inputs = [("/dev/input/event3", "AT Keyboard", ""),
+                  ("/dev/input/event7", DS_NAME, "aa:bb"),
+                  ("/dev/input/event8", DS_NAME + " Motion Sensors", "aa:bb"),
+                  ("/dev/input/event9", DS_NAME + " Touchpad", "aa:bb")]
+        br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, []), "/dev/input/event8": (mdev, DS_MOTION, [])})
+        await br.scan()
+        assert list(br.pads) == ["/dev/input/event7"]
+        assert br.ws.sent[-1] == {"seat": [0]}
+
+        dev.put((B.EV_KEY, 0x131, 1), (B.EV_ABS, B.ABS_X, -32768))
+        mdev.put((B.EV_ABS, B.ABS_Y, 8192))
+        await asyncio.sleep(0.05)
+        msg = br.ws.sent[-1]
+        assert (msg["b"], msg["l"], msg["s"], msg["m"]) == (["A"], [-100, 0], 0, [0, 0, 1, 0, 0, 0])
+        seqs = [m["seq"] for m in br.ws.sent if "seq" in m]
+        assert seqs == sorted(set(seqs))  # nxbt 는 순번이 늘지 않는 입력을 버림
+
+        n = len(br.ws.sent)  # 안 바뀌어도 눌린 상태를 유지하도록 다시 보냄
+        await asyncio.sleep(B.KEEPALIVE_SEC * 2.5)
+        assert len(br.ws.sent) > n and br.ws.sent[-1]["b"] == ["A"]
+
+        dev.q.put_nowait(None)  # 패드가 사라짐
+        del inputs[1:]
+        await asyncio.sleep(0.05)
+        await br.scan()
+        assert br.pads == {} and dev.closed
+        assert br.ws.sent[-2]["b"] == [] and br.ws.sent[-2]["l"] == [0, 0] and "m" not in br.ws.sent[-2]
+        assert br.ws.sent[-1] == {"seat": []}
+
+    asyncio.run(run())
+
+
+def test_only_first_pad_takes_seat_0():
+    async def run():
+        inputs = [("/dev/input/event7", XBOX_NAME, ""), ("/dev/input/event8", XBOX_NAME, "")]
+        br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs})
+        await br.scan()
+        assert [p.seat for p in br.pads.values()] == [0, None]
+        await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
+        assert {m["s"] for m in br.ws.sent if "s" in m} == {0}
+        for p in list(br.pads):
+            await br.detach(p)
+
+    asyncio.run(run())
+
+
+def test_rumble_plays_updates_and_stops():
+    async def run():
+        dev = FakeDev()
+        inputs = [("/dev/input/event7", XBOX_NAME, "")]
+        br = make_bridge(inputs, {"/dev/input/event7": (dev, XBOX, [])})
+        await br.scan()
+        assert br.on_message({"rumble": [0.5, 0.5], "lh": [1, 0.5], "s": 1}) is True  # 다른 자리
+        assert br.on_message({"slots": []}) is True
+        br.on_message({"rumble": [0.5, 0.5], "lh": [1, 0.5], "s": 0})
+        await asyncio.sleep(0.05)
+        assert dev.calls == [("upload", (65535, 32767)), ("write", B.EV_FF, 7, 1)]
+        br.on_message({"rumble": [0.5, 0.5], "lh": [1, 0.5], "s": 0})  # 같은 값 유지 전송: 다시 올리지 않음
+        await asyncio.sleep(0.05)
+        assert len(dev.calls) == 2
+        br.on_message({"rumble": [0, 0], "lh": [0, 0], "s": 0})
+        await asyncio.sleep(0.05)
+        assert dev.calls[2:] == [("erase", 7)]
+
+        br.on_message({"lh": [0.2, 0], "s": 0})  # nxbt 가 멈춤을 못 보내고 끊겨도 스스로 멈춤
+        await asyncio.sleep(B.RUMBLE_HOLD_SEC + B.KEEPALIVE_SEC * 2.5)
+        assert dev.calls[3:] == [("upload", (13107, 0)), ("write", B.EV_FF, 7, 1), ("erase", 7)]
+
+        dev.erase_effect = lambda fx: (_ for _ in ()).throw(OSError(5, "I/O error"))  # 멈춤이 실패하면
+        br.on_message({"lh": [0.2, 0], "s": 0})
+        await asyncio.sleep(0.05)
+        br.on_message({"lh": [0, 0], "s": 0})
+        await asyncio.sleep(0.05)
+        del dev.erase_effect
+        br.on_message({"lh": [0, 0], "s": 0})  # 다음 멈춤 때 다시 지움
+        await asyncio.sleep(0.05)
+        assert dev.calls[-1] == ("erase", 7) and br.pads["/dev/input/event7"].fx is None
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_denied_connection_is_reported():
+    assert make_bridge([], {}).on_message({"denied": True}) is False
