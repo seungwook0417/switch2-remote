@@ -4,7 +4,8 @@ import asyncio
 
 import pytest
 
-pytest.importorskip("aiohttp")
+if not hasattr(pytest.importorskip("aiohttp"), "__version__"):  # test_slots 가 끼운 가짜 aiohttp 는 서버를 못 띄움
+    pytest.skip("aiohttp 없음", allow_module_level=True)
 from test_moonlight_bridge import B, XBOX, XBOX_NAME, FakeDev  # noqa: E402
 from test_web_multi import Server  # noqa: E402
 

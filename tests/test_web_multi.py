@@ -11,7 +11,8 @@ import urllib.request
 
 import pytest
 
-pytest.importorskip("aiohttp")
+if not hasattr(pytest.importorskip("aiohttp"), "__version__"):  # test_slots 가 끼운 가짜 aiohttp 는 서버를 못 띄움
+    pytest.skip("aiohttp 없음", allow_module_level=True)
 sync_api = pytest.importorskip("playwright.sync_api")
 from test_web import INIT, browser  # noqa: E402,F401 (browser 는 픽스처)
 
