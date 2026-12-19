@@ -248,10 +248,9 @@ probe_backend() {  # <백엔드> <프리셋…>: 합성 영상 0.2초(12프레�
 
 resolve_ladder() {  # GPU 인코더가 네 화질을 한꺼번에 인코딩할 수 있으면 켬 (CPU 인코딩은 감당 못 하므로 늘 하나만)
   LADDER_ON=0
-  case "$LADDER:$BACKEND" in
-    off:*) return 0 ;;
-    on:*|*:vaapi|*:nvenc) ;;   # on: CPU(x264)에서도 시도
-    *) return 0 ;;
+  case "$(printf '%s' "$LADDER" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z'):$BACKEND" in
+    on:*|auto:vaapi|auto:nvenc) ;;   # on: CPU(x264)에서도 시도
+    *) return 0 ;;                   # off 와 모르는 값
   esac
   if probe_backend "$BACKEND" $ALL_PRESETS; then
     LADDER_ON=1
@@ -306,7 +305,10 @@ fi
 write_state() {  # 진단 화면 · 영상 주소 선택용: "프리셋 캡처포맷 저지연 백엔드 ladder|single"
   mode=single
   if [ "$LADDER_ON" -eq 1 ]; then mode=ladder; fi
-  echo "$1 $CAPT_FMT $2 $BACKEND_LABEL $mode" > /config/encoder_state 2>/dev/null || true
+  # 임시 파일에 쓰고 바꿔치기: 서버가 쓰는 도중의 빈 파일을 읽지 않게
+  if echo "$1 $CAPT_FMT $2 $BACKEND_LABEL $mode" > /config/encoder_state.tmp 2>/dev/null; then
+    mv -f /config/encoder_state.tmp /config/encoder_state 2>/dev/null || true
+  fi
 }
 
 start_ffmpeg() {
@@ -384,7 +386,7 @@ while true; do
   sleep 1
   NEXT_Q=$(read_quality)
   NEXT_LL=$(read_lowlat)
-  if [ "$LADDER_ON" -eq 1 ] && [ "$NEXT_LL" = "$CUR_LL" ] && [ "$NEXT_Q" != "$CUR_Q" ] && is_alive "$PID"; then
+  if [ "$LADDER_ON" -eq 1 ] && [ "$NEXT_LL" = "$CUR_LL" ] && [ "$NEXT_Q" != "$CUR_Q" ]; then
     # 네 화질을 이미 내보내는 중: 다시 띄우지 않고 지금 화질만 알림 (브라우저가 새 주소로 옮겨 감)
     CUR_Q=$NEXT_Q
     write_state "$CUR_Q" "$LAST_LOWLAT"

@@ -1976,12 +1976,14 @@ def diag_stream(path, now):
     if not isinstance(path, dict):
         return {"api": False}
     got = path.get("bytesReceived")
-    t0, b0, _ = _mtx_rate
+    t0, b0 = _mtx_rate[:2]
+    if _mtx_rate[3:] != [path.get("name")]:  # 화질이 바뀌어 다른 경로를 봄: 예전 경로의 바이트 수와 비교하지 않음
+        t0 = None
     if not isinstance(got, int) or not path.get("ready"):
         _mtx_rate[:] = [None, 0, None]  # 송출이 끊기면 예전 비트레이트를 남기지 않음
     elif t0 is None or now - t0 >= 1 or got < b0:
         kbps = round((got - b0) * 8 / (now - t0) / 1000) if t0 is not None and got >= b0 and now - t0 < 30 else None
-        _mtx_rate[:] = [now, got, kbps]
+        _mtx_rate[:] = [now, got, kbps, path.get("name")]
     readers, tracks = path.get("readers"), path.get("tracks")
     return {
         "api": True,

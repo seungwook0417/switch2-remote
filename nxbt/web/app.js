@@ -202,7 +202,10 @@ function restartVideo(delayMs = 0) {
 // 새 영상의 첫 화면이 준비된 뒤 바꿔 화면이 멈추거나 검게 되지 않게 함
 function switchVideo() {
   const live = pc?.prev ?? pc; // 전환 도중에 또 바뀌면: 연결하던 것은 버리고 보여 주던 것에서 다시
-  if (live?.connectionState !== 'connected' || !live.stream || videoOff) { pc?.retry(); return; }
+  if (live?.connectionState !== 'connected' || !live.stream || videoOff) {
+    if (pc?.prev) restartVideo(0); else pc?.retry(); // 보여 주던 연결도 끊겼으면 처음부터
+    return;
+  }
   if (live !== pc) pc.close();
   startVideo(live);
 }
@@ -272,12 +275,17 @@ async function startVideo(prev = null) {
   };
   const swap = () => {
     if (pc !== me || !me.prev) return;
+    if (me.connectionState !== 'connected') { me.retry(); return; } // 첫 화면을 못 받고 시간만 지남: 예전 영상 유지
     // 같은 MediaStream 에 새 트랙을 넣고 예전 트랙을 빼면 <video> 가 다시 시작하지 않고 이어서 그림
-    const olds = [...stream.getTracks(), ...(audioStream?.getTracks() ?? [])];
+    const olds = stream.getTracks();
+    // 따로 재생하는 소리(<audio>)는 새 스트림으로 바꿈: 화면과 무관하고, 트랙만 바꾸면 소리가 안 이어지는 브라우저가 있음
+    if (fresh.some((track) => track.kind === 'audio')) audioStream = null;
     fresh.forEach(attach);
-    for (const old of olds) { stream.removeTrack(old); audioStream?.removeTrack(old); }
+    for (const old of olds) stream.removeTrack(old);
     me.prev = null;
     prev.close();
+    videoReceiver = me.videoReceiver;
+    applyJbuf();
     videoStateKey = `video_${me.connectionState}`;
   };
   me.addTransceiver('video', { direction: 'recvonly' });
@@ -285,8 +293,8 @@ async function startVideo(prev = null) {
   me.ontrack = (e) => {
     if (pc !== me) return;
     if (e.track.kind === 'video') {
-      videoReceiver = e.receiver;
-      applyJbuf();
+      me.videoReceiver = e.receiver;
+      if (!me.prev) { videoReceiver = e.receiver; applyJbuf(); } // 화질 전환 중에는 바꾸는 순간에 (그때까지는 보여 주는 쪽이 대상)
     } else {
       if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
       if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
@@ -297,7 +305,7 @@ async function startVideo(prev = null) {
   };
   const retry = () => {
     if (pc !== me) return;
-    if (!me.prev) { restartVideo(2000); return; }
+    if (me.prev?.connectionState !== 'connected') { restartVideo(2000); return; }
     // 새 화질 연결 실패: 보여 주던 영상은 그대로 두고 조금 뒤 다시 시도
     pc = me.prev;
     me.close();
