@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directories: [/nxbt, /encoder, /moonlight-bridge]
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      # nxbt 는 Python 3.11 에 맞춰 패치·검증됨 (test.yml 도 3.11). 3.11 안의 패치만 받는다
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: pip
+    directory: /nxbt
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]

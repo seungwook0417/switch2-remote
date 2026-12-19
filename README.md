@@ -251,7 +251,7 @@ Three containers run from one `compose.yml`: `encoder` (ffmpeg capture and encod
 
 ## License and credits
 
-[MIT](LICENSE), except `nxbt/hd_rumble.py`, which is [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt). Anything that ships that file, including the `nxbt` Docker image, is distributed under the GPL-2.0 terms. Release notes are in [CHANGELOG.md](CHANGELOG.md).
+[MIT](LICENSE), except `nxbt/hd_rumble.py`, which is [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt). Anything that ships that file, including the `nxbt` Docker image, is distributed under the GPL-2.0 terms. Release notes are in [CHANGELOG.md](CHANGELOG.md). To report a bug or send a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 This project builds on:
 

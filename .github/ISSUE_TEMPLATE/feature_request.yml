@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest something new or a change to how it works
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve
+      description: What you are trying to do and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work from the user's side.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: e.g. Intel N100 mini PC, ShadowCast 3 Pro, Safari on iPad

@@ -3,6 +3,11 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true   # 같은 PR 의 이전 실행만 취소 (push 는 sha 마다 따로)
 jobs:
   test:
     runs-on: ubuntu-latest

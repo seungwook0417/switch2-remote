@@ -1,0 +1,16 @@
+# 라벨은 저장소에 미리 있어야 함 (워크플로에 라벨을 만드는 권한 issues: write 를 주지 않음)
+nxbt:
+  - changed-files:
+      - any-glob-to-any-file: "nxbt/**"
+encoder:
+  - changed-files:
+      - any-glob-to-any-file: "encoder/**"
+moonlight-bridge:
+  - changed-files:
+      - any-glob-to-any-file: "moonlight-bridge/**"
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md"]
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ".github/**"
