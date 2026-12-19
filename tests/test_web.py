@@ -652,3 +652,24 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     assert _sent_buttons(page, lambda: page.keyboard.press("KeyJ", delay=40)) == {("Y",)}
     assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("Y",)}
     ctx.close()
+
+
+def test_diagnostics_log_bundle_download(browser, base):
+    """로그 묶음: 토큰을 붙여 /diag/bundle 을 받아 zip 으로 저장하고, 서버가 거부하면 그 사실을 알림."""
+    ctx, page, _ = _open_diag(browser, base + "?k=tok3n-secret", DIAG_OK)
+    asked, status = [], [200]
+    page.route("**/diag/bundle*", lambda route: (asked.append(route.request.url),
+                                                 route.fulfill(status=status[0], body=b"PK-zip", content_type="application/zip")))
+    page.click('[data-page="pageDiag"]')
+    with page.expect_download() as dl:
+        page.click("#diagBundleBtn")
+    name = dl.value.suggested_filename
+    page.wait_for_function("!diagBundleBtn.disabled")
+    done = page.text_content("#diagBundleMsg")
+    status[0] = 403
+    page.click("#diagBundleBtn")
+    page.wait_for_function("diagBundleMsg.textContent.includes('받지 못했습니다')")
+    fits = page.evaluate("settingsDlg.scrollWidth <= settingsDlg.clientWidth && diagBundleBtn.getBoundingClientRect().height >= 44")
+    ctx.close()
+    assert name == "switch2-remote-logs.zip" and done.startswith("로그 묶음을 저장했습니다")
+    assert len(asked) == 2 and all(u.endswith("/diag/bundle?k=tok3n-secret") for u in asked) and fits

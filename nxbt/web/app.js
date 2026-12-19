@@ -3466,6 +3466,23 @@ document.getElementById('diagCopyBtn').addEventListener('click', async () => {
     diagCopyMsg.textContent = t('diagCopyManual');
   }
 });
+// 로그 묶음: 서버가 가린 zip 을 받아 저장 (주소에 토큰이 붙어 링크 대신 fetch 로 받음: 실패를 화면에 알릴 수 있음)
+document.getElementById('diagBundleBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget, msg = document.getElementById('diagBundleMsg');
+  btn.disabled = true;
+  msg.textContent = t('diagBundleBusy');
+  try {
+    const res = await fetch(withToken('diag/bundle'), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(res.status);
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: url, download: 'switch2-remote-logs.zip' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    msg.textContent = t('diagBundleDone');
+  } catch {
+    msg.textContent = t('diagBundleFail');
+  }
+  btn.disabled = false;
+});
 window.addEventListener('langchange', renderDiag);
 
 // --- 링크 공유 (서버에 TOKEN 이 있고 관리자일 때만 서버가 목록을 보냄): 관전 · 자리별 링크 만들기 · 복사 · 지우기 ---

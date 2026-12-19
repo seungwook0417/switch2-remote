@@ -768,6 +768,9 @@
     <p id="diagCopyMsg" class="slot-hint" role="status" aria-live="polite"></p>
     <textarea id="diagText" class="diag-text" name="diagText" rows="8" readonly hidden data-i18n-aria="diagTextLabel" aria-label="진단 내용"></textarea>
     <p class="slot-hint" data-i18n="diagCopyHint">주소 · IP · 토큰 같은 개인 값은 들어 있지 않습니다. 버그 신고에 그대로 붙여 주세요.</p>
+    <button id="diagBundleBtn" type="button" class="action-btn" data-i18n="diagBundle">로그 묶음 다운로드</button>
+    <p id="diagBundleMsg" class="slot-hint" role="status" aria-live="polite"></p>
+    <p class="slot-hint" data-i18n="diagBundleHint">진단 내용과 브리지 서버의 최근 로그를 zip 파일 하나로 받습니다. 토큰 · MAC · 공인 IP는 가려집니다. 다른 서비스의 로그는 호스트에서 docker compose logs encoder 처럼 따로 봅니다.</p>
   </fieldset>
 </dialog>
 <dialog id="seatDlg" closedby="any" aria-labelledby="seatDlgTitle" aria-describedby="seatDlgDesc">

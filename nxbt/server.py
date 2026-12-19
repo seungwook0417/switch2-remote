@@ -1,9 +1,12 @@
 """입력 브리지: PWA(WebSocket) → nxbt Pro 컨트롤러 또는 조이콘(옆으로 잡기) → Switch 2 (블루투스 직결).
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
+import collections
 import hmac
 from dataclasses import dataclass, field
 import inspect
+import io
+import ipaddress
 import json
 import math
 import multiprocessing
@@ -18,6 +21,7 @@ import threading
 import time
 import traceback
 from urllib.parse import urljoin, urlsplit
+import zipfile
 
 import aiohttp
 from aiohttp import web
@@ -123,6 +127,9 @@ ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 �
 MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/switch"
 # shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
 ENC_PROGRESS_PORT = 8990
+LOG_LINE_MAX = 500
+LOG_RING = collections.deque(maxlen=2000)  # 이 서버가 stdout·stderr 에 남긴 최근 줄 (로그 묶음용, 약 1MB 이내)
+BUNDLE_FILE_MAX = 1 << 20  # 로그 묶음에 넣는 파일 하나의 상한(글자): 넘으면 끝쪽(최근)만 남김
 ENC_FRESH_SEC = 3.0  # ffmpeg 진행 보고(0.5초마다)가 이만큼 끊기면 인코더가 멈춘 것으로 봄
 
 
@@ -2344,6 +2351,77 @@ async def diag(req):
                         content_type="application/json", headers={"Cache-Control": "no-store"})
 
 
+class _LogTee:
+    """stdout·stderr 에 쓰는 글을 그대로 내보내면서 최근 줄을 LOG_RING 에 남김 (main() 에서만 끼움)."""
+
+    def __init__(self, stream):
+        self.stream, self.part = stream, ""
+
+    def write(self, s):
+        *lines, part = (self.part + s).split("\n")
+        self.part = part[:LOG_LINE_MAX]
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+        LOG_RING.extend(f"{stamp} {ln[:LOG_LINE_MAX]}" for ln in lines)
+        return self.stream.write(s)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+_MAC_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")  # dev_AA_BB_… (BlueZ 경로) 포함
+_IP_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)|(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])")
+_KEY_RE = re.compile(r"([?&]k=)[^&\s\"'<>]+")
+
+
+def _redact_ip(m):
+    try:
+        return "[ip]" if ipaddress.ip_address(m.group()).is_global else m.group()
+    except ValueError:  # 12:34:56 같은 시각, 999.1.1.1
+        return m.group()
+
+
+def redact(text, extra=()):
+    """로그 묶음에 넣기 전에 가림: 관리자·링크 토큰, TURN 주소·자격, 접속한 주소의 호스트 이름, MAC, 공인 IP.
+    (웹의 "진단 내용 복사"가 쓰는 redactPrivate 과 같은 일을 서버가 아는 값까지 넣어서 함. 사설 IP 는 원인 찾기에 필요해 남김)"""
+    known = {TOKEN, *(ln["k"] for ln in links), *extra}
+    for srv in ICE_SERVERS:
+        known.update((srv.get("username"), srv.get("credential"), srv["urls"].split(":", 1)[1]))
+    for secret in sorted(filter(None, known), key=len, reverse=True):
+        text = text.replace(secret, "[hidden]")
+    return _IP_RE.sub(_redact_ip, _MAC_RE.sub("[mac]", _KEY_RE.sub(r"\1[hidden]", text)))
+
+
+def bundle_zip(mtx_path, hosts=()):
+    """진단 JSON · 이 서버의 최근 로그 · 이 컨테이너가 볼 수 있는 다른 서비스의 상태를 가린 뒤 zip 하나로."""
+    cfg_dir = ENCODER_STATE_FILE.parent
+    services = {
+        "encoder": {"state": _sys_text(ENCODER_STATE_FILE), "capture_format_detected": _sys_text(cfg_dir / "capture_format_detected")},
+        "mediamtx": mtx_path,
+        "moonlight": {"wolf_socket": os.path.exists(WOLF_SOCK)},  # moonlight-bridge 는 Wolf 가 떠 있을 때만 돎
+    }
+    files = {
+        "diag.json": json.dumps(diag_report(mtx_path), indent=1),
+        "services.json": json.dumps(services, indent=1, default=str),
+        "nxbt.log": "\n".join(LOG_RING) + "\n",
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in files.items():
+            z.writestr(name, redact(text, hosts)[-BUNDLE_FILE_MAX:])
+    return buf.getvalue()
+
+
+async def diag_bundle(req):
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
+    who = auth(req)
+    if who is None or who[0] != "admin":
+        return web.Response(status=403, text="admin only")
+    hosts = [urlsplit("//" + h).hostname for h in (req.host, req.headers.get("X-Forwarded-Host")) if h]
+    return web.Response(body=bundle_zip(await fetch_mtx_path(), hosts), content_type="application/zip",
+                        headers={"Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="switch2-remote-logs.zip"'})
+
+
 async def static(req):
     name = FILES.get(req.match_info["name"])
     if not name:
@@ -2399,6 +2477,7 @@ def make_app():
     app.router.add_post("/whep", whep)
     app.router.add_get("/ice", ice)
     app.router.add_get("/diag", diag)
+    app.router.add_get("/diag/bundle", diag_bundle)
     app.router.add_get("/{name:.*}", static)
     app.on_startup.append(start_pump)
     app.on_shutdown.append(stop_pcs)
@@ -2408,6 +2487,7 @@ def make_app():
 def main():
     if not HAS_AIORTC:
         print(f"aiortc 미사용 (WS 전용으로 동작): {_AIORTC_ERR}", flush=True)
+    sys.stdout, sys.stderr = _LogTee(sys.stdout), _LogTee(sys.stderr)
     init()
     # 기본은 LAN 전체에 공개. tailscale serve 등 앞단 프록시만 쓰려면 HOST=127.0.0.1
     web.run_app(

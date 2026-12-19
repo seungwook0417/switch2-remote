@@ -114,3 +114,53 @@ def test_version_matches_changelog():
     root = Path(__file__).resolve().parent.parent
     latest = re.search(r"^## v(\S+)", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M).group(1)
     assert server.VERSION == latest
+
+
+def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
+    """로그 묶음: 토큰 · 링크 토큰 · TURN 자격 · MAC · 공인 IP · 접속 주소가 남지 않고, 크기에 상한이 있고, 관리자만 받음."""
+    import io
+    import zipfile
+
+    _env(tmp_path, monkeypatch)
+    server.init(nx_inst=FakeNxbt(["/org/bluez/hci0"]))
+    monkeypatch.setattr(server, "TOKEN", "s3cret-token")
+    monkeypatch.setattr(server, "ICE_SERVERS", [{"urls": "turn:turn.example.net:3478", "username": "turnuser", "credential": "p4ss"}])
+    monkeypatch.setattr(server.web, "Response", lambda **kw: kw)
+    monkeypatch.setattr(server, "LOG_RING", server.collections.deque(maxlen=50))
+    link = server.add_link("watch")["k"]
+    _write(tmp_path / "encoder_state", "1080p60 nv12 on")
+
+    async def fake_fetch():
+        return {**MTX, "source": {"type": "rtspSession", "remoteAddr": "93.184.216.34:51234"}}
+
+    monkeypatch.setattr(server, "fetch_mtx_path", fake_fetch)
+    tee = server._LogTee(io.StringIO())
+    tee.write(f"연결됨 {SWITCH} adapter {MAC.lower()} /org/bluez/hci0/dev_{SWITCH.replace(':', '_')}\nGET /ws?k=s3cret-token&x=1 from 8.8.8.8")
+    tee.write(f" via [2606:4700::1111]:443 lan 192.168.0.7 lo ::1\nlink ?k={link} other ?k=unknown-old-token turn:turn.example.net:3478 turnuser p4ss\n")
+    tee.write("host play.example.org at 12:34:56\n" + "x" * 2000 + "\nno newline yet")
+    assert len(server.LOG_RING) == 5 and len(server.LOG_RING[4]) <= server.LOG_LINE_MAX + 20
+
+    res = asyncio.run(server.diag_bundle(_req(k="s3cret-token", host="play.example.org:8443")))
+    assert res.get("status", 200) == 200 and res["content_type"] == "application/zip" and "attachment" in res["headers"]["Content-Disposition"]
+    with zipfile.ZipFile(io.BytesIO(res["body"])) as z:
+        files = {n: z.read(n).decode() for n in z.namelist()}
+    assert sorted(files) == ["diag.json", "nxbt.log", "services.json"]
+    assert json.loads(files["diag.json"])["version"] == server.VERSION
+    svc = json.loads(files["services.json"])
+    assert svc["encoder"]["state"] == "1080p60 nv12 on" and svc["mediamtx"]["ready"] is True and svc["moonlight"] == {"wolf_socket": False}
+    text = "\n".join(files.values())
+    for secret in ("s3cret", link, "unknown-old-token", "example.net", "turnuser", "p4ss", "example.org", "8.8.8.8", "2606:4700", "93.184.216.34",
+                   MAC.lower(), SWITCH, SWITCH.replace(":", "_")):
+        assert secret not in text, secret
+    assert not re.search(r"(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}", text, re.I)
+    for kept in ("192.168.0.7", "12:34:56", "::1", "연결됨 [mac] adapter [mac]", "k=[hidden]&x=1 from [ip] via [[ip]]:443"):
+        assert kept in files["nxbt.log"], kept
+
+    # 관리자 토큰이 없으면(토큰 없음 · 틀림 · 링크 토큰) 403
+    for k in (None, "wrong", link):
+        assert asyncio.run(server.diag_bundle(_req(k=k)))["status"] == 403
+    assert asyncio.run(server.diag_bundle(_req(k="s3cret-token", origin="https://evil.example")))["status"] == 403
+    # 상한: 파일마다 끝쪽(최근)만 남김
+    monkeypatch.setattr(server, "BUNDLE_FILE_MAX", 64)
+    with zipfile.ZipFile(io.BytesIO(server.bundle_zip(None))) as z:
+        assert all(i.file_size <= 64 * 4 for i in z.infolist()) and z.read("nxbt.log").decode().endswith("x\n")
