@@ -771,7 +771,7 @@ def fig_multipad(lang):
     f.flow("M896 237H1030", "r")
     seat(1040, 220, 2)
     f.text(963, 226, t("2P rumbles", "2P 가 울림"), "c cr", 14)
-    f.lines(834, 290, [t("Off by default. Settings → Seats →", "기본은 꺼짐. 설정 → 자리 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14)
+    f.lines(834, 290, [t("Off by default. Settings → Slots →", "기본은 꺼짐. 설정 → 자리 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14)
     f.lines(834, 338, [t("Moves only while the gamepad is idle and", "패드를 쉬는 동안, 다른 자리 하나만"), t("only one other seat rumbles.", "울릴 때만 넘어갑니다.")], "mut", 14)
     f.lines(30, 420, [t("One Bluetooth adapter on the server per seat. iPad Safari has no gamepad rumble: use the Moonlight app there.",
                         "자리마다 서버의 블루투스 어댑터 하나. iPad Safari 는 패드 진동이 없습니다: iPad 에서는 Moonlight 앱을 쓰세요."),

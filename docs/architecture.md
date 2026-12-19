@@ -13,7 +13,15 @@ flowchart LR
 
     BROWSER -->|WebRTC DC (UDP) / WS| NXBT["nxbt Bridge"]
     NXBT -->|Bluetooth| SW
+
+    MTX -.->|RTSP| WOLF["wolf (optional)"]
+    WOLF -.->|Moonlight| ML["Moonlight app"]
+    ML -.->|gamepad| WOLF
+    WOLF -.->|virtual gamepad| MLB["moonlight-bridge"]
+    MLB -.->|WS| NXBT
 ```
+
+Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PROFILES=moonlight`, two more start (dotted lines): `wolf` and `moonlight-bridge`.
 
 ### Services
 
@@ -21,8 +29,8 @@ flowchart LR
 |---|---|---|
 | `encoder` | Captures 1080p60 video (`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`) and 48 kHz stereo USB audio, encodes Intel VAAPI H.264 (no B-frames; optional CBR low-latency mode) + Opus (`128k`, low-delay, 10 ms frames) to RTSP, and restarts `ffmpeg` when `/config/quality` or `/config/lowlat` changes | Loopback RTSP (`127.0.0.1:8554`), `config` volume |
 | `mediamtx` | Receives RTSP and serves WebRTC (WHEP) with a `1200`-byte UDP payload limit (for Tailscale MTU 1280). Signaling listens on `127.0.0.1:8889` only and is proxied by `nxbt` at `/whep` | `127.0.0.1:8889`, `8189/udp` (WebRTC media) |
-| `nxbt` | Emulates the controller via [NXBT](https://github.com/Brikwerk/nxbt) with its own `dbus` and `bluetoothd`, runs an `aiohttp` server for the PWA, `/ws` signaling/fallback bridge, and `/whep` proxy, and uses `aiortc` for WebRTC DataChannel (UDP) input and rumble relay | `8080/tcp` (default), ephemeral host UDP ports (`aiortc` DataChannel), `bt` and `config` volumes |
-| `wolf` (profile `moonlight`) | [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host: decodes the encoder's RTSP stream, encodes it again per Moonlight session, and creates a virtual gamepad (uinput/uhid) per Moonlight controller. Its config is generated on first start from Wolf's defaults with one app, "Switch 2" | `47984`, `47989`, `48010/tcp`; `47999`, `48100`, `48200/udp`; `wolf` and `config` volumes |
+| `nxbt` | Emulates the controller via [NXBT](https://github.com/Brikwerk/nxbt) with its own `dbus` and `bluetoothd`, runs an `aiohttp` server for the PWA, `/ws` signaling/fallback bridge, and `/whep` proxy, and uses `aiortc` for WebRTC DataChannel (UDP) input and rumble relay | `8080/tcp` (default), ephemeral host UDP ports (`aiortc` DataChannel), `bt`, `config`, and `wolf-api` volumes (the last holds Wolf's pairing API socket, empty without Moonlight) |
+| `wolf` (profile `moonlight`) | [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host: decodes the encoder's RTSP stream, encodes it again per Moonlight session, and creates a virtual gamepad (uinput/uhid) per Moonlight controller. Its config is generated on first start from Wolf's defaults with one app, "Switch 2" | `47984`, `47989`, `48010/tcp`; `47999`, `48100`, `48200/udp`; `wolf` and `wolf-api` volumes |
 | `moonlight-bridge` (profile `moonlight`) | Finds Wolf's virtual gamepads in `/dev/input`, gives each a seat by controller number, and sends their state to `nxbt` as a local `/ws` client (`{b,l,r,m,s,seq}`); plays `nxbt`'s rumble back as force feedback | none (host network, connects to `127.0.0.1:8080`) |
 
 > [!NOTE]
@@ -66,7 +74,7 @@ Note that the overlay measures network, browser decode/display, and input RTT; i
 ## File Structure
 
 ```text
-compose.yml               Docker Compose stack (nxbt, mediamtx, encoder), builds locally
+compose.yml               Docker Compose stack (nxbt, mediamtx, encoder; wolf and moonlight-bridge with the moonlight profile), builds locally
 compose.image.yml         Same stack using the published images (kept in step by tests/test_compose.py)
 encoder/
   Dockerfile              ffmpeg image bundling the quality-preset watcher

@@ -136,3 +136,4 @@ footer nav a{color:var(--fg);padding:8px 0;display:inline-block}
 .figlink{display:block;border-radius:12px}
 .figlink.wide{margin-top:clamp(32px,5vw,56px)}.figlink.wide img{width:100%}
 .more{margin:28px 0 0;font-weight:600}
+.how .rec{margin:32px 0 0;padding:14px 20px;background:var(--card);border:1px solid var(--line);border-radius:12px;max-width:72ch}
