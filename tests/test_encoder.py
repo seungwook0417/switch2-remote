@@ -41,10 +41,10 @@ def test_preset_means_the_same_on_every_backend(backend, preset):
 def test_vaapi_command_is_the_one_released_before():
     """VAAPI 경로는 백엔드를 넓히기 전과 같은 옵션이어야 함(Intel 실기에서 확인된 값)."""
     assert _args("vaapi", "720p30", "on") == [
-        "-vaapi_device", "/dev/dri/renderD128", "-vf", "format=nv12,hwupload,scale_vaapi=w=1280:h=720", "-c:v", "h264_vaapi",
+        "-vf", "format=nv12,hwupload,scale_vaapi=w=1280:h=720", "-c:v", "h264_vaapi",
         "-async_depth", "1", "-rc_mode", "CBR", "-bufsize", "625k", "-bf", "0", "-g", "60", "-b:v", "2.5M", "-maxrate", "2.5M", "-r", "30"]
     assert _args("vaapi", "1080p60", "off") == [
-        "-vaapi_device", "/dev/dri/renderD128", "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi",
+        "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi",
         "-bf", "0", "-g", "120", "-b:v", "10M", "-maxrate", "10M"]
 
 
@@ -55,6 +55,30 @@ def test_nvenc_and_x264_low_latency_options():
     for lowlat in ("on", "off"):  # x264 는 늘 zerolatency. -bufsize 가 없으면 -maxrate 가 무시되므로 꺼져 있어도 줌
         a = _args("x264", "1080p60", lowlat)
         assert _opt(a, "-c:v") == "libx264" and _opt(a, "-tune") == "zerolatency" and "-bufsize" in a
+
+
+def _outputs(backend, *presets):
+    out = subprocess.run([SH, str(RUN_SH), "outputs", backend, "on", *presets], capture_output=True, text=True, timeout=10, check=True)
+    return out.stdout.split("\n")[:-1]
+
+
+def test_one_preset_goes_to_the_switch_path_whatever_it_is():
+    """화질 하나만 내보낼 때(x264 · LADDER=off)는 예전처럼 switch 하나: Moonlight 와 브라우저가 같은 주소를 읽음."""
+    for preset in PRESETS:
+        a = _outputs("x264", preset)
+        assert [x for x in a if x.startswith("rtsp://")] == ["rtsp://127.0.0.1:8554/switch"]
+        assert a.count("-map") == 2
+
+
+def test_all_presets_at_once_each_get_a_path():
+    """네 화질을 함께 내보낼 때: 1080p60 은 switch(Moonlight), 나머지는 switch-<프리셋>. VAAPI 장치는 한 번만 만든다."""
+    a = _outputs("vaapi", *PRESETS)
+    assert [x for x in a if x.startswith("rtsp://")] == [
+        "rtsp://127.0.0.1:8554/switch", "rtsp://127.0.0.1:8554/switch-1080p60-low",
+        "rtsp://127.0.0.1:8554/switch-720p60", "rtsp://127.0.0.1:8554/switch-720p30"]
+    assert a.count("-vaapi_device") == 1 and a.index("-vaapi_device") == 0
+    assert [a[i + 1] for i, x in enumerate(a) if x == "-b:v"] == [PRESETS[p][2] for p in PRESETS]
+    assert a.count("libopus") == 4  # 화질마다 소리도 함께
 
 
 def test_unknown_preset_falls_back_to_1080p60():

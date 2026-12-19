@@ -673,3 +673,56 @@ def test_diagnostics_log_bundle_download(browser, base):
     ctx.close()
     assert name == "switch2-remote-logs.zip" and done.startswith("로그 묶음을 저장했습니다")
     assert len(asked) == 2 and all(u.endswith("/diag/bundle?k=tok3n-secret") for u in asked) and fits
+
+
+# 연결하면 움직이는 그림(canvas) 트랙을 주는 가짜 영상 연결: 화질 전환 때 화면을 어떻게 바꾸는지 봄
+LIVE_VIDEO = """
+window.__pcs = [];
+window.RTCPeerConnection = class extends FakePC {
+  constructor() { super(); this.closed = false; }
+  addTransceiver() { if (!this.isVideo) { this.isVideo = true; window.__pcs.push(this); } }  // 입력 채널용 연결은 세지 않음
+  close() { this.closed = true; this.connectionState = 'closed'; clearInterval(this.timer); }
+  async setRemoteDescription() {
+    if (!this.isVideo) return;
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    const g = c.getContext('2d'); let n = 0;
+    this.timer = setInterval(() => { g.fillStyle = `rgb(${n++ % 255},0,0)`; g.fillRect(0, 0, 64, 36); }, 30);
+    this.track = c.captureStream(30).getVideoTracks()[0];
+    this.connectionState = 'connected';
+    if (this.onconnectionstatechange) this.onconnectionstatechange();
+    this.ontrack({ track: this.track, receiver: {} });
+  }
+};
+const realFetch = window.fetch;
+window.fetch = (u, o) => String(u).includes('whep') ? Promise.resolve(new Response('v=0', { status: 201 })) : realFetch(u, o);
+"""
+
+
+def test_quality_change_swaps_the_picture_without_a_restart(browser, base):
+    """인코더가 모든 화질을 함께 내보낼 때(ladder): 보여 주던 연결을 켜 둔 채 새 화질을 연결하고,
+    첫 화면이 나온 뒤 같은 MediaStream 안에서 트랙만 바꿈(<video> 를 다시 시작하지 않음). 그 뒤에 예전 연결을 닫음."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO, viewport={"width": 1280, "height": 720}, locale="en-US")
+    page.wait_for_function("window.__pcs.length === 1 && video.srcObject && video.srcObject.getVideoTracks().length === 1")
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": True, "autoq": "on"})
+    page.evaluate("window.__stream = video.srcObject")
+
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p60", "ladder": True, "autoq": "on"})
+    assert page.evaluate("window.__pcs[0].closed") is False  # 새 화면이 준비되기 전에는 예전 연결을 끊지 않음
+    page.wait_for_function("window.__pcs.length === 2 && window.__pcs[0].closed")
+    assert page.evaluate("video.srcObject === window.__stream")
+    assert page.evaluate("video.srcObject.getVideoTracks().length === 1 && video.srcObject.getVideoTracks()[0] === window.__pcs[1].track")
+    assert page.evaluate("pc === window.__pcs[1] && !pc.closed && !pc.prev")
+    assert page.evaluate("document.getElementById('slotToast').textContent") == "Auto quality: 720p 60fps · 5Mbps"
+
+    # 새 화질이 연결되지 않으면: 보여 주던 영상은 그대로 두고 다시 시도
+    page.evaluate("() => { window.__failNext = true; const F = window.RTCPeerConnection;"
+                  "window.RTCPeerConnection = class extends F { async setRemoteDescription() { if (window.__failNext) { window.__failNext = false; throw new Error('x'); } return super.setRemoteDescription(); } }; }")
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p30", "ladder": True, "autoq": "on"})
+    page.wait_for_function("window.__pcs.length === 3 && window.__pcs[2].closed")
+    assert page.evaluate("pc === window.__pcs[1] && !pc.closed && video.srcObject.getVideoTracks()[0] === window.__pcs[1].track")
+    page.wait_for_function("window.__pcs.length === 4 && window.__pcs[1].closed && video.srcObject.getVideoTracks()[0] === window.__pcs[3].track", timeout=10000)
+
+    # 인코더가 화질 하나만 내보낼 때(ladder 아님)는 예전처럼 바로 끊고 다시 연결
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": False, "autoq": "on"})
+    assert page.evaluate("window.__pcs[3].closed")
+    ctx.close()
