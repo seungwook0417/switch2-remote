@@ -441,7 +441,8 @@
   #tp .tp-hid { visibility: hidden; }
   body.tp-edit #tp { display: flex; opacity: 1; background: rgb(0 0 0 / .5); }
   body.tp-edit #tp :is(button, .stick, .dpad) { outline: 1px dashed #7ac4ff; outline-offset: 2px; cursor: grab; }
-  body.tp-edit #tp .tp-hid { visibility: visible; opacity: .3; }
+  body.tp-edit #tp .tp-hid { visibility: visible; opacity: .3; outline-style: dotted; }
+  body.tp-edit #tp :is(button, .stick, .dpad):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   /* 위쪽 버튼·자리 바는 편집 중 가림: 끝내는 길은 편집 막대의 버튼과 Esc */
   body.tp-edit :is(#topActions, #seatBar, #start, #wakeBtn) { visibility: hidden; }
   #tpEditBar { position: fixed; z-index: 3; inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; box-sizing: border-box;
@@ -1113,7 +1114,7 @@
   </form>
 </dialog>
 <div id="tpEditBar" role="toolbar" data-i18n-aria="tpEdit" aria-label="버튼 배치 편집" hidden>
-  <p data-i18n="tpEditBarHint">끌어서 옮기고, 눌러서 숨기거나 보이게 합니다. 편집 중에는 화면 컨트롤러 입력이 나가지 않습니다.</p>
+  <p data-i18n="tpEditBarHint">끌어서 옮기고, 눌러서 숨기거나 보이게 합니다. 키보드는 Tab으로 고르고 화살표로 옮기고 Enter로 숨깁니다. 편집 중에는 화면 컨트롤러와 키보드 입력이 나가지 않습니다.</p>
   <div>
     <button id="tpEditReset" type="button" class="action-btn" data-i18n="tpEditReset">기본값으로</button>
     <button id="tpEditDone" type="button" class="action-btn" data-i18n="tpEditDone">편집 끝내기</button>

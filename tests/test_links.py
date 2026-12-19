@@ -266,6 +266,9 @@ def test_link_expiry_refuses_and_disconnects(env, monkeypatch):
     timed = server.links[-1]
     assert timed == {"k": timed["k"], "role": "seat", "slot": 1, "exp": 1_003_600}
     assert server.load_links() == server.links  # exp 는 저장되고, 없는 링크는 없는 채로 읽힘
+    broken = server.LINKS_FILE.with_name("broken")  # 만료 값이 깨진 링크는 만료 없는 링크로 살아나지 않음
+    broken.write_text(json.dumps([{"k": "x" * 20, "role": "watch", "exp": None}, {"k": "y" * 20, "role": "watch", "exp": "soon"}, {"k": "z" * 20, "role": "watch"}]))
+    assert server.load_links(broken) == [{"k": "z" * 20, "role": "watch"}]
 
     class _WS:
         closed, sent = False, None

@@ -145,6 +145,7 @@ def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
     with zipfile.ZipFile(io.BytesIO(res["body"])) as z:
         files = {n: z.read(n).decode() for n in z.namelist()}
     assert sorted(files) == ["diag.json", "nxbt.log", "services.json"]
+    assert server._is_mac(MAC) and not server._is_mac(MAC + ";bad") and not server._is_mac(MAC.replace(":", "-"))  # 가림용 정규식이 검증용을 덮어쓰지 않음
     assert json.loads(files["diag.json"])["version"] == server.VERSION
     svc = json.loads(files["services.json"])
     assert svc["encoder"]["state"] == "1080p60 nv12 on" and svc["mediamtx"]["ready"] is True and svc["moonlight"] == {"wolf_socket": False}
@@ -156,6 +157,19 @@ def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
     for kept in ("192.168.0.7", "12:34:56", "::1", "연결됨 [mac] adapter [mac]", "k=[hidden]&x=1 from [ip] via [[ip]]:443"):
         assert kept in files["nxbt.log"], kept
 
+    # 놓치기 쉬운 꼴: IPv4 를 품은 IPv6, 콜론이 붙은 IPv6, MAC 처럼 보이는 IPv6 꼬리, 포트, 대소문자가 다른 호스트, 인코딩된 토큰
+    monkeypatch.setattr(server, "TOKEN", 'p+w/"q=')
+    monkeypatch.setattr(server, "ICE_SERVERS", [{"urls": "turn://[2606:4700::9]:3478?transport=udp", "username": "u1", "credential": "c1"}])
+    raw = ("a ::ffff:93.184.216.34 b 2606:4700::1111: refused peer:2606:4700::1111 c 2606:4700:4700::1111:51234 d 2606:4700:00:11:22:33:44:55 "
+           "e 93.184.216.34:443 f PLAY.Example.ORG g ?t=p%2Bw%2F%22q%3D h " + json.dumps('p+w/"q=') + " i [2606:4700::9] j fe80::1 k 10.0.0.5:80 l 2026-12-19T12:34:56")
+    out = server.redact(raw, ["play.example.org"])
+    for secret in ("93.184", "2606", "4700", "example", "p+w", "p%2Bw", "11:22:33"):
+        assert secret.lower() not in out.lower(), (secret, out)
+    assert "fe80::1" in out and "10.0.0.5:80" in out and "2026-12-19T12:34:56" in out and "[ip]:443" in out
+    req = _req(k='p+w/"q=', forwarded="pub.example.com, [")  # 프록시가 여럿이거나 값이 깨져도 500 이 아님
+    assert asyncio.run(server.diag_bundle(req)).get("status", 200) == 200
+
+    monkeypatch.setattr(server, "TOKEN", "s3cret-token")
     # 관리자 토큰이 없으면(토큰 없음 · 틀림 · 링크 토큰) 403
     for k in (None, "wrong", link):
         assert asyncio.run(server.diag_bundle(_req(k=k)))["status"] == 403

@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 import traceback
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 import zipfile
 
 import aiohttp
@@ -380,7 +380,9 @@ def load_links(path=None):
             continue
         slot, exp = ln.get("slot"), ln.get("exp")
         # exp 가 없는 링크(만료 기능 이전에 저장된 것 포함)는 만료 없음
-        more = {"exp": exp} if _valid_ping_val(exp) else {}
+        if "exp" in ln and not _valid_ping_val(exp):
+            continue  # 만료 값이 깨진 링크는 버림: 만료 없는 링크로 살아나지 않게
+        more = {"exp": exp} if "exp" in ln else {}
         if ln.get("role") == "watch":
             out.append({"k": ln["k"], "role": "watch", **more})
         elif ln.get("role") == "seat" and isinstance(slot, int) and not isinstance(slot, bool) and slot >= 0:
@@ -433,17 +435,17 @@ def link_live(ln, now=None):
 
 async def expire_links(now=None):
     """만료 시각이 지난 링크를 지움: 지우는 경로(del_link)가 붙어 있는 접속과 영상도 끊음."""
-    for ln in [ln for ln in links if not link_live(ln, now)]:
-        try:
-            await del_link(ln["k"])
-        except ValueError:  # 그 사이에 관리자가 지움
-            pass
+    # 한꺼번에: del_link 는 기다리기 전에 목록에서 빼므로, 느린 영상 서버가 다른 만료 링크의 차단을 늦추지 않음
+    await asyncio.gather(*(del_link(ln["k"]) for ln in links if not link_live(ln, now)), return_exceptions=True)
 
 
 async def link_expiry_loop():
     while True:
         await asyncio.sleep(1)
-        await expire_links()
+        try:
+            await expire_links()
+        except Exception:  # 한 번의 실패로 만료 검사가 멈추지 않게
+            traceback.print_exc()
 
 
 async def _kick_whep(urls):
@@ -2351,6 +2353,9 @@ async def diag(req):
                         content_type="application/json", headers={"Cache-Control": "no-store"})
 
 
+_log_lock = threading.Lock()  # print 는 작업 스레드(to_thread)에서도 불림
+
+
 class _LogTee:
     """stdout·stderr 에 쓰는 글을 그대로 내보내면서 최근 줄을 LOG_RING 에 남김 (main() 에서만 끼움)."""
 
@@ -2358,26 +2363,33 @@ class _LogTee:
         self.stream, self.part = stream, ""
 
     def write(self, s):
-        *lines, part = (self.part + s).split("\n")
-        self.part = part[:LOG_LINE_MAX]
-        stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
-        LOG_RING.extend(f"{stamp} {ln[:LOG_LINE_MAX]}" for ln in lines)
+        with _log_lock:
+            *lines, part = (self.part + s).split("\n")
+            self.part = part[:LOG_LINE_MAX]
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+            LOG_RING.extend(f"{stamp} {ln[:LOG_LINE_MAX]}" for ln in lines)
         return self.stream.write(s)
 
     def __getattr__(self, name):
         return getattr(self.stream, name)
 
 
-_MAC_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")  # dev_AA_BB_… (BlueZ 경로) 포함
-_IP_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)|(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])")
+_MAC_ANY_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")  # dev_AA_BB_… (BlueZ 경로) 포함
+_IP6_RE = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*")  # 콜론이 둘 이상인 덩어리: 아래에서 주소인지 확인
+_IP4_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)")
 _KEY_RE = re.compile(r"([?&]k=)[^&\s\"'<>]+")
 
 
 def _redact_ip(m):
-    try:
-        return "[ip]" if ipaddress.ip_address(m.group()).is_global else m.group()
-    except ValueError:  # 12:34:56 같은 시각, 999.1.1.1
-        return m.group()
+    tok = m.group().rstrip(":.")
+    for cand in (tok, tok.rpartition(":")[0]):  # 뒤쪽은 "주소:포트" 꼴
+        try:
+            ip = ipaddress.ip_address(cand)
+        except ValueError:  # 12:34:56 같은 시각, MAC, 999.1.1.1
+            continue
+        ip = getattr(ip, "ipv4_mapped", None) or ip  # ::ffff:1.2.3.4
+        return "[ip]" + m.group()[len(cand):] if ip.is_global else m.group()
+    return m.group()
 
 
 def redact(text, extra=()):
@@ -2385,11 +2397,15 @@ def redact(text, extra=()):
     (웹의 "진단 내용 복사"가 쓰는 redactPrivate 과 같은 일을 서버가 아는 값까지 넣어서 함. 사설 IP 는 원인 찾기에 필요해 남김)"""
     known = {TOKEN, *(ln["k"] for ln in links), *extra}
     for srv in ICE_SERVERS:
-        addr = srv["urls"].split(":", 1)[1]  # 호스트:포트?transport=… 통째로도, 호스트만 적힌 것도 가림
-        known.update((srv.get("username"), srv.get("credential"), addr, re.split(r"[:?]", addr.strip("[]"))[0]))
+        addr = srv["urls"].split(":", 1)[1].lstrip("/")  # 호스트:포트?transport=… 통째로도, 호스트만 적힌 것도 가림
+        host = addr[1:].split("]")[0] if addr.startswith("[") else re.split(r"[:?]", addr)[0]
+        known.update((srv.get("username"), srv.get("credential"), addr, host))
     for secret in sorted(filter(None, known), key=len, reverse=True):
-        text = text.replace(secret, "[hidden]")
-    return _IP_RE.sub(_redact_ip, _MAC_RE.sub("[mac]", _KEY_RE.sub(r"\1[hidden]", text)))
+        # JSON 안에서 이스케이프된 꼴 · 주소에 인코딩된 꼴도, 호스트 이름은 대소문자가 달라도
+        for form in {secret, json.dumps(secret)[1:-1], quote(secret, safe="")}:
+            text = re.sub(re.escape(form), "[hidden]", text, flags=re.I)
+    text = _IP4_RE.sub(_redact_ip, _IP6_RE.sub(_redact_ip, _KEY_RE.sub(r"\1[hidden]", text)))  # IP 먼저: 2606:…:11:22:33:44:55 를 MAC 으로 잘못 자르지 않게
+    return _MAC_ANY_RE.sub("[mac]", text)
 
 
 def bundle_zip(mtx_path, hosts=()):
@@ -2403,7 +2419,7 @@ def bundle_zip(mtx_path, hosts=()):
     files = {
         "diag.json": json.dumps(diag_report(mtx_path), indent=1),
         "services.json": json.dumps(services, indent=1, default=str),
-        "nxbt.log": "\n".join(LOG_RING) + "\n",
+        "nxbt.log": "\n".join(list(LOG_RING)) + "\n",
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -2418,7 +2434,12 @@ async def diag_bundle(req):
     who = auth(req)
     if who is None or who[0] != "admin":
         return web.Response(status=403, text="admin only")
-    hosts = [urlsplit("//" + h).hostname for h in (req.host, req.headers.get("X-Forwarded-Host")) if h]
+    hosts = []
+    for h in (req.host or "", *req.headers.get("X-Forwarded-Host", "").split(",")):  # 프록시가 여럿이면 쉼표로 이어짐
+        try:
+            hosts.append(urlsplit("//" + h.strip()).hostname)
+        except ValueError:
+            pass
     return web.Response(body=bundle_zip(await fetch_mtx_path(), hosts), content_type="application/zip",
                         headers={"Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="switch2-remote-logs.zip"'})
 

@@ -247,6 +247,7 @@ applyTouchOpacity(readTouchInt('tpOpacity', 20, 100, 60), false);
 // 저장은 이 기기의 localStorage, 가로·세로 따로. 옮긴 거리는 화면 폭·높이에 대한 비율이라 화면 크기가 바뀌어도 같은 자리.
 const tpItems = [...tp.querySelectorAll('[data-btn], [data-action], [data-stick], .dpad')];
 const tpItemKey = (el) => el.dataset.btn || el.dataset.action || (el.dataset.stick ? `stick-${el.dataset.stick}` : 'dpad');
+const tpItemName = (el) => (el.dataset.stick ? t(el.dataset.stick === 'l' ? 'kbdLStick' : 'kbdRStick') : el.matches('.dpad') ? t('kbdDpad') : el.dataset.btn || el.textContent);
 const tpPortrait = matchMedia('(orientation: portrait)');
 const tpLayoutKey = () => `tpLayout:${tpPortrait.matches ? 'portrait' : 'landscape'}`;
 const tpEditBar = document.getElementById('tpEditBar');
@@ -268,7 +269,20 @@ function applyTouchLayout() {
     const [x, y, hid] = tpLayout[tpItemKey(el)] || [0, 0, 0];
     el.style.translate = x || y ? `${x * innerWidth}px ${y * innerHeight}px` : '';
     el.classList.toggle('tp-hid', Boolean(hid));
+    if (tpEditing) el.setAttribute('aria-label', `${tpItemName(el)}${hid ? ` (${t('tpEditHidden')})` : ''}`);
   }
+}
+// 한 항목을 옮기거나 숨김: 화면 밖과 편집 막대 밑(다시 잡을 수 없는 자리)으로는 가지 않음
+function setTouchItem(el, dx, dy, hid) {
+  const key = tpItemKey(el), cur = tpLayout[key] || [0, 0, 0];
+  const r = el.getBoundingClientRect(), bar = tpEditBar.getBoundingClientRect();
+  dx = Math.max(-r.left, Math.min(innerWidth - r.right, dx));
+  dy = Math.max(-r.top, Math.min(innerHeight - r.bottom, dy));
+  const cx = r.left + r.width / 2 + dx, cy = r.top + r.height / 2 + dy;
+  if (cx > bar.left && cx < bar.right && cy > bar.top && cy < bar.bottom) dx = dy = 0;
+  tpLayout[key] = [cur[0] + dx / innerWidth, cur[1] + dy / innerHeight, hid ?? cur[2]];
+  saveTouchLayout();
+  applyTouchLayout();
 }
 function saveTouchLayout() {
   for (const [k, v] of Object.entries(tpLayout)) if (!v[0] && !v[1] && !v[2]) delete tpLayout[k];
@@ -278,7 +292,7 @@ function saveTouchLayout() {
   } catch {}
 }
 window.resetTouchLayout = () => { tpLayout = {}; saveTouchLayout(); applyTouchLayout(); };
-window.addEventListener('resize', applyTouchLayout);
+window.addEventListener('resize', () => { tpDrag = null; applyTouchLayout(); });
 tpPortrait.addEventListener('change', () => { tpDrag = null; loadTouchLayout(); });
 loadTouchLayout();
 
@@ -287,10 +301,20 @@ function setTouchEdit(on) {
   if (on) resetTouch(); // 누르고 있던 입력을 놓은 것으로 보낸 뒤 막음
   tpEditing = on;
   tpDrag = null;
+  window.resetKeyboardInput?.();
   document.body.classList.toggle('tp-edit', on);
+  document.body.classList.toggle('tp-on', on || Boolean(shown)); // 꺼 둔 컨트롤러도 편집 중에는 실제와 같은 자리·크기로 보임
   tpEditBar.hidden = !on;
-  if (on) document.getElementById('tpEditDone').focus();
-  else { applyTouchLayout(); document.getElementById('settingsBtn')?.focus(); }
+  // 편집 중에만 키보드·보조 기기로 닿게: Tab 으로 고르고 화살표로 옮기고 Enter 로 숨기거나 보임
+  if (on) tp.removeAttribute('aria-hidden'); else tp.setAttribute('aria-hidden', 'true');
+  for (const el of tpItems) {
+    el.tabIndex = on ? 0 : -1;
+    if (!on) el.removeAttribute('aria-label');
+    if (el.tagName === 'BUTTON') continue;
+    if (on) el.setAttribute('role', 'button'); else el.removeAttribute('role');
+  }
+  applyTouchLayout();
+  document.getElementById(on ? 'tpEditDone' : 'settingsBtn')?.focus();
 }
 // 편집 중에는 컨트롤러 위의 포인터 이벤트를 버튼·스틱의 입력 처리기보다 먼저 잡아 멈춤: 스위치로 입력이 나가지 않음
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -305,7 +329,6 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
       tpDrag = { el, id: e.pointerId, x0: e.clientX, y0: e.clientY, ox: cur[0] * innerWidth, oy: cur[1] * innerHeight, hid: cur[2], rect: el.getBoundingClientRect(), moved: false };
     } else if (tpDrag && e.pointerId === tpDrag.id) {
       const d = tpDrag, r = d.rect;
-      // 화면 밖으로 나가지 않게
       const dx = Math.max(-r.left, Math.min(innerWidth - r.right, e.clientX - d.x0));
       const dy = Math.max(-r.top, Math.min(innerHeight - r.bottom, e.clientY - d.y0));
       if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 6) d.moved = true;
@@ -314,14 +337,23 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 
         return;
       }
       tpDrag = null;
+      applyTouchLayout(); // 끌기 전 자리로 돌린 뒤 한 번에 반영
       if (type === 'pointerup') { // 끌었으면 옮기기, 제자리에서 뗐으면 숨기기·보이기
-        tpLayout[tpItemKey(d.el)] = d.moved ? [(d.ox + dx) / innerWidth, (d.oy + dy) / innerHeight, d.hid] : [d.ox / innerWidth, d.oy / innerHeight, d.hid ? 0 : 1];
-        saveTouchLayout();
+        if (d.moved) setTouchItem(d.el, e.clientX - d.x0, e.clientY - d.y0);
+        else setTouchItem(d.el, 0, 0, d.hid ? 0 : 1);
       }
-      applyTouchLayout();
     }
   }, true);
 }
+tp.addEventListener('keydown', (e) => {
+  const el = tpEditing && e.target.closest('[data-btn], [data-action], [data-stick], .dpad');
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!el || !(step || e.key === 'Enter' || e.key === ' ')) return;
+  e.preventDefault();
+  const px = (e.shiftKey ? 0.05 : 0.01) * Math.min(innerWidth, innerHeight);
+  if (step) setTouchItem(el, step[0] * px, step[1] * px);
+  else setTouchItem(el, 0, 0, el.classList.contains('tp-hid') ? 0 : 1);
+});
 document.getElementById('tpEditBtn').addEventListener('click', () => {
   tpLayoutDlg.close();
   document.getElementById('settingsDlg')?.close();

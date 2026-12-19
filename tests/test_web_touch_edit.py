@@ -55,8 +55,39 @@ def test_edit_moves_hides_resets_and_sends_no_input(browser, base):
     assert abs(saved["A"][0] + 100 / 844) < 1e-3 and abs(saved["A"][1] + 50 / 390) < 1e-3  # 화면 대비 비율
     assert page.evaluate(f"getComputedStyle(document.querySelector('{B}')).visibility") == "visible"  # 편집 중에는 흐리게 보임
 
+    # 키보드: 편집 중에는 키가 스위치로 가지 않고(Enter 는 A 가 아님), 화살표로 옮기고 Enter 로 숨기거나 보임
+    page.evaluate("window.__sent.length = 0")
+    page.focus('#tp [data-stick="l"]')
+    label = page.get_attribute('#tp [data-stick="l"]', "aria-label")
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(80)
+    stick = page.evaluate(LAYOUT)["stick-l"]
+    assert label == "왼쪽 스틱" and page.get_attribute('#tp [data-stick="l"]', "aria-label") == "왼쪽 스틱 (숨김)"
+    assert abs(stick[0] - 0.05 * 390 / 844) < 1e-3 and abs(stick[1] - 0.01) < 1e-3 and stick[2] == 1
+    page.keyboard.press("Enter")
+    page.keyboard.press("Shift+ArrowLeft")
+    page.keyboard.press("ArrowUp")
+    assert set(page.evaluate(LAYOUT)) == {"A", "B"} and page.evaluate("tp.getAttribute('aria-hidden')") is None
+    page.focus("#tpEditReset")
+    page.keyboard.press("Enter")  # 버튼을 누르는 것이지 A 입력이 아님
+    page.wait_for_function("modeDlg.open")
+    page.keyboard.press("Escape")
+    page.wait_for_function("!modeDlg.open")
+    assert _pressed(page) == [] and not any(json.loads(d).get("l", [0, 0]) != [0, 0] for _, d in page.evaluate("window.__sent"))
+    # 편집 막대 밑으로는 놓이지 않음(다시 잡을 수 없으므로 제자리로)
+    hx, hy = _center(page, '#tp [data-btn="HOME"]')
+    mx, my = _center(page, "#tpEditDone")
+    page.mouse.move(hx, hy)
+    page.mouse.down()
+    page.mouse.move(mx, my, steps=4)
+    page.mouse.up()
+    assert set(page.evaluate(LAYOUT)) == {"A", "B"}
+
     page.keyboard.press("Escape")
     assert page.evaluate("[document.body.classList.contains('tp-edit'), document.activeElement.id, tpEditBar.hidden]") == [False, "settingsBtn", True]
+    assert page.evaluate("[tp.getAttribute('aria-hidden'), document.querySelector('#tp [data-stick=\"l\"]').getAttribute('role'), document.querySelector('#tp [data-btn=\"A\"]').tabIndex]") == ["true", None, -1]
     assert page.evaluate(f"getComputedStyle(document.querySelector('{B}')).visibility") == "hidden"
     page.mouse.move(ax, ay)
     page.mouse.down()

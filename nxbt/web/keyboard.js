@@ -111,7 +111,7 @@
   }
 
   function isIgnored(target) {
-    if (document.querySelector('dialog[open]')) return true;
+    if (document.querySelector('dialog[open]') || document.body.classList.contains('tp-edit')) return true; // 버튼 배치 편집 중: 키는 편집에만 씀
     const el = target instanceof Element ? target : document.activeElement;
     if (!el) return false;
     if (el.isContentEditable) return true;
