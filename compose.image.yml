@@ -1,4 +1,4 @@
-# switch2-remote: 미리 빌드한 이미지로 실행 (저장소를 받거나 빌드할 필요 없음, x86-64 전용)
+# switch2-remote: 미리 빌드한 이미지로 실행 (저장소를 받거나 빌드할 필요 없음. x86-64 · arm64, Moonlight 는 x86-64 만)
 # 이 파일 하나를 compose.yml 로 저장한 뒤:
 #   환경 점검:  docker compose run --rm nxbt check   (서비스 중지 후: 블루투스·캡처 장치를 독점하므로)
 #   실행:      docker compose up -d
@@ -42,16 +42,24 @@ services:
       MTX_APIADDRESS: 127.0.0.1:9997
     restart: unless-stopped
 
-  # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
+  # 캡처보드(1080p60 + USB 오디오) → H.264 + Opus → mediamtx
+  # 인코더는 스스로 고름(ENCODER=auto): Intel · AMD VAAPI → NVIDIA NVENC → x264(CPU). 고른 것은 로그와 진단 화면에 나옴
   encoder:
     image: ghcr.io/seungwook0417/switch2-remote/encoder:0.6.1
     network_mode: host
     devices:
       - ${VIDEO_DEVICE:-/dev/video0}
-      - /dev/dri
+      - /dev/dri   # VAAPI 용. 호스트에 /dev/dri 가 없으면(GPU 없음) 이 줄을 지움
       - /dev/snd
+    # NVIDIA(NVENC): 호스트에 NVIDIA Container Toolkit 을 설치한 뒤 아래 여섯 줄의 주석을 풂 (docs/configuration.md)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           capabilities: [gpu, video]
     environment:
-      LIBVA_DRIVER_NAME: iHD
+      ENCODER: ${ENCODER:-auto}                # auto(vaapi→nvenc→x264) | vaapi | nvenc | x264
       VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
       AUDIO_DEVICE: ${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
       VAAPI_DEVICE: ${VAAPI_DEVICE:-/dev/dri/renderD128}

@@ -2,7 +2,8 @@
 FROM python:3.11-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      bluez dbus rfkill iproute2 procps v4l-utils vainfo intel-media-va-driver \
+      bluez dbus rfkill iproute2 procps v4l-utils vainfo \
+      $([ "$(dpkg --print-architecture)" = amd64 ] && echo intel-media-va-driver) \
       build-essential pkg-config libdbus-1-dev libglib2.0-dev libffi-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/* \
  && test -f /lib/systemd/system/bluetooth.service

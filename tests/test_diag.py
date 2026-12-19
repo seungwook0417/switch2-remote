@@ -35,7 +35,7 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     _write(tmp_path / "SYS_RFKILL" / "rfkill0" / "type", "bluetooth")
     _write(tmp_path / "SYS_RFKILL" / "rfkill0" / "soft", "0")
     _write(tmp_path / "SYS_RFKILL" / "rfkill0" / "hard", "0")
-    _write(tmp_path / "encoder_state", "1080p60 nv12 on")
+    _write(tmp_path / "encoder_state", "1080p60 nv12 on vaapi(iHD)")
     monkeypatch.setattr(server, "TOKEN", "s3cret-token")
     monkeypatch.setattr(server, "ICE_SERVERS", [{"urls": "turn:turn.example.net:3478", "username": "u", "credential": "p4ss"}])
     slots = server.init(nx_inst=FakeNxbt(["/org/bluez/hci0"]))
@@ -50,7 +50,7 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     assert rep["capture"] == {"devices": ["ShadowCast 3 Pro"], "format": "nv12"}
     assert rep["bluetooth"] == {"adapters": 1, "blocked": False}
     assert rep["slots"] == [{"state": "connected", "mode": "pro", "pairing": False}]
-    assert rep["encoder"] == {"running": True, "fps": 60.0, "preset": "1080p60", "lowlat": "on"}
+    assert rep["encoder"] == {"running": True, "fps": 60.0, "preset": "1080p60", "lowlat": "on", "backend": "vaapi(iHD)"}
     assert rep["stream"] == {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 10000, "viewers": 1}
     assert rep["token"] is True and rep["ice"] == "turn"
     assert rep["autoq"] == {"on": True, "quality": "1080p60", "picked": "1080p60"}
@@ -67,7 +67,7 @@ def test_report_when_nothing_is_there(tmp_path, monkeypatch):
     rep = server.diag_report(None, now=1000.0)
     assert rep["capture"] == {"devices": [], "format": None}
     assert rep["bluetooth"] == {"adapters": 0, "blocked": False}
-    assert rep["encoder"] == {"running": False, "fps": None, "preset": None, "lowlat": None}
+    assert rep["encoder"] == {"running": False, "fps": None, "preset": None, "lowlat": None, "backend": None}
     assert rep["stream"] == {"api": False} and rep["token"] is False and rep["ice"] is None
     # API 는 살아 있는데 경로가 없음(인코더가 아직 안 붙음)
     server.diag_stream({**MTX, "bytesReceived": 10}, 990.0)

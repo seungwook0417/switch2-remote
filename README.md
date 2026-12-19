@@ -51,7 +51,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 ## Features
 
 - **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
-- **1080p60 video and audio over WebRTC**: Intel VAAPI H.264 and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
+- **1080p60 video and audio over WebRTC**: H.264 (Intel/AMD VAAPI, NVIDIA NVENC, or x264 on the CPU, picked automatically) and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
 - **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and one gamepad can follow the turn across seats. In Chrome and Edge, a gamepad button also starts play from the start screen. See [Multiple players](docs/usage.md#multiple-players-experimental).
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
@@ -77,15 +77,15 @@ More views (foldable, controller only, section screens) are on the [Wiki](https:
 | Required | Nintendo Switch 2 + dock | Docked (TV) mode, for HDMI output |
 | Required | HDMI capture card | UVC device with 1080p60 output, on a **USB 3 port**. Tested: Genki ShadowCast 3 Pro |
 | Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container takes the adapter over completely. Tested: Intel AX201 |
-| Required | Linux host with Docker Compose | Always-on x86-64 machine next to the Switch (no arm64 image: encoding uses Intel VAAPI). Tested: Ubuntu, Intel i7-10700 |
-| Recommended | Intel iGPU (VAAPI) | Hardware H.264 encoding. [Without an Intel GPU](docs/configuration.md#without-an-intel-gpu) |
+| Required | Linux host with Docker Compose | Always-on x86-64 or arm64 machine next to the Switch (arm64 is untested on real hardware and has no Moonlight). Tested: Ubuntu, Intel i7-10700 |
+| Recommended | GPU with H.264 encoding | Intel iGPU (tested), AMD, or NVIDIA. Without one the CPU encodes (x264). [Video encoder](docs/configuration.md#video-encoder) |
 | Recommended | HTTPS | Browsers need it for physical gamepads, screen wake lock, and tilt control. See [Remote access](#remote-access) |
 
 No third-party controller adapter, HDMI dummy plug, or gaming PC running Sunshine is needed. Moonlight is optional: its host runs in the same compose stack.
 
 ## Quick start
 
-Prebuilt images are published to the GitHub Container Registry (x86-64), so there is nothing to clone or build.
+Prebuilt images are published to the GitHub Container Registry (x86-64 and arm64), so there is nothing to clone or build.
 
 1. **Download two files** into an empty folder: the compose file and the settings file.
 
@@ -109,7 +109,7 @@ Then, the first time only:
 - **Pair.** On the Switch 2, open **System Settings → Controllers and Accessories → Change Grip/Order**. The first start waits for pairing as a Pro Controller; when it registers, press **A** to close the screen. Later restarts reconnect by themselves.
 - **Open** `http://<server-ip>:8080` in a browser and press **Start**. Add the page to your home screen to launch it like a fullscreen app.
 
-If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and VAAPI: `docker compose down && docker compose run --rm nxbt check`.
+If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and the GPU: `docker compose down && docker compose run --rm nxbt check`.
 
 To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.6.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
@@ -130,7 +130,7 @@ docker compose up -d --build --remove-orphans
 The step-by-step guides are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki): [Installation](https://github.com/seungwook0417/switch2-remote/wiki/Installation), [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide), and [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight). The reference pages live in this repository:
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
-- [Configuration](docs/configuration.md) and [`.env.example`](.env.example): environment variables, volumes, ports, HTTPS, access from outside your home, connecting with Moonlight, access token, links for friends, encoding without an Intel GPU
+- [Configuration](docs/configuration.md) and [`.env.example`](.env.example): environment variables, volumes, ports, HTTPS, access from outside your home, connecting with Moonlight, access token, links for friends, the video encoder (Intel, AMD, NVIDIA, CPU)
 - [Troubleshooting](docs/troubleshooting.md) and [Measuring latency](docs/latency.md)
 - [Architecture](docs/architecture.md): services, NXBT patches, file layout
 
@@ -233,7 +233,7 @@ More cases are in [Troubleshooting](docs/troubleshooting.md) and in the [FAQ on 
 ```mermaid
 flowchart LR
     SW["Switch 2 (Dock)"] -->|HDMI| CAP["Capture Card"]
-    CAP -->|USB| ENC["encoder (ffmpeg VAAPI)"]
+    CAP -->|USB| ENC["encoder (ffmpeg)"]
     ENC -->|RTSP| MTX["mediamtx (WHEP)"]
     MTX -->|WebRTC| BROWSER["Browser (PWA)"]
 

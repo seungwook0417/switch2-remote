@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
     SW["Switch 2 (Dock)"] -->|HDMI| CAP["Capture Card"]
-    CAP -->|USB| ENC["encoder (ffmpeg VAAPI)"]
+    CAP -->|USB| ENC["encoder (ffmpeg)"]
     ENC -->|RTSP| MTX["mediamtx (WHEP)"]
     MTX -->|WebRTC| BROWSER["Browser (PWA)"]
 
@@ -27,7 +27,7 @@ Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PR
 
 | Service | Role | Ports / Volumes |
 |---|---|---|
-| `encoder` | Captures 1080p60 video (`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`) and 48 kHz stereo USB audio, encodes Intel VAAPI H.264 (no B-frames; optional CBR low-latency mode) + Opus (`128k`, low-delay, 10 ms frames) to RTSP, and restarts `ffmpeg` when `/config/quality` or `/config/lowlat` changes | Loopback RTSP (`127.0.0.1:8554`), `config` volume |
+| `encoder` | Captures 1080p60 video (`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`) and 48 kHz stereo USB audio, encodes H.264 with VAAPI, NVENC, or x264, whichever works first (no B-frames; optional CBR low-latency mode) + Opus (`128k`, low-delay, 10 ms frames) to RTSP, and restarts `ffmpeg` when `/config/quality` or `/config/lowlat` changes | Loopback RTSP (`127.0.0.1:8554`), `config` volume |
 | `mediamtx` | Receives RTSP and serves WebRTC (WHEP) with a `1200`-byte UDP payload limit (for Tailscale MTU 1280). Signaling listens on `127.0.0.1:8889` only and is proxied by `nxbt` at `/whep` | `127.0.0.1:8889`, `8189/udp` (WebRTC media) |
 | `nxbt` | Emulates the controller via [NXBT](https://github.com/Brikwerk/nxbt) with its own `dbus` and `bluetoothd`, runs an `aiohttp` server for the PWA, `/ws` signaling/fallback bridge, and `/whep` proxy, and uses `aiortc` for WebRTC DataChannel (UDP) input and rumble relay | `8080/tcp` (default), ephemeral host UDP ports (`aiortc` DataChannel), `bt`, `config`, and `wolf-api` volumes (the last holds Wolf's pairing API socket, empty without Moonlight) |
 | `wolf` (profile `moonlight`) | [Wolf](https://github.com/games-on-whales/wolf) as the Moonlight host: reads the encoder's RTSP stream and sends its H.264 as it is when Moonlight asks for H.264 (for HEVC and AV1 it decodes and encodes again per session), and creates a virtual gamepad (uinput/uhid) per Moonlight controller. Its config is generated on first start from Wolf's defaults with one app, "Switch 2" | `47984`, `47989`, `48010/tcp`; `47999`, `48100`, `48200/udp`; `wolf` and `wolf-api` volumes |
@@ -53,7 +53,7 @@ Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PR
 
 | Path | Key settings / behavior | Notes |
 |---|---|---|
-| Capture & encode | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **Low-latency encoding** (default on: VAAPI CBR, `-async_depth 1`, small VBV buffer), Opus 10 ms frames | Prefers uncompressed 1080p60 when the capture card supports it; avoids B-frame and encoder queue buffering |
+| Capture & encode | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **Low-latency encoding** (default on: CBR with a small VBV buffer; on VAAPI also `-async_depth 1`), Opus 10 ms frames | Prefers uncompressed 1080p60 when the capture card supports it; avoids B-frame and encoder queue buffering |
 | Video transport | `mediamtx` WHEP over `8189/udp` with `MTX_UDPMAXPAYLOADSIZE=1200` | Fits within Tailscale's 1280-byte MTU to avoid UDP fragmentation |
 | Client playback | **Disable A/V sync (low latency)** (default on), **Receive buffer** (`jitterBufferTarget`: auto 20 ms on Wi-Fi, 40 ms on cellular) | Splits audio SDP `msid` to a separate `<audio>` element so the browser skips lip-sync buffering. Measured on a tablet over Wi-Fi: display delay ~62 ms → ~34 ms, jitter buffer ~39 ms → ~10 ms |
 | Input path | Event-driven keyboard/touch, 250 Hz gamepad polling, WebRTC DataChannel (UDP via `aiortc`, WS fallback), immediate bridge push to NXBT | Avoids TCP head-of-line blocking and bridge tick wait. Typical LAN/Tailscale Wi-Fi input RTT is a few ms to ~15 ms; Bluetooth HID adds ~8–16 ms |
@@ -78,7 +78,7 @@ compose.yml               Docker Compose stack (nxbt, mediamtx, encoder; wolf an
 compose.image.yml         Same stack using the published images (kept in step by tests/test_compose.py)
 encoder/
   Dockerfile              ffmpeg image bundling the quality-preset watcher
-  run.sh                  Watches /config/quality and /config/lowlat, auto-detects capture format, runs VAAPI H.264 + Opus ffmpeg
+  run.sh                  Watches /config/quality and /config/lowlat, picks the encoder and capture format, runs H.264 + Opus ffmpeg
 moonlight-bridge/
   Dockerfile              Debian with python3-evdev and python3-aiohttp
   bridge.py               Wolf virtual gamepads (evdev) to nxbt seat input, rumble back as force feedback
@@ -86,7 +86,7 @@ nxbt/
   Dockerfile              Python 3.11 + NXBT install and patches (aiortc, 60 Hz reports, rumble/IMU pipes)
   entrypoint.sh           Starts dbus and bluetoothd, then runs check | pair | serve
   systemctl               bluetoothd restart shim (container has no systemd)
-  check.sh                Environment check (Bluetooth, capture, VAAPI, Tailscale)
+  check.sh                Environment check (Bluetooth, capture, GPU, Tailscale)
   pair_test.py            Standalone Pro Controller pairing test
   hd_rumble.py            Stateful Switch HD Rumble decoder (MissionControl port) and dual-rumble mapper
   server.py               Input/IMU bridge (aiortc UDP DataChannel + WS), sideways Joy-Con rotation, rumble relay, WHEP proxy

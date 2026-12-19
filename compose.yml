@@ -39,16 +39,24 @@ services:
       MTX_APIADDRESS: 127.0.0.1:9997
     restart: unless-stopped
 
-  # ShadowCast(MJPEG 1080p60 + USB 오디오) → VAAPI H.264 + Opus → mediamtx
+  # 캡처보드(1080p60 + USB 오디오) → H.264 + Opus → mediamtx
+  # 인코더는 스스로 고름(ENCODER=auto): Intel · AMD VAAPI → NVIDIA NVENC → x264(CPU). 고른 것은 로그와 진단 화면에 나옴
   encoder:
     build: ./encoder
     network_mode: host
     devices:
       - ${VIDEO_DEVICE:-/dev/video0}
-      - /dev/dri
+      - /dev/dri   # VAAPI 용. 호스트에 /dev/dri 가 없으면(GPU 없음) 이 줄을 지움
       - /dev/snd
+    # NVIDIA(NVENC): 호스트에 NVIDIA Container Toolkit 을 설치한 뒤 아래 여섯 줄의 주석을 풂 (docs/configuration.md)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           capabilities: [gpu, video]
     environment:
-      LIBVA_DRIVER_NAME: iHD
+      ENCODER: ${ENCODER:-auto}                # auto(vaapi→nvenc→x264) | vaapi | nvenc | x264
       VIDEO_DEVICE: ${VIDEO_DEVICE:-/dev/video0}
       AUDIO_DEVICE: ${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
       VAAPI_DEVICE: ${VAAPI_DEVICE:-/dev/dri/renderD128}
