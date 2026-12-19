@@ -12,9 +12,9 @@ compose 파일 옆 `.env` 파일에 넣습니다. [`.env.example`](../.env.examp
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA 오디오 캡처 장치 (`arecord -l`로 확인) |
 | `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI 하드웨어 H.264 인코딩용 DRM 렌더 노드 |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 캡처 픽셀 포맷: `auto`(1080p60 기준 `nv12` → `yuyv422` → `mjpeg` 자동 감지 후 캐시) 또는 `nv12`·`yuyv422`·`mjpeg` 강제 지정 |
-| `HOST` | `nxbt` | `0.0.0.0` | 브리지 바인드 주소. 로컬 리버스 프록시나 Tailscale만 쓰려면 `127.0.0.1` |
-| `PORT` | `nxbt` | `8080` | PWA, WebSocket(`/ws`), WHEP 프록시(`/whep`) 포트 |
-| `TOKEN` | `nxbt` | (없음) | 접속 토큰. 정하면 `?k=<토큰>`이 맞는 기기만 영상을 보고 조작할 수 있고, [관전 · 자리 링크](#친구에게-줄-링크-관전--자리)를 만들 수 있음. [보안 주의](#보안-주의) 참고 |
+| `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | 브리지 바인드 주소. 로컬 리버스 프록시나 Tailscale만 쓰려면 `127.0.0.1` |
+| `PORT` | `nxbt`, `moonlight-bridge` | `8080` | PWA, WebSocket(`/ws`), WHEP 프록시(`/whep`) 포트 |
+| `TOKEN` | `nxbt`, `moonlight-bridge` | (없음) | 접속 토큰. 정하면 `?k=<토큰>`이 맞는 기기만 영상을 보고 조작할 수 있고, [관전 · 자리 링크](#친구에게-줄-링크-관전--자리)를 만들 수 있음. [보안 주의](#보안-주의) 참고 |
 | `ICE_URL` | `nxbt`, `mediamtx` | (없음) | 집 밖에서 접속할 때 쓸 STUN 또는 TURN 서버 하나(`stun:`·`turn:`·`turns:` 주소). 없으면 지금처럼 직접 연결만 함. [집 밖에서 접속](#집-밖에서-접속) 참고 |
 | `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (없음) | `ICE_URL`이 TURN 서버일 때의 사용자 이름과 비밀번호 |
 | `PUBLIC_HOST` | `mediamtx` | (없음) | `8189/udp`를 호스트로 포트포워딩할 때 공유기의 공인 IP 주소나 DNS 이름 |
@@ -25,7 +25,7 @@ compose 파일 옆 `.env` 파일에 넣습니다. [`.env.example`](../.env.examp
 
 ## 볼륨 및 포트
 
-- **`bt` 볼륨** (`nxbt`의 `/var/lib/bluetooth`): 자동 재접속용 BlueZ Switch 주소 캐시와 컨트롤러 종류·페어링 상태(`switch2-remote.json`)를 저장합니다.
+- **`bt` 볼륨** (`nxbt`의 `/var/lib/bluetooth`): 자동 재접속용 BlueZ Switch 주소 캐시와 컨트롤러 종류·페어링 상태·[스위치 깨우기](../README.ko.md#switch-2-깨우기) 신호(`switch2-remote.json`)를 저장합니다.
 - **`config` 볼륨** (`nxbt`와 `encoder`가 공유하는 `/config`): 인코더가 지금 쓰는 화질 프리셋(`/config/quality`: `1080p60`·`1080p60-low`·`720p60`·`720p30`), 설정에서 고른 프리셋(`/config/quality-user`, 자동 화질 조절이 올릴 수 있는 한계), 자동 화질 조절(`/config/autoq`: `on`·`off`), 저지연 인코딩(`/config/lowlat`: `on`·`off`), 자동 감지된 캡처 포맷 캐시(`/config/capture_format_detected`), [친구에게 줄 링크](#친구에게-줄-링크-관전--자리)(`/config/links`, 링크의 토큰이 들어 있음)를 저장합니다. `/config/quality`나 `/config/lowlat`이 바뀌면 `encoder/run.sh`가 감지해 `ffmpeg`를 재시작합니다.
 - **네트워크 포트**: `8080/tcp`(웹 UI·`/ws` 시그널링/폴백·`/whep` 프록시), `8189/udp`(`mediamtx` WebRTC 미디어), 호스트 임시 UDP 포트(`nxbt` `aiortc` 입력·진동 DataChannel, `ICE_URL`을 정하지 않으면 호스트 ICE 후보만 사용). RTSP(`127.0.0.1:8554`), mediamtx WHEP(`127.0.0.1:8889`), mediamtx API(`127.0.0.1:9997`), 인코더 진행 정보(`127.0.0.1:8990/udp`)는 루프백에만 열립니다. 뒤의 둘은 **설정 → 진단**이 읽습니다. 입력이 `WS`로 폴백하지 않고 `UDP`로 동작하려면 LAN 또는 Tailscale 방화벽에서 클라이언트–호스트 간 UDP를 허용해야 합니다.
 
@@ -152,10 +152,10 @@ Moonlight는 **집 안 네트워크(LAN)나 Tailscale에서만** 씁니다. 공�
 
 - **서버가 안 보임:** `docker compose ps`에 `wolf`가 있는지 보고, 주소로 호스트를 추가합니다. 기기와 서버가 같은 LAN이나 tailnet에 있어야 합니다.
 - **Moonlight 페어링에 요청이 안 뜸:** 이 줄은 프로필로 시작한 서버에서 관리자에게만 보입니다. Moonlight에서 페어링을 다시 시작합니다.
-- **페어링이 끝나지 않거나 Moonlight에 오류 400이 나옴:** PIN이 틀렸거나, Moonlight가 이미 기다리지 않는 요청에 PIN을 넣었습니다. Moonlight에서 페어링을 다시 시작합니다. 바로 오류 400이 나오면 한 번 더 시작합니다. 호스트는 끝나지 않은 시도 뒤의 한 번을 거절합니다. 그다음 Moonlight에 PIN이 떠 있는 동안 새 PIN을 넣습니다.
+- **페어링이 끝나지 않거나 Moonlight에 오류 400이 나옴:** PIN이 틀렸거나, Moonlight가 이미 기다리지 않는 요청에 PIN을 넣었습니다. Moonlight에서 페어링을 다시 시작합니다. 바로 오류 400이 나오면 한 번 더 시작합니다. 호스트는 끝나지 않은 시도 뒤의 한 번을 거절합니다. 그다음 Moonlight에 PIN이 떠 있는 동안 새 PIN을 넣습니다. moonlight-embedded는 4096비트 클라이언트 인증서를 써서 페어링이 끝나지 않으므로, 2048비트 인증서를 먼저 만듭니다.
 - **해제한 기기에서 서버가 오프라인으로 보임:** Moonlight 앱에서 서버를 지우고 다시 추가한 뒤 페어링합니다.
 - **Moonlight가 연결은 되는데 화면이 검음**(브라우저에서는 게임이 보임): HEVC(H.265) 인코더가 실패한 것입니다. 0.5.0에서는 호스트의 기본 HEVC 설정이 UHD 630 같은 일부 Intel GPU에서 동작하지 않습니다. 새 버전의 compose 파일을 받아 `docker compose up -d`를 실행하면 다음 시작 때 설정이 고쳐집니다. 그 전에는 Moonlight 앱 설정에서 **비디오 코덱**을 **H.264**로 바꿉니다. 이 경우 `docker compose logs wolf`에 `Failed to encode the frame`이 보입니다.
-- **화면은 나오는데 입력이 안 됨:** `docker compose logs moonlight-bridge`를 봅니다. `TOKEN` · `HOST` · `PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 합니다(같은 `.env`).
+- **화면은 나오는데 입력이 안 됨:** 버튼을 한 번 더 누른 뒤 `docker compose logs moonlight-bridge`를 봅니다. `nxbt 연결됨`과, 버튼을 누른 뒤 패드 줄이 나와야 합니다. `TOKEN` · `HOST` · `PORT`는 `nxbt`와 `moonlight-bridge`가 같아야 합니다(같은 `.env`).
 
 더 많은 경우는 [문제 해결](troubleshooting.ko.md)에 있습니다. `wolf`는 인증서와 페어링된 기기를 `wolf` 볼륨에 두고, 페어링 화면이 쓰는 API 소켓을 `wolf-api` 볼륨의 `/run/wolf/wolf.sock`에 엽니다. 이 볼륨은 `nxbt`(페어링 화면)만 함께 씁니다. 처음부터 다시 하려면 볼륨을 지웁니다: `docker compose down` 뒤 `docker volume rm <프로젝트>_wolf`.
 
@@ -194,7 +194,7 @@ Moonlight는 **집 안 네트워크(LAN)나 Tailscale에서만** 씁니다. 공�
 - 화면에서 숨기는 것으로 끝나지 않고 서버가 역할을 검사합니다. 링크로 들어온 사람의 WebSocket · DataChannel 입력, 화질, 저지연 인코딩, 자동 화질, 컨트롤러 종류, 다시 페어링, 다시 연결, 깨우기, `/diag` 요청은 거절됩니다. 그 화면에는 쓸 수 없는 항목이 보이지 않습니다.
 - 링크를 지우면 그 링크로 들어와 있던 접속(입력과 영상)이 끊기고 링크는 더 통하지 않습니다. 링크는 `/config/links`에 저장되어 재시작해도 남습니다. 최대 32개.
 - 링크도 관리자 토큰처럼 친구의 브라우저에 저장됩니다. 관리자로 쓰는 브라우저에서 링크를 열지 마세요. 저장된 관리자 토큰이 링크 토큰으로 바뀌어 관리자 주소를 다시 열어야 합니다.
-- 자리 링크로 조작하는 기기는 다른 시청 기기처럼 [자동 화질 조절](usage.ko.md#설정-패널)에 반영됩니다. 관전 링크는 반영되지 않습니다. 관전하는 사람의 연결이 나빠도 조작하는 사람의 화질은 내려가지 않습니다.
+- 자리 링크로 조작하는 기기는 다른 시청 기기처럼 [자동 화질 조절](usage.ko.md#자동-화질-조절)에 반영됩니다. 관전 링크는 반영되지 않습니다. 관전하는 사람의 연결이 나빠도 조작하는 사람의 화질은 내려가지 않습니다.
 - 링크 하나로 동시에 볼 수 있는 영상은 16개까지이고, 더 열면 가장 오래된 것부터 끊깁니다.
 
 참고로 `nxbt` 컨테이너는 호스트 블루투스 HCI 소켓에 직접 접근하기 위해 `network_mode: host`와 `privileged: true`로 실행됩니다.

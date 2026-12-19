@@ -12,9 +12,9 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
 | `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
-| `HOST` | `nxbt` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
-| `PORT` | `nxbt` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
-| `TOKEN` | `nxbt` | (unset) | Access token. When set, only devices that send a matching `?k=<token>` can watch and control, and you can hand out [watch and seat links](#links-for-friends-watch--seat). See [Security Notice](#security-notice) |
+| `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
+| `PORT` | `nxbt`, `moonlight-bridge` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
+| `TOKEN` | `nxbt`, `moonlight-bridge` | (unset) | Access token. When set, only devices that send a matching `?k=<token>` can watch and control, and you can hand out [watch and seat links](#links-for-friends-watch--seat). See [Security Notice](#security-notice) |
 | `ICE_URL` | `nxbt`, `mediamtx` | (unset) | One STUN or TURN server (`stun:`, `turn:`, or `turns:` address) for connecting from outside your home. Unset means direct connection only, as before. See [Access from outside your home](#access-from-outside-your-home) |
 | `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (unset) | Username and password for a TURN server in `ICE_URL` |
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
@@ -25,7 +25,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 
 ## Volumes and Ports
 
-- **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type/pairing state (`switch2-remote.json`).
+- **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type, pairing state, and the [Wake Switch](../README.md#wake-the-switch-2) signal (`switch2-remote.json`).
 - **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset the encoder is running (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), the preset picked in settings (`/config/quality-user`, the ceiling for auto quality), the auto quality toggle (`/config/autoq`: `on` / `off`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), detected capture format cache (`/config/capture_format_detected`), and the [links for friends](#links-for-friends-watch--seat) (`/config/links`; it holds their tokens). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
 - **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only unless `ICE_URL` is set). RTSP (`127.0.0.1:8554`), mediamtx WHEP (`127.0.0.1:8889`), the mediamtx API (`127.0.0.1:9997`), and encoder progress (`127.0.0.1:8990/udp`) stay on loopback; the last two feed **Settings → Diagnostics**. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
 
@@ -152,10 +152,10 @@ One gamepad can play several seats: hold − + left stick click and press L / R 
 
 - **The server is not found:** check `docker compose ps` for `wolf`, then add the host by address. The device and the server must be on the same LAN or tailnet.
 - **No request in Moonlight Pairing:** the row shows only on a server started with the profile, and only for an admin. Start pairing again in Moonlight.
-- **Pairing does not finish, or Moonlight shows error 400:** the PIN was wrong, or it went to a request Moonlight was no longer waiting for. Start pairing again in Moonlight. If it shows error 400 at once, start once more: the host refuses one attempt after an unfinished one. Then enter the new PIN while Moonlight still shows it.
+- **Pairing does not finish, or Moonlight shows error 400:** the PIN was wrong, or it went to a request Moonlight was no longer waiting for. Start pairing again in Moonlight. If it shows error 400 at once, start once more: the host refuses one attempt after an unfinished one. Then enter the new PIN while Moonlight still shows it. moonlight-embedded uses a 4096-bit client certificate, which never pairs: create a 2048-bit one first.
 - **A device you unpaired shows the server as offline:** remove the server in the Moonlight app and add it again, then pair.
 - **Moonlight connects but the screen stays black** (the browser shows the game): the HEVC (H.265) encoder failed. In 0.5.0 the host's default HEVC setting does not work on some Intel GPUs, such as UHD 630. Download the compose file of a newer version and run `docker compose up -d`: it corrects the setting at the next start. Until then, set **Video codec** to **H.264** in the Moonlight app's settings. `docker compose logs wolf` shows `Failed to encode the frame` when this is the cause.
-- **Picture but no input:** see `docker compose logs moonlight-bridge`. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (the same `.env`).
+- **Picture but no input:** press a button again, then see `docker compose logs moonlight-bridge`: it should show `nxbt 연결됨` (connected) and a line for the gamepad once you press a button. `TOKEN`, `HOST`, and `PORT` must be the same for `nxbt` and `moonlight-bridge` (the same `.env`).
 
 More cases are in [Troubleshooting](troubleshooting.md). `wolf` keeps its certificate and paired devices in the `wolf` volume and opens its API socket at `/run/wolf/wolf.sock` in the `wolf-api` volume, which only `nxbt` (the pairing screen) shares. To start over, remove the volume: `docker compose down` and `docker volume rm <project>_wolf`.
 
@@ -194,7 +194,7 @@ The token above gives full control: input on every seat, settings, pairing. To l
 - The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.
 - A link is stored in the friend's browser like the admin token. Do not open a link in the browser you use as admin: it replaces the stored admin token, and you would have to open your admin address again.
-- A player on a seat link counts for [auto quality](usage.md#settings-panel) like any viewer. A watch link does not: a spectator's bad connection never lowers the quality for the people playing.
+- A player on a seat link counts for [auto quality](usage.md#auto-quality) like any viewer. A watch link does not: a spectator's bad connection never lowers the quality for the people playing.
 - One link carries up to 16 video sessions at a time; opening more closes the oldest.
 
 Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.

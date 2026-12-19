@@ -85,6 +85,7 @@ T = {
   ways=[("In a browser", "Open the address and press Start. Nothing to install, with the touch controller, a keyboard, or a gamepad, HD rumble, and links for friends. Always on."),
         ("In the Moonlight app", "Add one line to .env, add the server in Moonlight, and enter its PIN under Settings → Moonlight Pairing. Made for a physical gamepad on a PC, TV, phone, or handheld."),
         ("Both together", "They run next to each other and drive the same Switch 2. Use Moonlight on your LAN or Tailscale only, and set an access token: without one, anyone who opens the page can pair a device.")],
+  rec=("Recommended setup: iPad + DualSense.", "Pair the controller with the iPad, open the page in Safari over HTTPS, and press any button. HOME is Create + Options.", "Button mapping and limits", GH + "/blob/main/docs/usage.md#ipad--dualsense"),
   ways_more=("Moonlight, step by step", WIKI + "/Moonlight"),
   shots_h="What you see on the phone",
   shots_intro="The game fills the screen, the controller sits on top, and everything else is one tap away.",
@@ -161,6 +162,7 @@ T["ko"] = dict(
   ways=[("브라우저로", "주소를 열고 시작을 누릅니다. 설치할 것이 없고, 터치 컨트롤러, 키보드, 패드를 쓰며, HD 진동과 친구용 링크가 됩니다. 항상 켜져 있습니다."),
         ("Moonlight 앱으로", ".env에 한 줄을 넣고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. PC, TV, 폰, 휴대용 게임기에서 실물 패드로 할 때 맞습니다."),
         ("둘 다 함께", "둘은 나란히 돌고 같은 Switch 2를 조작합니다. Moonlight는 집 LAN이나 Tailscale에서만 쓰고, 접근 토큰을 설정하세요. 토큰이 없으면 페이지를 여는 누구나 기기를 페어링할 수 있습니다.")],
+  rec=("추천 구성: iPad + DualSense.", "컨트롤러를 iPad에 페어링하고, Safari에서 HTTPS 주소로 페이지를 연 뒤, 아무 버튼이나 누릅니다. HOME은 Create + Options입니다.", "버튼 대응과 한계", GH + "/blob/main/docs/usage.ko.md#ipad--dualsense"),
   ways_more=("Moonlight 단계별 안내", WIKI + "/Moonlight-ko"),
   shots_h="폰에서 보이는 화면",
   shots_intro="게임이 화면을 채우고 그 위에 컨트롤러가 있습니다. 나머지는 한 번 누르면 나옵니다.",
@@ -284,6 +286,7 @@ def page(L):
     for h, p in L["ways"]:
         a(f"<div><h3>{h}</h3><p>{p}</p></div>")
     a(f'''</div>
+<p class="rec"><strong>{L["rec"][0]}</strong> {L["rec"][1]} <a href="{L["rec"][3]}">{L["rec"][2]}</a></p>
 <a class="figlink wide" href="{r}media/demo.mp4"><img src="{r}images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="{esc(L["demo_alt"])}"></a>
 <p class="more"><a href="{L["ways_more"][1]}">{L["ways_more"][0]}</a></p>
 </div></section>

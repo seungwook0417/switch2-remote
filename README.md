@@ -53,7 +53,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
 - **1080p60 video and audio over WebRTC**: Intel VAAPI H.264 and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
-- **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and one gamepad can follow the turn across seats. See [Multiple players](docs/usage.md#multiple-players-experimental).
+- **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and one gamepad can follow the turn across seats. In Chrome and Edge, a gamepad button also starts play from the start screen. See [Multiple players](docs/usage.md#multiple-players-experimental).
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
@@ -158,7 +158,7 @@ When the Switch 2 is asleep, the page shows a **Wake Switch** button in the midd
 2. On the page, open **Settings → Controller** and press **Register Switch Wake**. The **!** button next to it shows these steps with a drawing.
 3. Within 30 seconds, press the HOME Button on that controller. The console turns on, and the row changes from **Not registered** to **Registered**.
 
-The signal is saved in the `/config` volume, so it survives restarts and works from every device that opens the page. To use a different controller, register again.
+The signal is saved in the `bt` volume, so it survives restarts and works from every device that opens the page. To use a different controller, register again.
 
 **Use it**
 
