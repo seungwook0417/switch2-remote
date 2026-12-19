@@ -185,7 +185,7 @@ T["ko"] = dict(
   inst_h="네 단계면 됩니다",
   inst_intro='모두 Docker Compose가 있는 x86-64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + WIKI + '/Installation-ko">설치 안내</a>에 있습니다.',
   steps=[("1. 장비 연결", "독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel 내장 GPU가 있으면 하드웨어로 인코딩합니다.", "", "fig-hardware"),
-         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.6.1으로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
+         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.6.1로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
           "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/.env.example", "fig-install-steps"),
          ("3. 실행하고 페어링", "Switch 2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.", "docker compose up -d", "fig-pairing"),
          ("4. 페이지 열기", "http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
