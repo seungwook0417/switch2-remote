@@ -1679,6 +1679,8 @@ modeDlg.addEventListener('close', () => {
     }
   } else if (action.type === 'linkDel') {
     if (ok) ws.send(JSON.stringify({ link_del: action.value }));
+  } else if (action.type === 'tpReset') {
+    if (choice === 'ok') window.resetTouchLayout?.(); // 이 기기 안의 일이라 서버 연결과 무관
   } else if (action.type === 'mlUnpair') {
     if (ok) ws.send(JSON.stringify({ ml: 'unpair', id: action.value }));
   } else if (action.type === 'pair' && ok) {

@@ -5,6 +5,7 @@
 ### Added
 - Share links can expire: pick 1 hour, 24 hours, 7 days, or Never (the default) when creating a watch or seat link. The list shows the time left. At the expiry time the server deletes the link, refuses its token on `/ws`, `/whep`, and `/ice`, and disconnects everyone using it. The server's clock decides; links created before have no expiry
 - Diagnostics → Download Log Bundle (admin only): one zip with the diagnostics JSON, the `nxbt` server's recent log (the last 2000 lines, kept in memory), and the encoder, mediamtx, and Moonlight state that `nxbt` can see. Tokens, TURN address and credentials, MAC addresses, the page's host name, and public IPs are hidden. No new container permission: for other containers use `docker compose logs <service>`
+- On-screen controller → Edit Button Layout: drag each button, stick, or the D-pad to move it, tap one to hide or show it, and reset to the default. Saved per device, separately for landscape and portrait, as a share of the screen size. The on-screen controller sends no input while you edit. The size and opacity sliders work as before
 
 ## v0.6.1 — 2026-12-19
 
