@@ -141,7 +141,7 @@ configs:
       # Moonlight 가 H.264 를 고르면 인코더의 H.264 를 다시 인코딩하지 않고 그대로 보냄(HEVC · AV1 은 디코드 후 다시 인코딩).
       # Wolf 는 페어링 때 설정 파일을 다른 모양으로 다시 쓰므로 두 모양 모두 고치고, 이미 고친 파일은 그대로 둠
       python3 - "$$WOLF_CFG_FILE" <<'EOF'
-      import os, re, sys
+      import os, re, sys, tomllib
       path = sys.argv[1]
       old = cfg = open(path, encoding="utf-8").read()
       # 앱의 영상 입력은 H.264 그대로 (v0.6.1 까지는 여기서 디코드했음)
@@ -159,6 +159,11 @@ configs:
       encoder_pipeline = "video/x-h264, stream-format=byte-stream, alignment=au"
 
       """ + m[0], cfg, count=1)
+      try:
+          tomllib.loads(cfg)
+      except ValueError as e:  # 손으로 고친 낯선 모양: 페어링한 기기가 든 파일을 깨뜨리지 않고 그대로 둠
+          print(f"switch2-remote: Wolf 설정을 고치지 못함(그대로 둠): {e}")
+          sys.exit(0)
       if cfg != old:
           with open(path + ".new", "w", encoding="utf-8") as f:
               f.write(cfg)
