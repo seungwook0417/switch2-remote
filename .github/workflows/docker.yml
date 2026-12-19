@@ -57,4 +57,5 @@ jobs:
           tags: encoder:ci
           cache-from: type=gha,scope=encoder
       - if: matrix.image == 'encoder'
-        run: docker run --rm encoder:ci probe | tee /dev/stderr | grep -qx 'encoder: backend x264 (ENCODER=auto)'
+        run: |
+          docker run --rm encoder:ci probe | tee /dev/stderr | grep -qx 'encoder: backend x264 (ENCODER=auto)'
