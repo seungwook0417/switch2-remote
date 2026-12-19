@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.1 — 2026-12-19
+
+### Fixes
+- Two devices no longer end up on the same seat by themselves: when the seat a gamepad remembers is held by another device, the gamepad takes the next free seat and remembers that one. Before, two devices that had each played alone both returned to 1P, 2P stayed empty, and both rumbled on 1P's turn. A seat you pick yourself can still be shared
+- Moonlight: gamepads keep their seats when `moonlight-bridge` restarts mid-session. Before, the controller numbers were counted again from the device order, so seats could move up or swap. The bridge now writes the numbers to the new `bridge` volume. To update, download the new compose file as usual; it adds the volume
+
 ## v0.6.0 — 2026-12-18
 
 ### Several gamepads

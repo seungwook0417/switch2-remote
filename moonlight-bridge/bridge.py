@@ -26,6 +26,7 @@ MIN_SEND_SEC = 1 / 120  # nxbt 가 스위치에 보내는 주기보다 자주 �
 RUMBLE_HOLD_SEC = 0.25  # nxbt 는 진동 중 60ms 마다 다시 보냄: 끊기면 여기서 멈춤
 SCAN_SEC = 0.1          # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
 RETRY_SEC, DENIED_RETRY_SEC = 2, 30
+STATE_FILE = "/state/pads.json"  # 컨트롤러 번호 기록(compose 의 bridge 볼륨)
 COMBO = {"MINUS", "LS", "L", "R"}  # − + L스틱을 누른 채 L / R: 자리 바꾸기(브라우저와 같은 조합)
 STICK_IDLE = 20         # 이보다 작은 스틱 기울기(-100..100)는 조작으로 안 봄
 # 차례 따라가기: 이만큼 쉰 패드만, 다른 자리가 이만큼 울린 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
@@ -75,6 +76,7 @@ class Pad:
         self.combo = False        # 자리 바꾸기 조합을 누르는 중
         self.sync(dict(absinfo), held)
         self.num = None           # 컨트롤러 번호(0 부터): 자리를 정하는 기준
+        self.key = None           # 번호를 적어 둘 때 쓰는 장치 이름
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
         self.combo_prev = set()   # 직전에 눌려 있던 L / R
         self.active_at = time.monotonic()           # 마지막으로 조작한 때
@@ -159,9 +161,25 @@ class Pad:
             pass  # 패드가 빠지는 중(닫힌 장치는 ValueError)이거나 진동이 없는 패드
 
 
+def load_nums(path, boot):
+    """저장해 둔 {장치: 컨트롤러 번호}. 파일이 없거나 깨졌거나 다른 부팅 때 것이면 빈 값(번호를 순서대로 다시 매김)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if data["boot"] != boot:
+            return {}
+        return {k: v for k, v in data["nums"].items() if isinstance(v, int) and not isinstance(v, bool) and v >= 0}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 class Bridge:
-    def __init__(self, url, list_inputs, open_dev, follow=False):
+    def __init__(self, url, list_inputs, open_dev, follow=False, state=None, dev_id=None, boot=""):
         self.url = url
+        # 브리지가 다시 떠도 패드가 같은 번호(자리)로 돌아오게 적어 둠. 장치는 커널 이름(inputN)으로 가림:
+        # 부팅 안에서 다시 쓰이지 않으므로 Wolf 가 패드를 새로 만들면 옛 기록과 맞지 않음. 주소(uniq)는 적지 않음
+        self.state, self.dev_id, self.boot = state, dev_id or (lambda path: path), boot
+        self.saved = load_nums(state, boot) if state else {}
         self.follow = follow            # 차례 따라가기(패드가 하나일 때만 동작)
         self.rumbles = {}               # 자리 → (울리기 시작한 때, 마지막으로 울린 때)
         self.list_inputs = list_inputs  # () → [(경로, 이름, uniq)]
@@ -193,23 +211,32 @@ class Bridge:
     async def scan(self):
         """붙고 빠진 Wolf 가상 패드와 모션 장치를 반영."""
         found = {p: (name, uniq) for p, name, uniq in self.list_inputs()}
-        for path in [p for p, pad in self.pads.items() if p not in found or pad.task.done()]:
+        gone = [p for p, pad in self.pads.items() if p not in found or pad.task.done()]
+        for path in gone:
             await self.detach(path)
-        for path, (name, uniq) in sorted(found.items(), key=lambda kv: (len(kv[0]), kv[0])):  # event2 < event10: 만든 순서
-            if is_pad(name) and path not in self.pads:
-                try:
-                    dev, absinfo, held = self.open_dev(path)
-                except OSError as e:
-                    log(f"패드를 열지 못함 {path}: {e}")
-                    continue
-                pad = Pad(dev, name, uniq, absinfo, held)
-                # Wolf 는 Moonlight 컨트롤러 번호를 장치에 남기지 않음: Moonlight 와 같은 규칙(가장 낮은 빈 번호)으로 따라감.
-                # 패드가 빠졌다 다시 붙으면 Moonlight 가 같은 번호를 주므로 같은 자리로 돌아옴
-                pad.num = min(set(range(len(self.pads) + 1)) - {p.num for p in self.pads.values()})
-                self.pads[path] = pad
-                pad.dirty.set()  # Wolf 는 첫 입력 때 패드를 만듦: 이미 눌린 버튼을 유지 전송을 기다리지 않고 바로 보냄
-                log(f"패드 연결: {name} ({path}) 컨트롤러 {pad.num + 1}")
-                pad.task = asyncio.create_task(self.run_pad(pad))
+        changed = bool(gone)
+        new = {p: self.dev_id(p) for p, (name, _) in found.items() if is_pad(name) and p not in self.pads}
+        # 번호를 적어 둔 패드 먼저(새 패드가 그 번호를 가져가지 않게), 나머지는 event2 < event10: 만든 순서
+        for path in sorted(new, key=lambda p: (new[p] not in self.saved, len(p), p)):
+            name, uniq = found[path]
+            try:
+                dev, absinfo, held = self.open_dev(path)
+            except OSError as e:
+                log(f"패드를 열지 못함 {path}: {e}")
+                continue
+            pad = Pad(dev, name, uniq, absinfo, held)
+            # Wolf 는 Moonlight 컨트롤러 번호를 장치에 남기지 않음: Moonlight 와 같은 규칙(가장 낮은 빈 번호)으로 따라감.
+            # 패드가 빠졌다 다시 붙으면 Moonlight 가 같은 번호를 주므로 같은 자리로 돌아옴
+            used = {p.num for p in self.pads.values()}
+            pad.key, num = new[path], self.saved.get(new[path])
+            pad.num = num if num is not None and num not in used else min(set(range(len(self.pads) + 1)) - used)
+            self.pads[path] = pad
+            changed = True
+            pad.dirty.set()  # Wolf 는 첫 입력 때 패드를 만듦: 이미 눌린 버튼을 유지 전송을 기다리지 않고 바로 보냄
+            log(f"패드 연결: {name} ({path}) 컨트롤러 {pad.num + 1}")
+            pad.task = asyncio.create_task(self.run_pad(pad))
+        if changed:
+            self.save_nums()
         if len(self.slots) != self.seat_count:  # nxbt 가 자리 수를 바꿔 다시 뜸: 컨트롤러 번호 순서대로 다시 앉힘
             self.seat_count = len(self.slots)
             for pad in self.pads.values():
@@ -222,6 +249,17 @@ class Bridge:
             if pad.motion_task is None or pad.motion_task.done():
                 self.attach_motion(pad, found)
         await self.claim()
+
+    def save_nums(self):
+        self.saved = {pad.key: pad.num for pad in self.pads.values()}
+        if not self.state:
+            return
+        try:
+            with open(self.state + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"boot": self.boot, "nums": self.saved}, f)
+            os.replace(self.state + ".tmp", self.state)  # 쓰다 죽어도 반쯤 쓴 파일이 남지 않게
+        except OSError as e:
+            log(f"컨트롤러 번호를 적지 못함: {e}")
 
     def attach_motion(self, pad, found):
         """패드와 uniq(패드마다 다른 주소)가 같은 모션 장치를 붙임."""
@@ -433,6 +471,19 @@ def open_dev(path):
     return (dev, *dev_state(dev))
 
 
+def dev_id(path):
+    """커널이 붙인 장치 이름(inputN): 부팅 안에서 하나뿐이고 다시 쓰이지 않음(eventN 은 다시 쓰임)."""
+    return os.path.basename(os.path.realpath(f"/sys/class/input/{os.path.basename(path)}/device"))
+
+
+def boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 def follow_on(env):
     return env.get("TURN_FOLLOW", "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -445,4 +496,5 @@ def nxbt_url(env):
 
 
 if __name__ == "__main__":
-    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ)).run())
+    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ),
+                       state=STATE_FILE, dev_id=dev_id, boot=boot_id()).run())

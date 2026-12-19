@@ -33,7 +33,7 @@
 <h1>Switch&nbsp;2 한&nbsp;대를 어디서나</h1>
 <div>
 <p class="lead">독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.</p>
-<div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치 안내</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.6.0">v0.6.0 받기</a></div>
+<div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치 안내</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.6.1">v0.6.1 받기</a></div>
 <p class="meta">오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트</p>
 </div>
 </div>
@@ -147,14 +147,14 @@
 <p class="intro">모두 Docker Compose가 있는 x86-64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko">설치 안내</a>에 있습니다.</p>
 <ol class="steps">
 <li><div class="txt"><h3>1. 장비 연결</h3><p>독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel 내장 GPU가 있으면 하드웨어로 인코딩합니다.</p></div><a class="figlink" href="../images/wiki/fig-hardware.ko.svg"><img src="../images/wiki/fig-hardware.ko.svg" width="1200" height="470" alt="Switch&nbsp;2는 독에 꽂아 둡니다. 독의 HDMI를 캡처카드에 잇고, 캡처카드는 리눅스 호스트의 USB 3 포트에 꽂습니다. 호스트의 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. 폰·태블릿·PC는 LAN이나 Tailscale로 호스트에 접속합니다." loading="lazy" decoding="async"></a></li>
-<li><div class="txt"><h3>2. 파일 두 개 받기</h3><p>compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.6.0으로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
-curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.0/.env.example</code></pre></div><a class="figlink" href="../images/wiki/fig-install-steps.ko.svg"><img src="../images/wiki/fig-install-steps.ko.svg" width="1200" height="490" alt="compose.yml과 .env를 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다." loading="lazy" decoding="async"></a></li>
+<li><div class="txt"><h3>2. 파일 두 개 받기</h3><p>compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.6.1로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/.env.example</code></pre></div><a class="figlink" href="../images/wiki/fig-install-steps.ko.svg"><img src="../images/wiki/fig-install-steps.ko.svg" width="1200" height="490" alt="compose.yml과 .env를 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>3. 실행하고 페어링</h3><p>Switch&nbsp;2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.</p><pre><code>docker compose up -d</code></pre></div><a class="figlink" href="../images/wiki/fig-pairing.ko.svg"><img src="../images/wiki/fig-pairing.ko.svg" width="1200" height="450" alt="Switch&nbsp;2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 붙습니다. 나타나지 않으면 페이지에서 L과 R을 함께 누릅니다. Switch에서 A로 화면을 닫습니다. 그 뒤로는 다시 시작해도 저절로 붙습니다." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>4. 페이지 열기</h3><p>http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.</p><pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre></div><a class="figlink" href="../images/wiki/fig-remote-access.ko.svg"><img src="../images/wiki/fig-remote-access.ko.svg" width="1200" height="545" alt="LAN의 평문 http로는 영상, 화면 컨트롤러, 키보드가 됩니다. Tailscale serve나 리버스 프록시로 HTTPS를 더하면 브라우저가 패드, 화면 꺼짐 방지, 기울이기 조작도 허용합니다." loading="lazy" decoding="async"></a></li>
 </ol>
 </div></section>
 <section aria-labelledby="feat"><div class="wrap">
-<h2 id="feat">v0.6.0에 들어 있는 것</h2>
+<h2 id="feat">v0.6.1에 들어 있는 것</h2>
 <div class="feat">
 <article><div><h3>원하는 방식으로</h3><ul><li>멀티 터치 화면 컨트롤러, 크기·투명도 조절</li><li>Chrome·Edge·Safari의 패드, iPad의 DualSense 포함</li><li>키보드, 그리고 키·패드 버튼 재지정</li><li>패드와 폰 진동, 흔들기와 기울여 조작</li></ul></div><img src="../images/wiki/button-remap.ko.webp" width="1600" height="720" alt="버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자" loading="lazy" decoding="async"></article>
 <article><div><h3>끊기지 않는 화면</h3><ul><li>WebRTC로 1080p60 H.264와 Opus 소리</li><li>화질 프리셋 넷, 패킷이 빠지면 한 단계 내리는 자동 화질</li><li>수신 버퍼 선택과 저지연 인코딩</li><li>지연·손실·비트레이트를 보여 주는 통계 오버레이</li></ul></div><img src="../images/wiki/fig-auto-quality.ko.svg" width="1200" height="380" alt="패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다." loading="lazy" decoding="async"></article>
@@ -185,7 +185,7 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 방법</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
-<a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.6.0">릴리즈 v0.6.0</a>
+<a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.6.1">릴리즈 v0.6.1</a>
 <a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">변경 내역</a>
 <a href="https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE">MIT 라이선스</a>
 </nav>

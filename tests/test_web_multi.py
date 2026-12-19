@@ -84,10 +84,11 @@ def srv(tmp_path):
     s.stop()
 
 
-def _device(browser, srv, k="adm", pads=(), extra="", start=True, **ctx_kw):
-    """한 기기(브라우저 컨텍스트). 자리 정보를 받은 뒤 패드를 순서대로 붙임."""
-    ctx = browser.new_context(**{"viewport": {"width": 1280, "height": 720}, "locale": "ko-KR", **ctx_kw})
-    ctx.add_init_script(INIT + PADS + extra)
+def _device(browser, srv, k="adm", pads=(), extra="", start=True, ctx=None, **ctx_kw):
+    """한 기기(브라우저 컨텍스트). 자리 정보를 받은 뒤 패드를 순서대로 붙임. ctx 를 주면 그 기기로 다시 접속(기억이 남아 있음)."""
+    if ctx is None:
+        ctx = browser.new_context(**{"viewport": {"width": 1280, "height": 720}, "locale": "ko-KR", **ctx_kw})
+        ctx.add_init_script(INIT + PADS + extra)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -142,6 +143,43 @@ def test_each_device_gets_its_own_seat_and_only_its_rumble(browser, srv):
     assert _press(c, srv, 0) == [0] and _press(a, srv, 0) == [0]
     assert a.evaluate("slotsInfo[0].claimed") == {"claimers": 2, "you": True}
     assert a.errors == b.errors == c.errors == []
+
+
+def _reload(page, pads=(0,)):
+    page.reload()
+    page.click("#start")
+    page.wait_for_function("slotsInfo.length > 0")
+    for i in pads:
+        page.evaluate("(i) => window.__plug(i)", i)
+    page.wait_for_timeout(150)
+
+
+def test_remembered_seat_taken_by_another_device_gives_the_next_free_one(browser, srv):
+    """혼자 접속해 1P 를 기억한 기기 둘이 같이 접속: 나중에 온 기기는 빈 자리로 가고 그 자리를 기억함."""
+    b = _device(browser, srv, pads=(0,))
+    assert _press(b, srv, 0) == [0]
+    ctx = b.context
+    b.close()
+    a = _device(browser, srv, pads=(0, 1))  # 다른 날 기기 A 가 먼저 와서 패드 둘로 1P · 2P
+    assert [_press(a, srv, i) for i in (0, 1)] == [[0], [1]]
+    b = _device(browser, srv, pads=(0,), ctx=ctx)
+    assert _press(b, srv, 0) == [2] and [_press(a, srv, i) for i in (0, 1)] == [[0], [1]]
+    srv.rumble([0])
+    assert [bool(p.evaluate("window.__fx[0]")) for p in (a, b)] == [True, False]
+    # 새로고침: 방금 닫힌 자기 접속이 맡았던 자리를 남의 것으로 보지 않음(자리가 돌아다니지 않음)
+    for _ in range(3):
+        _reload(b)
+        assert _press(b, srv, 0) == [2]
+        _reload(a, pads=(0, 1))
+        assert [_press(a, srv, i) for i in (0, 1)] == [[0], [1]]
+    # 직접 고른 자리는 다른 기기와 겹쳐도 그대로(같이 씀), 새로고침 뒤에도
+    b.evaluate("window.cyclePrimarySlot(1)")  # 3P → 1P
+    b.wait_for_timeout(200)
+    assert _press(b, srv, 0) == [0]
+    _reload(b)
+    assert _press(b, srv, 0) == [0] and _press(a, srv, 0) == [0]
+    assert a.evaluate("slotsInfo[0].claimed") == {"claimers": 2, "you": True}
+    assert a.errors == b.errors == []
 
 
 def test_seat_link_cannot_leave_its_seat_or_reach_admin(browser, srv):
