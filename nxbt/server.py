@@ -2385,7 +2385,8 @@ def redact(text, extra=()):
     (웹의 "진단 내용 복사"가 쓰는 redactPrivate 과 같은 일을 서버가 아는 값까지 넣어서 함. 사설 IP 는 원인 찾기에 필요해 남김)"""
     known = {TOKEN, *(ln["k"] for ln in links), *extra}
     for srv in ICE_SERVERS:
-        known.update((srv.get("username"), srv.get("credential"), srv["urls"].split(":", 1)[1]))
+        addr = srv["urls"].split(":", 1)[1]  # 호스트:포트?transport=… 통째로도, 호스트만 적힌 것도 가림
+        known.update((srv.get("username"), srv.get("credential"), addr, re.split(r"[:?]", addr.strip("[]"))[0]))
     for secret in sorted(filter(None, known), key=len, reverse=True):
         text = text.replace(secret, "[hidden]")
     return _IP_RE.sub(_redact_ip, _MAC_RE.sub("[mac]", _KEY_RE.sub(r"\1[hidden]", text)))

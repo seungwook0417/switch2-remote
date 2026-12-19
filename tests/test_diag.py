@@ -137,7 +137,7 @@ def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
     tee = server._LogTee(io.StringIO())
     tee.write(f"연결됨 {SWITCH} adapter {MAC.lower()} /org/bluez/hci0/dev_{SWITCH.replace(':', '_')}\nGET /ws?k=s3cret-token&x=1 from 8.8.8.8")
     tee.write(f" via [2606:4700::1111]:443 lan 192.168.0.7 lo ::1\nlink ?k={link} other ?k=unknown-old-token turn:turn.example.net:3478 turnuser p4ss\n")
-    tee.write("host play.example.org at 12:34:56\n" + "x" * 2000 + "\nno newline yet")
+    tee.write("ICE turn.example.net failed, host play.example.org at 12:34:56\n" + "x" * 2000 + "\nno newline yet")
     assert len(server.LOG_RING) == 5 and len(server.LOG_RING[4]) <= server.LOG_LINE_MAX + 20
 
     res = asyncio.run(server.diag_bundle(_req(k="s3cret-token", host="play.example.org:8443")))
