@@ -29,7 +29,7 @@ Known limits on iPad:
 - **PS button**: iPadOS uses it for its own functions, so use **Create + Options** for HOME.
 - **Capture**: no controller button. Show the on-screen controller with the top-right controller button and tap Capture there.
 - **Rumble**: not supported, because WebKit has no `vibrationActuator` on iPadOS ([WebKit bug 263022](https://bugs.webkit.org/show_bug.cgi?id=263022)). Visual rumble feedback turns on instead.
-- **Motion**: the DualSense gyro cannot be read by a browser. Shake works with **Create + R3**; tilt control uses the iPad's own sensors, not the controller's.
+- **Motion**: iPad browsers cannot read the DualSense gyro (no WebHID). Shake works with **Create + R3**; tilt control uses the iPad's own sensors, not the controller's. To use the DualSense gyro on an iPad, connect with Moonlight instead.
 
 ## Settings Panel
 
@@ -49,6 +49,7 @@ Open settings from the gear button at the top right. The first screen (home) hol
 | Controller | Swap A/B layout (includes X/Y) | Switches physical gamepad face buttons from positional (`B/A/Y/X`, default off) to label-based (`A/B/X/Y`). Saved per browser |
 | Controller | Stick deadzone | Opens a slider screen for the gamepad analog stick deadzone, `0%` to `25%` (default `8%`). Saved per browser |
 | Motion | Tilt device to control (Motion) | Sends phone/tablet accelerometer and gyroscope data as Pro Controller motion (default off, requires HTTPS) |
+| Motion | Connect gamepad gyro | Reads the gyro of a DualSense, DualShock 4 or Switch Pro Controller (Chrome or Edge on a PC or Mac; hidden where the browser has no WebHID) |
 | Motion | Calibrate zero | Sets the current holding angle as level and zeroes gyro bias (shown when tilt motion is on) |
 | Motion | How to shake & motion | Opens a quick reference dialog for gamepad, touch, keyboard shake triggers and tilt controls |
 | On-screen controller | Button size | Scales touch buttons and sticks from `70%` to `140%` (default `100%`). The slider screen hides the settings list so the pad preview stays visible. Saved per browser |
@@ -185,7 +186,10 @@ The bridge injects 36-byte IMU payloads into NXBT `0x30` reports over a non-bloc
   - **On-screen controller**: Hold the top-center **Shake** button
   - **Keyboard**: Hold `M`
 - **Tilt device to control (Motion)**: Enable **Settings → Motion → Tilt device to control (Motion)** (default off, requires HTTPS) to stream phone or tablet accelerometer and gyroscope data (`DeviceMotionEvent`) as Pro Controller motion (~60 Hz over UDP DataChannel, ~30 Hz over WebSocket). Use **Calibrate zero** to set your current holding angle as level. On Android, screen orientation locks to landscape while active; on iOS, enable Orientation Lock in Control Center.
+- **Gamepad gyro**: in Chrome or Edge on a PC or Mac (HTTPS or `localhost`), **Settings → Motion → Connect gamepad gyro** reads the gyro and accelerometer of a DualSense, DualShock 4 or Switch Pro Controller over WebHID and sends them as Pro Controller motion to that gamepad's seat. Pick the gamepad in the browser's list once; after that it reconnects without asking. Put the gamepad down for about a second to set the gyro's zero point. **Disconnect gamepad gyro** turns it off and withdraws the permission.
 
 Limitations:
-- Browsers cannot read a physical gamepad's built-in IMU via the Gamepad API, so gyro on a connected gamepad itself is not supported.
+- Gamepad gyro needs WebHID, which iPad and iPhone browsers, Firefox and Chrome on Android do not have. On an iPad, connect with Moonlight to use the DualSense gyro ([Moonlight](configuration.md#connect-with-moonlight-optional)).
+- Two gamepads of the same model are matched to their gyro by connection order, since a browser does not say which HID device is which gamepad.
+- Gamepad gyro is not yet checked with real controllers: the axes follow the Moonlight bridge's mapping, and the Switch Pro Controller uses nominal scale without its factory calibration.
 - Axis orientation and sensitivity are still being tuned on real hardware.

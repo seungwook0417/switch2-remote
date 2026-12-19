@@ -642,6 +642,10 @@
     <p id="motionIosNote" class="slot-hint" data-i18n="motionIosNote" hidden>iOS는 브라우저 화면 회전 고정을 지원하지 않습니다. 제어 센터에서 화면 회전 잠금을 켜고 사용하세요.</p>
     <p id="motionStatus" class="slot-hint" role="status" aria-live="polite" hidden></p>
     <button id="motionZeroBtn" type="button" class="action-btn" data-i18n="motionZero" hidden>영점 맞추기</button>
+    <button id="padMotionBtn" type="button" class="action-btn" data-i18n="padMotionConnect" aria-describedby="padMotionHint" hidden>게임패드 자이로 연결</button>
+    <p id="padMotionHint" class="slot-hint"></p>
+    <p id="padMotionStatus" class="slot-hint" role="status" aria-live="polite" hidden></p>
+    <button id="padMotionOffBtn" type="button" class="action-btn" data-i18n="padMotionOff" hidden>게임패드 자이로 끊기</button>
     <button id="motionHelpBtn" type="button" class="link-btn">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
       <span data-i18n="motionHelpLink">흔들기 · 모션 방법</span>
@@ -1051,6 +1055,7 @@
     <h2 data-i18n="motionHelpPadHeading">게임패드</h2>
     <ul class="help-list">
       <li data-i18n="motionHelpPadTouchpad">DualSense: 터치패드를 누르고 있는 동안 흔들기 (브라우저가 터치패드 클릭을 인식할 때)</li>
+      <li data-i18n="motionHelpPadGyro">DualSense · DualShock 4 · Pro 컨트롤러의 자이로: 설정 → 모션 → 게임패드 자이로 연결 (PC · Mac의 Chrome · Edge)</li>
       <li data-i18n="motionHelpPadCombo">모든 패드 (안드로이드 폴백): − (Create / View)를 누른 채 R3 (오른쪽 스틱 누르기)</li>
     </ul>
     <p class="help-note" data-i18n="seatHelpNoPass">이 조합 입력은 Switch로 전달되지 않습니다.</p>
@@ -1108,6 +1113,7 @@
 </div>
 <script src="i18n.js"></script>
 <script src="keyboard.js"></script>
+<script src="padmotion.js"></script>
 <script src="app.js"></script>
 <script src="touch.js"></script>
 </body>
