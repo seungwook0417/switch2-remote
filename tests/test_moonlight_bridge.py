@@ -242,6 +242,77 @@ def test_reconnected_pad_returns_to_its_seat():
     asyncio.run(run())
 
 
+def test_restarted_bridge_keeps_controller_numbers(tmp_path):
+    """브리지가 다시 떠도 패드는 같은 번호 · 자리. 기록이 없거나 깨졌거나 다른 부팅 때 것이면 장치 순서대로."""
+    state = tmp_path / "pads.json"
+
+    async def start(inputs, ids, boot="boot-1"):
+        devs = {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}
+        br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs.setdefault(path, (FakeDev(), XBOX, [])),
+                      state=str(state), dev_id=lambda path: ids[path], boot=boot)
+        br.ws = FakeWs()
+        br.on_message({"slots": [slot() for _ in range(3)]})
+        await br.scan()
+        return br
+
+    async def seats(br):
+        await br.scan()
+        out = {path: (p.num, p.seat) for path, p in br.pads.items()}
+        return dict(sorted(out.items()))
+
+    async def stop(br):  # 브리지만 죽음: 패드는 그대로라 기록을 고치지 않음
+        for p in br.pads.values():
+            p.task.cancel()
+
+    async def run():
+        e7, e8, e9, e30 = (f"/dev/input/event{n}" for n in (7, 8, 9, 30))
+        ids = {e7: "input70", e8: "input71", e9: "input72", e30: "input90"}
+        mk = lambda *paths: [(p, DS_NAME, "aa:bb") for p in paths]
+
+        # 1번 패드가 빠진 채 다시 뜸: 2번 · 3번은 2P · 3P 그대로, 돌아온 1번은 1P
+        inputs = mk(e7, e8, e9)
+        br = await start(inputs, ids)
+        del inputs[0]
+        assert await seats(br) == {e8: (1, 1), e9: (2, 2)}
+        await stop(br)
+        br = await start(inputs, ids)
+        assert await seats(br) == {e8: (1, 1), e9: (2, 2)}
+        inputs.append((e7, DS_NAME, "aa:bb"))
+        ids[e7] = "input91"  # 다시 붙은 패드는 새 장치
+        assert await seats(br) == {e7: (0, 0), e8: (1, 1), e9: (2, 2)}
+        await stop(br)
+
+        # 2번 패드가 더 큰 장치 번호로 다시 붙은 뒤 다시 뜸: 2번 · 3번이 서로 바뀌지 않음
+        del inputs[:]
+        inputs += mk(e7, e9, e30)
+        ids.update({e7: "input70", e9: "input72", e30: "input90"})
+        state.write_text(json.dumps({"boot": "boot-1", "nums": {"input70": 0, "input72": 2, "input90": 1}}))
+        br = await start(inputs, ids)
+        assert await seats(br) == {e30: (1, 1), e7: (0, 0), e9: (2, 2)}
+        await stop(br)
+        saved = json.loads(state.read_text())
+        assert saved == {"boot": "boot-1", "nums": {"input70": 0, "input72": 2, "input90": 1}}  # 주소(uniq)는 적지 않음
+
+        # 기록을 못 쓰면 지금까지처럼 장치 순서대로: 다른 부팅 · 깨진 파일 · 모양이 틀린 값 · 파일 없음
+        for text, boot in ((None, "boot-2"), ("{", "boot-1"), ('{"boot": "boot-1", "nums": {"input72": "x", "input90": -1}}', "boot-1")):
+            if text is not None:
+                state.write_text(text)
+            br = await start(inputs, ids, boot)
+            assert await seats(br) == {e30: (2, 2), e7: (0, 0), e9: (1, 1)}
+            await stop(br)
+        state.unlink()
+        br = await start(inputs, ids)
+        assert await seats(br) == {e30: (2, 2), e7: (0, 0), e9: (1, 1)}
+        # 같은 번호가 두 번 적혀 있으면 뒤 패드는 빈 번호를 받음(둘이 한 자리에 앉지 않음)
+        await stop(br)
+        state.write_text(json.dumps({"boot": "boot-1", "nums": {"input70": 1, "input72": 1}}))
+        br = await start(inputs, ids)
+        assert sorted(n for n, _ in (await seats(br)).values()) == [0, 1, 2]
+        await stop(br)
+
+    asyncio.run(run())
+
+
 def test_manual_combo_switches_seat_and_is_not_sent():
     async def run():
         dev = FakeDev()

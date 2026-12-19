@@ -87,11 +87,13 @@ services:
     environment: [HOST, PORT, TOKEN, TURN_FOLLOW]   # 앞 셋은 nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
     volumes:
       - /dev/input:/dev/input:ro   # 장치 노드 읽기 · 쓰기(진동)는 그대로 됨
+      - bridge:/state              # 컨트롤러 번호 기록: 브리지가 다시 떠도 패드가 같은 자리로
     device_cgroup_rules:
       - "c 13:* rw"   # 실행 중에 생기는 가상 패드(input 장치)를 열 수 있게
     restart: unless-stopped
 
 volumes:
+  bridge:
   bt:
   config:
   wolf:

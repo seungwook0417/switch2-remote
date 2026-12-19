@@ -637,7 +637,7 @@ function freshAutoSeat(key, count) {
   return pickAutoSeat(count, otherPadSeats(key, count, false), slotsInfo.map(otherClaimersCount), getDeviceDefaultSeat());
 }
 
-// autoSlots 는 지금 쓰는 자리, 저장소(auto:<패드>)는 기억한 자리. 기억한 자리를 이미 다른 패드가 쓰거나 자리가 줄어 없으면 새로 받음
+// autoSlots 는 지금 쓰는 자리, 저장소(auto:<패드>)는 기억한 자리. 기억한 자리를 이미 다른 패드나 다른 기기가 쓰거나 자리가 줄어 없으면 새로 받음
 function autoSeat(key, count) {
   if (autoSlots.has(key)) return autoSlots.get(key);
   const raw = readStorage(`auto:${key}`);
@@ -645,7 +645,8 @@ function autoSeat(key, count) {
   const known = Number.isInteger(v) && v >= 0;
   // 자리가 줄어든 동안(기억한 자리나 다른 패드가 직접 고른 자리가 지금 없음)에는 임시 자리만 씀: 돌아오면 기억한 자리로
   const shrunk = (known && v >= count) || getPads().some((g) => (explicitSlot(gpKey(g)) ?? 0) >= count);
-  if (!known || v >= count || otherPadSeats(key, count, true).has(v)) {
+  // 기억한 자리를 그사이 다른 기기가 맡았으면 겹치지 않게 새로 받음(같이 쓰려면 직접 고름: 그 자리는 slot: 로 기억됨)
+  if (!known || v >= count || otherPadSeats(key, count, true).has(v) || otherClaimersCount(slotsInfo[v]) > 0) {
     v = freshAutoSeat(key, count);
     if (!shrunk) writeStorage(`auto:${key}`, String(v));
     if (!known && seatDlg?.open) seatDlg.close(); // 패드가 처음 자리를 받았으면 자리 고르기 창은 필요 없음
