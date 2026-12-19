@@ -192,6 +192,7 @@ The token above gives full control: input on every seat, settings, pairing. To l
 
 - Only someone who opened the page with `TOKEN` (the admin) can create, copy, and delete links. Each link gets its own random token: `http://<server-ip>:8080/?k=<link token>`.
 - The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
+- A link can expire: pick **1 hour**, **24 hours**, **7 days**, or **Never** (the default) when you create it. The list shows the time left. At the expiry time the server deletes the link and disconnects everyone using it, the same way as **Delete**. The time is counted on the server's clock, so keep the host's clock right. Links created before this option have no expiry.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.
 - A link is stored in the friend's browser like the admin token. Do not open a link in the browser you use as admin: it replaces the stored admin token, and you would have to open your admin address again.
 - A player on a seat link counts for [auto quality](usage.md#auto-quality) like any viewer. A watch link does not: a spectator's bad connection never lowers the quality for the people playing.

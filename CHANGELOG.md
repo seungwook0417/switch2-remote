@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Share links can expire: pick 1 hour, 24 hours, 7 days, or Never (the default) when creating a watch or seat link. The list shows the time left. At the expiry time the server deletes the link, refuses its token on `/ws`, `/whep`, and `/ice`, and disconnects everyone using it. The server's clock decides; links created before have no expiry
+
 ## v0.6.1 — 2026-12-19
 
 ### Fixes

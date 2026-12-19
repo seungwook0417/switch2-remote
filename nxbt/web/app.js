@@ -3476,13 +3476,22 @@ const linkMsg = document.getElementById('linkMsg');
 const linkText = document.getElementById('linkText');
 let linksNow = null;
 let linksSig = null;
+// 남은 시간은 서버가 센 초(left)로만 보임: 이 기기의 시계는 쓰지 않음
+const linkLeft = (ln) => (typeof ln.left !== 'number' ? t('linkNoExp')
+  : ln.left >= 172800 ? t('linkLeftDays', { n: Math.floor(ln.left / 86400) })
+  : ln.left >= 7200 ? t('linkLeftHours', { n: Math.floor(ln.left / 3600) })
+  : t('linkLeftMins', { n: Math.max(1, Math.ceil(ln.left / 60)) }));
 const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { n: ln.slot + 1 }));
 function renderLinks(links = linksNow) {
   linksNow = Array.isArray(links) ? links : null;
   navLinks.hidden = !linksNow;
   if (!linksNow) return;
-  const sig = `${i18n.getLang()}|${slotCount()}|${JSON.stringify(linksNow)}`;
-  if (sig === linksSig) return;
+  // 남은 시간은 매초 바뀌므로 줄을 다시 만들지 않고 글자만 고침 (다시 만들면 초점을 잃음)
+  const sig = `${i18n.getLang()}|${slotCount()}|${linksNow.map((ln) => ln.k)}`;
+  if (sig === linksSig) {
+    linksNow.forEach((ln, i) => { const el = linkList.children[i].children[1], text = linkLeft(ln); if (el.textContent !== text) el.textContent = text; });
+    return;
+  }
   linksSig = sig;
   document.getElementById('linksSum').textContent = linksNow.length ? t('linksCount', { n: linksNow.length }) : t('valNone');
   const kind = linkKindSel.value || 'watch';
@@ -3495,7 +3504,7 @@ function renderLinks(links = linksNow) {
     li.className = 'link-row';
     const name = document.createElement('span');
     name.textContent = `${linkName(ln)} · …${ln.k.slice(-4)}`; // 끝 4글자: 같은 종류의 링크를 가려내는 표시
-    li.append(name);
+    li.append(name, Object.assign(document.createElement('span'), { className: 'link-left', textContent: linkLeft(ln) }));
     for (const [act, key] of [['copy', 'linkCopy'], ['del', 'linkDel']]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3512,7 +3521,8 @@ function renderLinks(links = linksNow) {
 }
 document.getElementById('linkAddBtn').addEventListener('click', () => {
   if (ws?.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ link_add: linkKindSel.value === 'watch' ? 'watch' : Number(linkKindSel.value) }));
+  const ttl = Number(document.getElementById('linkTtlSel').value);
+  ws.send(JSON.stringify({ link_add: linkKindSel.value === 'watch' ? 'watch' : Number(linkKindSel.value), ...(ttl && { ttl }) }));
 });
 linkList.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-link-act]');

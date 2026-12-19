@@ -84,7 +84,16 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.click("#linkAddBtn")
     page.select_option("#linkKindSel", "watch")
     page.click("#linkAddBtn")
-    assert _sent(page) == [{"link_add": 1}, {"link_add": "watch"}]
+    page.select_option("#linkTtlSel", "86400")
+    page.click("#linkAddBtn")
+    assert _sent(page) == [{"link_add": 1}, {"link_add": "watch"}, {"link_add": "watch", "ttl": 86400}]  # 만료 없음이 기본
+    # 남은 시간: 서버가 준 초를 그대로 보이고, 값만 바뀌면 줄을 다시 만들지 않음 (초점 유지)
+    page.focus("#linkList li:nth-child(2) [data-link-act=copy]")
+    for left, text in ((604800, "7 days left"), (86399, "23 hr left"), (3600, "60 min left"), (20, "1 min left")):
+        page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin", "links": [links[0], {**links[1], "exp": 1, "left": left}]})
+        assert page.evaluate("[...linkList.querySelectorAll('.link-left')].map((e) => e.textContent)") == ["Never", text]
+    assert page.evaluate("document.activeElement.dataset.linkAct") == "copy"
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin", "links": links})
 
     page.click("#linkList li:nth-child(2) [data-link-act=copy]")
     page.wait_for_function("linkMsg.textContent !== ''")
