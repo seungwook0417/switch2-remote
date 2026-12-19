@@ -10,7 +10,8 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 |---|---|---|---|
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
-| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI DRM render node for hardware H.264 encoding |
+| `ENCODER` | `encoder` | `auto` | H.264 encoder: `auto` (VAAPI → NVENC → x264, the first that works), or force `vaapi`, `nvenc`, or `x264`. See [Video Encoder](#video-encoder) |
+| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | DRM render node for VAAPI encoding (Intel, AMD) |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
 | `PORT` | `nxbt`, `moonlight-bridge` | `8080` | Bridge port for the PWA, WebSocket (`/ws`), and WHEP proxy (`/whep`) |
@@ -29,16 +30,38 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 - **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset the encoder is running (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), the preset picked in settings (`/config/quality-user`, the ceiling for auto quality), the auto quality toggle (`/config/autoq`: `on` / `off`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), detected capture format cache (`/config/capture_format_detected`), and the [links for friends](#links-for-friends-watch--seat) (`/config/links`; it holds their tokens). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
 - **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only unless `ICE_URL` is set). RTSP (`127.0.0.1:8554`), mediamtx WHEP (`127.0.0.1:8889`), the mediamtx API (`127.0.0.1:9997`), and encoder progress (`127.0.0.1:8990/udp`) stay on loopback; the last two feed **Settings → Diagnostics**. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
 
-## Without an Intel GPU
+## Video Encoder
 
-To encode on the CPU instead of Intel VAAPI (untested; expect higher CPU usage and latency), replace the VAAPI flags in `encoder/run.sh`:
+The `encoder` service picks the H.264 encoder by itself when it starts. It encodes a short test picture with each candidate in this order and uses the first one that works:
 
-```sh
-# Replace VAAPI encoding:
--vaapi_device "$VAAPI_DEVICE" -vf "$vf" -c:v h264_vaapi -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+1. **VAAPI**: Intel GPUs (`iHD` driver), then AMD GPUs (`radeonsi` driver)
+2. **NVENC**: NVIDIA GPUs
+3. **x264**: on the CPU, on any machine
 
-# With software x264 (and use scale=1280:720 instead of scale_vaapi for 720p presets):
--c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+The encoder log (`docker compose logs encoder`) and **Settings → Diagnostics** show which one is in use, for example `vaapi(iHD)` or `x264`. If `ffmpeg` then fails three times in a row right after starting, the candidates are tested again.
+
+To force one, set `ENCODER` in `.env` to `vaapi`, `nvenc`, or `x264` (default `auto`). A forced encoder is used even when its test fails, so the log shows the real error.
+
+The quality presets and automatic quality mean the same on every encoder: same resolution, frame rate, and bitrate. Low-latency encoding uses constant bitrate with a quarter-second buffer on each of them. x264 always runs with `-preset veryfast -tune zerolatency`.
+
+| Machine | What to do |
+|---|---|
+| Intel GPU | Nothing. This is the tested setup (UHD 630) |
+| AMD GPU | Nothing: VAAPI with the `radeonsi` driver. **Not tested on real hardware** |
+| NVIDIA GPU | Install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) on the host, then uncomment the `deploy:` block under `encoder` in the compose file (shown below). **Not tested on real hardware** |
+| No GPU | Nothing: x264 on the CPU. 1080p60 needs a few fast cores; pick a 720p preset if the diagnostics show less than 60 fps. If the host has no `/dev/dri`, delete the `- /dev/dri` line under `encoder`, or the container does not start |
+| arm64 (Raspberry Pi 5 and similar) | Nothing: the images are built for arm64 and encode with x264. Pick 720p30 or 720p60. The Moonlight profile is x86-64 only. **Not tested on real hardware** |
+
+The NVIDIA block in the compose file:
+
+```yaml
+  encoder:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: [gpu, video]
 ```
 
 ## HTTPS (Optional)
@@ -110,7 +133,7 @@ Turning Moonlight on changes nothing for the browser. Settings, pairing with the
 
 Two more services start: `wolf` ([Wolf](https://github.com/games-on-whales/wolf), the Moonlight host) and `moonlight-bridge` (passes gamepad input to `nxbt`). Without that line in `.env`, nothing changes.
 
-The host needs `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if they are missing) and, like the encoder, the Intel GPU (`VAAPI_DEVICE`).
+The host needs `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if they are missing) and, a VAAPI GPU (`VAAPI_DEVICE`): the Moonlight host decodes and encodes on it, whichever encoder the `encoder` service picked. Its image exists for x86-64 only, so this profile does not run on arm64.
 
 ### 2. Pair with a PIN
 

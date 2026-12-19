@@ -123,7 +123,7 @@ LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "s
 VERSION = "0.6.1"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
 SYS_V4L = Path("/sys/class/video4linux")
 SYS_RFKILL = Path("/sys/class/rfkill")
-ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연"
+ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연 백엔드"
 MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/switch"
 # shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
 ENC_PROGRESS_PORT = 8990
@@ -1917,7 +1917,7 @@ def diag_capture():
         if name and name not in names:  # 장치 하나가 videoN 노드를 여러 개 만듦
             names.append(name)
     state = _sys_text(ENCODER_STATE_FILE).split()
-    return {"devices": names, "format": state[1] if len(state) == 3 else None}
+    return {"devices": names, "format": state[1] if len(state) >= 3 else None}
 
 
 def diag_bluetooth():
@@ -1985,7 +1985,8 @@ def diag_report(mtx_path, now=None):
     now = time.monotonic() if now is None else now
     enc = enc_progress.status(now)
     state = _sys_text(ENCODER_STATE_FILE).split()
-    enc["preset"], enc["lowlat"] = (state[0], state[2]) if len(state) == 3 else (None, None)
+    enc["preset"], enc["lowlat"] = (state[0], state[2]) if len(state) >= 3 else (None, None)
+    enc["backend"] = state[3] if len(state) > 3 else None  # vaapi(iHD) · nvenc · x264
     return {
         "version": VERSION,
         "capture": diag_capture(),

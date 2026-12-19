@@ -1,9 +1,15 @@
 #!/bin/sh
-# /config/quality · /config/lowlat 설정을 감시하며 VAAPI H.264 + Opus RTSP 인코더(ffmpeg)를 관리
+# /config/quality · /config/lowlat 설정을 감시하며 H.264(VAAPI · NVENC · x264) + Opus RTSP 인코더(ffmpeg)를 관리
+# 테스트용: sh run.sh args <vaapi|nvenc|x264> <프리셋> <on|off> → 영상 인코더 인자를 한 줄에 하나씩 출력하고 끝
+#          sh run.sh probe → 백엔드를 고른 결과만 출력하고 끝
 VIDEO_DEVICE=${VIDEO_DEVICE:-/dev/video0}
 AUDIO_DEVICE=${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
 VAAPI_DEVICE=${VAAPI_DEVICE:-/dev/dri/renderD128}
 CAPTURE_FORMAT=${CAPTURE_FORMAT:-auto}
+ENCODER=${ENCODER:-auto}
+VA_DRIVERS=${LIBVA_DRIVER_NAME:-iHD radeonsi}   # 직접 정하지 않으면 Intel → AMD 순서로 시도
+BACKEND=x264
+BACKEND_LABEL=x264
 QUALITY_FILE=/config/quality
 LOWLAT_FILE=/config/lowlat
 CAPTURE_CACHE_FILE=/config/capture_format_detected
@@ -151,16 +157,103 @@ is_lowlat_option_error() {
   grep -Eiq 'Unrecognized option|Option .*(async_depth|rc_mode|bufsize).* not found|Error setting option (async_depth|rc_mode|bufsize)|Unable to parse option value.*CBR|(Invalid|unsupported|does not support|not supported|failed to).*(async_depth|rc_mode|rate control|RC mode|CBR|bufsize)|(async_depth|rc_mode|rate control|RC mode|CBR|bufsize).*(invalid|unsupported|not supported|failed)' "$1" 2>/dev/null
 }
 
+enc_args() {  # <백엔드> <프리셋> <저지연> → 영상 인코더 인자 (한 줄에 하나)
+  # 프리셋의 해상도 · fps · 비트레이트 · VBV 버퍼는 모든 백엔드가 같은 값을 씀
+  case "$2" in
+    1080p60-low) h=1080; fps=60; rate="6M";   buf="1500k" ;;
+    720p60)      h=720;  fps=60; rate="5M";   buf="1250k" ;;
+    720p30)      h=720;  fps=30; rate="2.5M"; buf="625k" ;;
+    *)           h=1080; fps=60; rate="10M";  buf="2500k" ;;
+  esac
+  sw=  # CPU 필터(NVENC · x264): 줄이기 전에 프레임부터 버려 CPU 를 아낌
+  if [ "$fps" -eq 30 ]; then sw="fps=30,"; fi
+  if [ "$h" -eq 720 ]; then sw="${sw}scale=1280:720,"; fi
+  case "$1" in
+    vaapi)
+      # nv12 입력은 format=nv12 가 변환 없이 통과, yuyv422/mjpeg 는 NV12 로 변환 후 VAAPI 업로드
+      vf="format=nv12,hwupload"
+      if [ "$h" -eq 720 ]; then vf="$vf,scale_vaapi=w=1280:h=720"; fi
+      printf '%s\n' -vaapi_device "$VAAPI_DEVICE" -vf "$vf" -c:v h264_vaapi
+      if [ "$3" = "on" ]; then printf '%s\n' -async_depth 1 -rc_mode CBR -bufsize "$buf"; fi
+      ;;
+    nvenc)
+      printf '%s\n' -vf "${sw}format=nv12" -c:v h264_nvenc -preset p3
+      if [ "$3" = "on" ]; then
+        printf '%s\n' -tune ull -zerolatency 1 -rc cbr -bufsize "$buf"
+      else
+        printf '%s\n' -tune ll
+      fi
+      ;;
+    *)
+      # x264 는 -bufsize 가 없으면 -maxrate 를 무시함: 저지연이 꺼져 있어도 1초 버퍼를 줌
+      printf '%s\n' -vf "${sw}format=yuv420p" -c:v libx264 -preset veryfast -tune zerolatency
+      if [ "$3" = "on" ]; then printf '%s\n' -bufsize "$buf"; else printf '%s\n' -bufsize "$rate"; fi
+      ;;
+  esac
+  printf '%s\n' -bf 0 -g $((fps * 2)) -b:v "$rate" -maxrate "$rate"
+  if [ "$fps" -eq 30 ]; then printf '%s\n' -r 30; fi
+}
+
+if [ "$1" = "args" ]; then
+  enc_args "$2" "$3" "$4"
+  exit 0
+fi
+
+probe_backend() {  # 합성 영상 10프레임을 실제로 인코딩해 봄 (캡처 장치 · mediamtx 와 무관하게 백엔드만 확인)
+  tmo=
+  if command -v timeout >/dev/null 2>&1; then tmo="timeout 20"; fi
+  old_ifs=$IFS
+  IFS='
+'
+  set -- $(enc_args "$1" 1080p60 off)
+  IFS=$old_ifs
+  $tmo ffmpeg -hide_banner -loglevel error -nostats \
+    -f lavfi -i testsrc=size=1920x1080:rate=60 -frames:v 10 "$@" -f null - >/dev/null 2>&1
+}
+
+resolve_encoder() {
+  req=$(printf '%s' "$ENCODER" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')
+  case "$req" in
+    vaapi|nvenc|x264) cands=$req ;;
+    auto) cands="vaapi nvenc x264" ;;
+    *) echo "encoder: unknown ENCODER=$ENCODER, using auto"; req=auto; cands="vaapi nvenc x264" ;;
+  esac
+  for b in $cands; do
+    drivers=-
+    if [ "$b" = "vaapi" ]; then drivers=$VA_DRIVERS; fi
+    for d in $drivers; do
+      label=$b
+      if [ "$b" = "vaapi" ]; then
+        export LIBVA_DRIVER_NAME="$d"
+        label="vaapi($d)"
+      fi
+      if probe_backend "$b"; then
+        BACKEND=$b
+        BACKEND_LABEL=$label
+        echo "encoder: backend $label (ENCODER=$req)"
+        return 0
+      fi
+      echo "encoder: backend $label not usable"
+    done
+  done
+  # 모두 실패: 마지막 후보로 계속 (직접 고른 백엔드 또는 장치가 필요 없는 x264). ffmpeg 오류가 로그에 남음
+  BACKEND=$b
+  if [ "$b" = "vaapi" ]; then  # 드라이버를 못 골랐으면 첫 후보로 (마지막에 시험한 것이 남지 않게)
+    export LIBVA_DRIVER_NAME="${VA_DRIVERS%% *}"
+    label="vaapi($LIBVA_DRIVER_NAME)"
+  fi
+  BACKEND_LABEL=$label
+  echo "encoder: no backend passed the test encode, using $label anyway"
+}
+
+if [ "$1" = "probe" ]; then  # 테스트용: 백엔드만 고르고 끝
+  resolve_encoder
+  exit 0
+fi
+
 start_ffmpeg() {
   preset=$1
   lowlat=$2
-  # nv12 입력은 format=nv12 가 변환 없이 통과, yuyv422/mjpeg 는 NV12 로 변환 후 VAAPI 업로드
-  case "$preset" in
-    1080p60-low) vf="format=nv12,hwupload";                          fps=60; gop=120; rate="6M";   buf="1500k" ;;
-    720p60)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=60; gop=120; rate="5M";   buf="1250k" ;;
-    720p30)      vf="format=nv12,hwupload,scale_vaapi=w=1280:h=720"; fps=30; gop=60;  rate="2.5M"; buf="625k" ;;
-    *)           vf="format=nv12,hwupload";                          fps=60; gop=120; rate="10M";  buf="2500k" ;;
-  esac
 
   # 진행 정보(frame=…)는 nxbt 브리지의 진단 화면이 받음. 받는 쪽이 없어도 UDP 라 영향 없음
   set -- \
@@ -171,15 +264,12 @@ start_ffmpeg() {
   fi
   set -- "$@" \
     -f v4l2 -input_format "$CAPT_FMT" -video_size 1920x1080 -framerate 60 -i "$VIDEO_DEVICE" \
-    -fflags nobuffer -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE" \
-    -vaapi_device "$VAAPI_DEVICE" -vf "$vf" \
-    -c:v h264_vaapi -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
-  if [ "$lowlat" = "on" ]; then
-    set -- "$@" -async_depth 1 -rc_mode CBR -bufsize "$buf"
-  fi
-  if [ "$fps" -eq 30 ]; then
-    set -- "$@" -r 30
-  fi
+    -fflags nobuffer -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE"
+  old_ifs=$IFS
+  IFS='
+'
+  set -- "$@" $(enc_args "$BACKEND" "$preset" "$lowlat")
+  IFS=$old_ifs
   set -- "$@" \
     -c:a libopus -b:a 128k -application lowdelay -frame_duration 10 \
     -flush_packets 1 -max_delay 0 \
@@ -187,8 +277,8 @@ start_ffmpeg() {
 
   LAST_LOWLAT=$lowlat
   START_TS=$(date +%s)
-  echo "encoder: $preset (${fps}fps, $rate, fmt=$CAPT_FMT, lowlat=$lowlat)"
-  echo "$preset $CAPT_FMT $lowlat" > /config/encoder_state 2>/dev/null || true  # 진단 화면용
+  echo "encoder: $preset ($BACKEND_LABEL, fmt=$CAPT_FMT, lowlat=$lowlat)"
+  echo "$preset $CAPT_FMT $lowlat $BACKEND_LABEL" > /config/encoder_state 2>/dev/null || true  # 진단 화면용
   : > "$FFMPEG_LOG" 2>/dev/null || true
   if [ -w "$FFMPEG_LOG" ]; then
     ffmpeg "$@" 2>>"$FFMPEG_LOG" &
@@ -224,6 +314,7 @@ cleanup() {
 
 trap cleanup TERM INT
 
+resolve_encoder
 resolve_capture_format
 CUR_Q=$(read_quality)
 CUR_LL=$(read_lowlat)
@@ -291,6 +382,13 @@ while true; do
         echo "encoder: cached capture format $CAPT_FMT failed 3 times, re-probing"
         rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
         resolve_capture_format
+      fi
+      prev_backend=$BACKEND
+      resolve_encoder  # GPU 가 사라졌거나 실제 입력에서만 실패하는 경우: 후보를 다시 시험
+      if [ "$BACKEND" != "$prev_backend" ]; then  # 저지연 옵션을 뺀 것은 예전 백엔드 사정
+        LOWLAT_FALLBACK=0
+        LOWLAT_TRIED_FALLBACK=0
+        LOWLAT_FAILS=0
       fi
     fi
     echo "encoder: ffmpeg exited, restarting in 2s"

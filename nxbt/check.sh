@@ -21,9 +21,9 @@ if ls /dev/video* >/dev/null 2>&1; then
   v4l2-ctl -d /dev/video0 --list-formats-ext 2>/dev/null | grep -E "\[|Size" | head -12
 else wait_ "/dev/video* 없음 (캡처보드 미연결)"; fi
 
-echo "== GPU 인코딩 (VAAPI)"
+echo "== GPU 인코딩 (VAAPI, 선택)"
 enc=$(vainfo --display drm --device /dev/dri/renderD128 2>/dev/null | grep -E "H264|HEVC" | grep -c EncSlice)
-[ "${enc:-0}" -gt 0 ] && ok "H.264/HEVC 인코드 엔트리 ${enc}개" || fail "VAAPI 인코드 없음"
+[ "${enc:-0}" -gt 0 ] && ok "H.264/HEVC 인코드 엔트리 ${enc}개" || echo "[SKIP] VAAPI 인코드 없음: 인코더가 NVENC(NVIDIA) 또는 x264(CPU)로 동작 (이 점검은 Intel 드라이버만 확인)"
 
 echo "== Tailscale (선택)"
 # tun 인터페이스는 상태가 UNKNOWN으로 나오므로 100.x 주소 유무로 판정. 안 쓰면 [SKIP]

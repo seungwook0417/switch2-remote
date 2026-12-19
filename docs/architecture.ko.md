@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
     SW["Switch 2 (독)"] -->|HDMI| CAP["캡처보드"]
-    CAP -->|USB| ENC["encoder (ffmpeg VAAPI)"]
+    CAP -->|USB| ENC["encoder (ffmpeg)"]
     ENC -->|RTSP| MTX["mediamtx (WHEP)"]
     MTX -->|WebRTC| BROWSER["브라우저 (PWA)"]
 
@@ -27,7 +27,7 @@ flowchart LR
 
 | 서비스 | 역할 | 포트 / 볼륨 |
 |---|---|---|
-| `encoder` | 캡처보드의 1080p60 영상(`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`)과 48 kHz 스테레오 USB 오디오를 Intel VAAPI H.264(B프레임 없음, 저지연 CBR 선택) + Opus(`128k`, 저지연, 10 ms 프레임)로 인코딩해 RTSP로 전송. `/config/quality` 또는 `/config/lowlat`이 바뀌면 `ffmpeg` 재시작 | 루프백 RTSP (`127.0.0.1:8554`), `config` 볼륨 |
+| `encoder` | 캡처보드의 1080p60 영상(`CAPTURE_FORMAT=auto`: `nv12` → `yuyv422` → `mjpeg`)과 48 kHz 스테레오 USB 오디오를 H.264(VAAPI · NVENC · x264 중 처음 동작하는 것, B프레임 없음, 저지연 CBR 선택) + Opus(`128k`, 저지연, 10 ms 프레임)로 인코딩해 RTSP로 전송. `/config/quality` 또는 `/config/lowlat`이 바뀌면 `ffmpeg` 재시작 | 루프백 RTSP (`127.0.0.1:8554`), `config` 볼륨 |
 | `mediamtx` | RTSP를 받아 UDP 최대 페이로드 `1200`바이트(Tailscale MTU 1280 대응)로 WebRTC(WHEP) 재전송. 시그널링은 `127.0.0.1:8889`에서만 받고 `nxbt`가 `/whep`로 프록시 | `127.0.0.1:8889`, `8189/udp` (WebRTC 미디어) |
 | `nxbt` | [NXBT](https://github.com/Brikwerk/nxbt)와 자체 `dbus`·`bluetoothd`로 컨트롤러를 에뮬레이션하고, `aiohttp`로 PWA·`/ws` 시그널링/폴백 브리지·`/whep` 프록시를 제공하며, `aiortc`로 WebRTC DataChannel(UDP) 입력·진동 전달 수행 | `8080/tcp` (기본값), 호스트 임시 UDP 포트 (`aiortc` DataChannel), `bt`·`config`·`wolf-api` 볼륨 (`wolf-api`는 Wolf 페어링 API 소켓, Moonlight를 안 켜면 비어 있음) |
 | `wolf` (프로필 `moonlight`) | Moonlight 호스트인 [Wolf](https://github.com/games-on-whales/wolf): 인코더의 RTSP를 받아 Moonlight가 H.264를 요청하면 그 H.264를 그대로 보내고(HEVC · AV1은 디코드해 세션마다 다시 인코딩), Moonlight 컨트롤러마다 가상 패드(uinput/uhid)를 만듦. 설정은 첫 시작 때 Wolf 기본값에서 앱 "Switch 2" 하나로 만들어짐 | `47984`·`47989`·`48010/tcp`, `47999`·`48100`·`48200/udp`, `wolf`·`wolf-api` 볼륨 |
@@ -53,7 +53,7 @@ flowchart LR
 
 | 구간 | 주요 설정 및 동작 | 비고 |
 |---|---|---|
-| 캡처 · 인코딩 | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **저지연 인코딩** (기본 켜짐: VAAPI CBR, `-async_depth 1`, 작은 VBV 버퍼), Opus 10 ms 프레임 | 캡처보드가 1080p60 비압축을 지원하면 우선 사용, B프레임 및 인코더 큐 버퍼링 축소 |
+| 캡처 · 인코딩 | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **저지연 인코딩** (기본 켜짐: CBR과 작은 VBV 버퍼, VAAPI는 `-async_depth 1`도), Opus 10 ms 프레임 | 캡처보드가 1080p60 비압축을 지원하면 우선 사용, B프레임 및 인코더 큐 버퍼링 축소 |
 | 영상 전송 | `mediamtx` WHEP (`8189/udp`), `MTX_UDPMAXPAYLOADSIZE=1200` | Tailscale MTU 1280 안에서 UDP 단편화 방지 |
 | 클라이언트 재생 | **소리 동기화 끄기 (지연 우선)** (기본 켜짐), **수신 버퍼**(`jitterBufferTarget`: 자동은 와이파이 20 ms · 이동통신 40 ms) | 오디오 SDP `msid`를 분리해 별도 `<audio>` 요소로 재생, 립싱크 버퍼링 생략. 태블릿 Wi-Fi 실측: 표시 지연 약 62 ms → 34 ms, 지터 버퍼 약 39 ms → 10 ms |
 | 입력 경로 | 키보드·터치 이벤트 즉시 전송, 패드 250 Hz 폴링, WebRTC DataChannel(UDP, `aiortc`, WS 폴백), 브리지 수신 즉시 NXBT 반영 | TCP HOL 블로킹과 브리지 틱 대기 제거. LAN/Tailscale Wi-Fi 입력 RTT는 보통 수 ms~15 ms 수준이며 블루투스 HID 구간이 약 8–16 ms 추가됨 |
@@ -78,7 +78,7 @@ compose.image.yml         같은 스택을 배포 이미지로 실행 (tests/tes
 compose.yml               Docker Compose 구성 (nxbt, mediamtx, encoder. moonlight 프로필이면 wolf, moonlight-bridge 추가)
 encoder/
   Dockerfile              화질 프리셋 감시 스크립트를 포함한 ffmpeg 이미지
-  run.sh                  /config/quality·/config/lowlat 감시, 캡처 포맷 자동 감지, VAAPI H.264 + Opus ffmpeg 실행
+  run.sh                  /config/quality·/config/lowlat 감시, 인코더 · 캡처 포맷 자동 선택, H.264 + Opus ffmpeg 실행
 moonlight-bridge/
   Dockerfile              python3-evdev · python3-aiohttp를 넣은 Debian
   bridge.py               Wolf 가상 패드(evdev) → nxbt 자리 입력, 진동은 포스 피드백으로 되돌림
@@ -86,7 +86,7 @@ nxbt/
   Dockerfile              Python 3.11 + NXBT 설치 및 패치 (aiortc, 60 Hz 리포트, 진동·IMU 파이프)
   entrypoint.sh           dbus·bluetoothd 기동 후 check | pair | serve 실행
   systemctl               bluetoothd 재시작 shim (컨테이너에 systemd 없음)
-  check.sh                호스트 환경 점검 (블루투스·캡처·VAAPI·Tailscale)
+  check.sh                호스트 환경 점검 (블루투스·캡처·GPU·Tailscale)
   pair_test.py            Pro 컨트롤러 단독 페어링 테스트
   hd_rumble.py            상태 유지 Switch HD 진동 디코더(MissionControl 포팅) 및 dual-rumble 매핑
   server.py               입력·IMU 브리지(aiortc UDP DataChannel + WS) · 옆으로 조이콘 변환 · 진동 전달 · WHEP 프록시

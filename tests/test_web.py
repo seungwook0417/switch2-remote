@@ -376,7 +376,7 @@ DIAG_OK = {
     "capture": {"devices": ["ShadowCast 3 Pro"], "format": "nv12"},
     "bluetooth": {"adapters": 2, "blocked": False},
     "slots": [{"state": "connected", "mode": "pro", "pairing": False}, {"state": "connecting", "mode": "joycon_l", "pairing": True}],
-    "encoder": {"running": True, "fps": 59.9, "preset": "1080p60", "lowlat": "on"},
+    "encoder": {"running": True, "fps": 59.9, "preset": "1080p60", "lowlat": "on", "backend": "x264"},
     "stream": {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 9800, "viewers": 1},
     "input": {"udp": True, "dc": 1, "clients": 1},
 }
@@ -411,7 +411,7 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     assert rows["capture"] == ("ok", "ShadowCast 3 Pro · nv12 · 59.9 fps")
     assert rows["bluetooth"] == ("ok", "2개")
     assert rows["slot0"] == ("ok", "연결됨 · Pro") and rows["slot1"] == ("warn", "페어링 대기 · 조이콘 L")
-    assert rows["encoder"] == ("ok", "H264 + Opus · 1080p60 · 59.9 fps · 9.8 Mbps")
+    assert rows["encoder"] == ("ok", "H264 + Opus · 1080p60 · x264 · 59.9 fps · 9.8 Mbps")
     assert rows["stream"] == ("ok", "송출 중 · 시청자 1")
     assert rows["input"] == ("ok", "UDP DataChannel")
     assert rows["access"] == ("warn", "HTTP · 토큰 없음") and rows["version"] == ("ok", "9.9.9")

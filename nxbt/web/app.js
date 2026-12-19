@@ -3441,7 +3441,7 @@ function diagRows(d) {
       else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
     });
     if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
-    else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));
+    else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, e.backend, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));
     if (!s.api) add('stream', 'warn', t('diagUnknown'), 'mtxapi');
     else if (!s.ready) add('stream', 'bad', t('diagNotLive'), 'stream');
     else add('stream', 'ok', t('diagLive', { n: s.viewers }));

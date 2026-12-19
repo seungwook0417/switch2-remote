@@ -17,6 +17,14 @@
 ### Gamepad gyro in the browser
 - A gamepad's own gyro now works in the browser: Settings → Motion → Connect gamepad gyro reads the gyro and accelerometer of a DualSense, DualShock 4 or Switch Pro Controller over WebHID (Chrome or Edge on a PC or Mac) and sends them as Pro Controller motion to that gamepad's seat. The gyro's zero point is set whenever the gamepad lies still for a second, so a resting gamepad does not drift. Browsers without WebHID (iPad and iPhone, Firefox, Chrome on Android) hide the button and say why; on an iPad, Moonlight carries the DualSense gyro. Not yet checked with real controllers
 
+### Encoder
+- The encoder no longer needs an Intel GPU. It picks the H.264 encoder by itself at start: Intel or AMD VAAPI (`iHD`, then `radeonsi`), then NVIDIA NVENC, then x264 on the CPU. It encodes a test picture with each and uses the first that works. The encoder log and Settings → Diagnostics show the one in use. `ENCODER=vaapi|nvenc|x264` forces one
+- Quality presets, automatic quality, and low-latency encoding mean the same on every encoder (same resolution, frame rate, bitrate, and buffer)
+- NVIDIA: the compose file has a commented GPU block to uncomment (needs the NVIDIA Container Toolkit)
+- Images are now built for arm64 as well as x86-64 (`nxbt`, `encoder`, `moonlight-bridge`). On arm64 the encoder uses x264. The Moonlight profile stays x86-64 only, because the Wolf image has no arm64 build
+- `docker compose run --rm nxbt check` no longer fails when there is no Intel VAAPI: it reports it as skipped
+- AMD, NVIDIA, and arm64 are not tested on real hardware yet. To update, download the new compose file as usual: the `encoder` service lost its fixed `LIBVA_DRIVER_NAME` and gained `ENCODER`
+
 ## v0.6.1 — 2026-12-19
 
 ### Fixes

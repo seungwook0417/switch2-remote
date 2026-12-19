@@ -10,7 +10,8 @@ compose 파일 옆 `.env` 파일에 넣습니다. [`.env.example`](../.env.examp
 |---|---|---|---|
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 영상 캡처 장치 (컨테이너에도 이 장치가 들어감) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA 오디오 캡처 장치 (`arecord -l`로 확인) |
-| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | Intel VAAPI 하드웨어 H.264 인코딩용 DRM 렌더 노드 |
+| `ENCODER` | `encoder` | `auto` | H.264 인코더: `auto`(VAAPI → NVENC → x264 중 처음 동작하는 것) 또는 `vaapi`, `nvenc`, `x264`로 고정. [영상 인코더](#영상-인코더) 참고 |
+| `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | VAAPI 인코딩용 DRM 렌더 노드(Intel, AMD) |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 캡처 픽셀 포맷: `auto`(1080p60 기준 `nv12` → `yuyv422` → `mjpeg` 자동 감지 후 캐시) 또는 `nv12`·`yuyv422`·`mjpeg` 강제 지정 |
 | `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | 브리지 바인드 주소. 로컬 리버스 프록시나 Tailscale만 쓰려면 `127.0.0.1` |
 | `PORT` | `nxbt`, `moonlight-bridge` | `8080` | PWA, WebSocket(`/ws`), WHEP 프록시(`/whep`) 포트 |
@@ -29,16 +30,38 @@ compose 파일 옆 `.env` 파일에 넣습니다. [`.env.example`](../.env.examp
 - **`config` 볼륨** (`nxbt`와 `encoder`가 공유하는 `/config`): 인코더가 지금 쓰는 화질 프리셋(`/config/quality`: `1080p60`·`1080p60-low`·`720p60`·`720p30`), 설정에서 고른 프리셋(`/config/quality-user`, 자동 화질 조절이 올릴 수 있는 한계), 자동 화질 조절(`/config/autoq`: `on`·`off`), 저지연 인코딩(`/config/lowlat`: `on`·`off`), 자동 감지된 캡처 포맷 캐시(`/config/capture_format_detected`), [친구에게 줄 링크](#친구에게-줄-링크-관전--자리)(`/config/links`, 링크의 토큰이 들어 있음)를 저장합니다. `/config/quality`나 `/config/lowlat`이 바뀌면 `encoder/run.sh`가 감지해 `ffmpeg`를 재시작합니다.
 - **네트워크 포트**: `8080/tcp`(웹 UI·`/ws` 시그널링/폴백·`/whep` 프록시), `8189/udp`(`mediamtx` WebRTC 미디어), 호스트 임시 UDP 포트(`nxbt` `aiortc` 입력·진동 DataChannel, `ICE_URL`을 정하지 않으면 호스트 ICE 후보만 사용). RTSP(`127.0.0.1:8554`), mediamtx WHEP(`127.0.0.1:8889`), mediamtx API(`127.0.0.1:9997`), 인코더 진행 정보(`127.0.0.1:8990/udp`)는 루프백에만 열립니다. 뒤의 둘은 **설정 → 진단**이 읽습니다. 입력이 `WS`로 폴백하지 않고 `UDP`로 동작하려면 LAN 또는 Tailscale 방화벽에서 클라이언트–호스트 간 UDP를 허용해야 합니다.
 
-## Intel GPU가 없을 때
+## 영상 인코더
 
-Intel VAAPI 대신 CPU로 인코딩하려면(미검증, CPU 사용량과 지연 증가) `encoder/run.sh`의 VAAPI 옵션을 교체합니다.
+`encoder` 서비스는 시작할 때 H.264 인코더를 스스로 고릅니다. 아래 순서로 후보마다 짧은 시험 영상을 인코딩해 보고, 처음 성공한 것을 씁니다.
 
-```sh
-# 기존 VAAPI 인코딩:
--vaapi_device "$VAAPI_DEVICE" -vf "$vf" -c:v h264_vaapi -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+1. **VAAPI**: Intel GPU(`iHD` 드라이버), 다음으로 AMD GPU(`radeonsi` 드라이버)
+2. **NVENC**: NVIDIA GPU
+3. **x264**: CPU로 인코딩, 어느 기기에서나 동작
 
-# 소프트웨어 x264로 대체 (720p 프리셋은 scale_vaapi 대신 scale=1280:720 사용):
--c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -bf 0 -g "$gop" -b:v "$rate" -maxrate "$rate"
+지금 쓰는 인코더는 인코더 로그(`docker compose logs encoder`)와 **설정 → 진단**에 나옵니다(예: `vaapi(iHD)`, `x264`). 그 뒤 `ffmpeg`가 시작하자마자 세 번 연달아 실패하면 후보를 다시 시험합니다.
+
+하나로 고정하려면 `.env`의 `ENCODER`를 `vaapi`, `nvenc`, `x264` 중 하나로 정합니다(기본 `auto`). 고정한 인코더는 시험에 실패해도 그대로 쓰므로 로그에 실제 오류가 남습니다.
+
+화질 프리셋과 자동 화질은 모든 인코더에서 뜻이 같습니다(같은 해상도 · 프레임 수 · 비트레이트). 저지연 인코딩은 어느 인코더에서나 고정 비트레이트와 0.25초 버퍼를 씁니다. x264는 늘 `-preset veryfast -tune zerolatency`로 동작합니다.
+
+| 기기 | 할 일 |
+|---|---|
+| Intel GPU | 없음. 검증한 구성입니다(UHD 630) |
+| AMD GPU | 없음: `radeonsi` 드라이버로 VAAPI 사용. **실제 기기에서는 검증하지 않았습니다** |
+| NVIDIA GPU | 호스트에 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)을 설치한 뒤, compose 파일의 `encoder` 아래 `deploy:` 블록 주석을 풉니다(아래 참고). **실제 기기에서는 검증하지 않았습니다** |
+| GPU 없음 | 없음: CPU로 x264 인코딩. 1080p60에는 빠른 코어 몇 개가 필요하므로, 진단 화면의 fps가 60보다 낮으면 720p 프리셋을 고릅니다. 호스트에 `/dev/dri`가 없으면 `encoder` 아래 `- /dev/dri` 줄을 지워야 컨테이너가 시작됩니다 |
+| arm64 (Raspberry Pi 5 등) | 없음: 이미지를 arm64용으로도 빌드하며 x264로 인코딩합니다. 720p30이나 720p60을 고릅니다. Moonlight 프로필은 x86-64 전용입니다. **실제 기기에서는 검증하지 않았습니다** |
+
+compose 파일의 NVIDIA 블록:
+
+```yaml
+  encoder:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: [gpu, video]
 ```
 
 ## HTTPS (선택)
@@ -110,7 +133,7 @@ Moonlight를 켜도 브라우저 쪽은 달라지지 않습니다. 설정, 스�
 
 서비스 두 개가 더 뜹니다. `wolf`(Moonlight 호스트인 [Wolf](https://github.com/games-on-whales/wolf))와 `moonlight-bridge`(패드 입력을 `nxbt`로 넘김)입니다. `.env`에 그 줄이 없으면 아무것도 달라지지 않습니다.
 
-호스트에 `/dev/uinput`과 `/dev/uhid`가 있어야 하고(없으면 `sudo modprobe uinput uhid`), 인코더처럼 Intel GPU(`VAAPI_DEVICE`)를 씁니다.
+호스트에 `/dev/uinput`과 `/dev/uhid`가 있어야 하고(없으면 `sudo modprobe uinput uhid`), VAAPI GPU(`VAAPI_DEVICE`)가 필요합니다. `encoder` 서비스가 어떤 인코더를 골랐든 Moonlight 호스트는 이 GPU로 디코딩 · 인코딩합니다. 이 이미지는 x86-64용만 있어서 arm64에서는 이 프로필이 동작하지 않습니다.
 
 ### 2. PIN으로 페어링
 
