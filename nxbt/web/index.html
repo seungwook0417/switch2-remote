@@ -288,7 +288,8 @@
   @media (min-width: 720px) {
     #settingsDlg { max-width: min(720px, calc(100vw - 24px)); }
     #settingsHome { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-    #remapList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #remapList, #mlMapList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #mlMapList { column-gap: 20px; }
   }
   .toggle-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 44px; cursor: pointer; }
   .toggle-field:has(input:disabled) { opacity: .5; cursor: not-allowed; }
@@ -778,6 +779,15 @@
     <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
     <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>
     <ul id="mlList" class="diag-list" aria-labelledby="mlPairedLabel"></ul>
+    <p id="mlMapLabel" class="ml-label" data-i18n="mlMapLabel">버튼 재지정</p>
+    <p class="slot-hint" data-i18n="mlMapHint">Moonlight로 붙은 게임패드의 어느 버튼이 Switch 버튼을 보낼지 컨트롤러 번호별로 고릅니다. 서버에 저장되고 바로 적용됩니다. 버튼 이름은 PlayStation/Xbox 기준이고, 고른 버튼을 쓰던 Switch 버튼과는 서로 맞바뀝니다.</p>
+    <div class="field">
+      <label for="mlPadSel" data-i18n="mlMapPad">컨트롤러</label>
+      <select id="mlPadSel" name="mlPad"></select>
+    </div>
+    <button id="mlMapSwap" type="button" class="action-btn nav-row" aria-pressed="false"><span data-i18n="mlMapSwap">Xbox 글자대로 (A/B · X/Y 맞바꿈)</span></button>
+    <div id="mlMapList" class="nav-list" role="group" aria-labelledby="mlMapLabel"></div>
+    <button id="mlMapReset" type="button" class="action-btn" data-i18n="mlMapReset">이 컨트롤러를 기본값으로</button>
   </fieldset>
   <fieldset id="pageDiag" class="page">
     <legend data-i18n="secDiag">진단</legend>

@@ -317,12 +317,45 @@ def parse_wake(raw):
     return None
 
 
+# Moonlight 버튼 재지정 표의 순서(web/app.js 의 MAP · moonlight-bridge 의 MAP 과 같음)
+ML_MAP = ("B", "A", "Y", "X", "L", "R", "ZL", "ZR", "MINUS", "PLUS", "LS", "RS",
+          "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "HOME", "CAPTURE")
+ML_PADS = 4  # 재지정을 둘 수 있는 Moonlight 컨트롤러 번호 수
+
+
+def parse_mlmap(raw):
+    """설정의 mlmap 검증: {"컨트롤러 번호(0 부터)": [ML_MAP 순서의 자리마다 보낼 Switch 버튼]}. 틀린 항목은 버림.
+    표는 ML_MAP 을 다시 늘어놓은 것만 받음(설정 화면이 맞바꾸기로만 고치므로 버튼마다 자리가 하나)."""
+    out = {}
+    for n, table in raw.items() if isinstance(raw, dict) else ():
+        if (n in map(str, range(ML_PADS)) and isinstance(table, list) and len(table) == len(ML_MAP)
+                and all(isinstance(b, str) for b in table) and set(table) == set(ML_MAP)):
+            out[n] = table
+    return out
+
+
+def set_mlmap(n, table):
+    """컨트롤러 n 의 표를 저장(None 이면 기본값으로). 브리지는 다음 상태 메시지에서 받아 바로 적용."""
+    if type(n) is not int or not 0 <= n < ML_PADS:
+        raise ValueError("mlmap")
+    maps = parse_mlmap({**cfg.get("mlmap", {}), str(n): table})
+    if table is not None and str(n) not in maps:
+        raise ValueError("mlmap")
+    cfg.pop("mlmap", None)
+    if maps:
+        cfg["mlmap"] = maps
+    save_cfg()
+
+
 def normalize_cfg(raw):
-    """설정 정규화: 자리 목록 + (등록돼 있으면) 깨우기 정보."""
+    """설정 정규화: 자리 목록 + (등록돼 있으면) 깨우기 정보 + (바꿨으면) Moonlight 버튼 재지정."""
     out = _normalize_slots(raw)
     wake = parse_wake(raw.get("wake")) if isinstance(raw, dict) else None
     if wake:
         out["wake"] = wake
+    mlmap = parse_mlmap(raw.get("mlmap")) if isinstance(raw, dict) else None
+    if mlmap:
+        out["mlmap"] = mlmap
     return out
 
 
@@ -1857,6 +1890,8 @@ def status_msg(client_id=None, now=None):
             msg["links"] = [{**ln, "left": max(0, int(ln["exp"] - wall))} if "exp" in ln else ln for ln in links]
         if who[0] == "admin" and os.path.exists(WOLF_SOCK):  # 설정 화면에 Moonlight 페어링을 보임
             msg["moonlight"] = True
+        if who[0] == "admin" and cfg.get("mlmap"):  # 웹 설정 화면과 moonlight-bridge(관리자로 붙음)가 읽음
+            msg["mlmap"] = cfg["mlmap"]
     return json.dumps(msg)
 
 
@@ -2186,6 +2221,11 @@ async def ws_handler(req):
                     continue
                 if "ml" in data:
                     _spawn_bg(moonlight_reply(sock, parse_ml(data)))
+                    continue
+                if "mlmap" in data:  # {"mlmap": 표 | None, "n": 컨트롤러 번호}
+                    set_mlmap(data.get("n"), data["mlmap"])
+                    if not sock.closed:
+                        await sock.send_str(status_msg(client_id))
                     continue
                 if "pair" in data:
                     if data["pair"] is True:
