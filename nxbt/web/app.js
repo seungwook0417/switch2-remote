@@ -2670,13 +2670,12 @@ function lockAndroidLandscape() {
   try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
 }
 
-function sendMotionFrame(sample = latestMotionSample, { force = false } = {}) {
+function sendMotionFrame(sample = latestMotionSample, { force = false, sid = getSourceSlot(barSourceKey()), fresh = performance.now() - latestMotionAt <= 300 } = {}) {
   if (!sample || role === 'watch') return;
-  if (!force && performance.now() - latestMotionAt > 300) return;
+  if (!force && !fresh) return;
   const dcOpen = isDcOpen();
   const wsOpen = ws?.readyState === WebSocket.OPEN;
   if (!dcOpen && !wsOpen) return;
-  const sid = getSourceSlot(barSourceKey());
   const payload = isMultiSlot() ? { m: sample, s: sid } : { m: sample };
   const wire = JSON.stringify(payload);
   // m 은 DC 열려 있으면 DC 에만 전송(60Hz), DC 없으면 WS(30Hz)
@@ -2698,7 +2697,7 @@ function stopMotionSendLoop() {
 }
 
 function syncMotionSendLoop() {
-  if (!motionOn || document.hidden) {
+  if ((!motionOn && !hidPads.size) || document.hidden) {
     stopMotionSendLoop();
     return;
   }
@@ -2706,7 +2705,7 @@ function syncMotionSendLoop() {
   if (motionSendTimer && motionSendMs === targetMs) return;
   clearInterval(motionSendTimer);
   motionSendMs = targetMs;
-  motionSendTimer = setInterval(() => sendMotionFrame(), targetMs);
+  motionSendTimer = setInterval(() => { if (motionOn) sendMotionFrame(); sendPadMotion(); }, targetMs);
 }
 
 function handleDeviceMotion(e) {
@@ -2740,7 +2739,7 @@ function stopMotion({ sendRest = true } = {}) {
   const was = motionOn;
   motionOn = false;
   window.removeEventListener('devicemotion', handleDeviceMotion);
-  stopMotionSendLoop();
+  syncMotionSendLoop(); // 게임패드 자이로가 켜져 있으면 전송은 계속 돎
   motionZero = null;
   rawMotionSample = null;
   latestMotionSample = null;
@@ -2800,6 +2799,108 @@ motionZeroBtn?.addEventListener('click', () => {
   sendMotionFrame(latestMotionSample, { force: true });
   setMotionStatus('motionZeroDone');
 });
+
+// --- 게임패드 자체 자이로(WebHID, PC · Mac 의 Chrome · Edge): 리포트 해석과 0점은 padmotion.js, 전송은 위 모션 경로 ---
+const padMotionBtn = document.getElementById('padMotionBtn');
+const padMotionOffBtn = document.getElementById('padMotionOffBtn');
+const padMotionHint = document.getElementById('padMotionHint');
+const padMotionStatus = document.getElementById('padMotionStatus');
+const hidPads = new Map(); // HIDDevice → { kind, cal, bias, a, g, n, at, askAt }
+
+function syncPadMotionUi() {
+  if (!padMotionBtn) return;
+  const ok = 'hid' in navigator;
+  padMotionBtn.hidden = !ok;
+  padMotionOffBtn.hidden = !ok || !hidPads.size;
+  // iPad · iPhone 은 어느 브라우저에도 WebHID 가 없음: Moonlight 쪽 DualSense 모션으로 안내
+  padMotionHint.textContent = t('hid' in navigator ? 'padMotionHint' : isIOS ? 'padMotionIos' : 'padMotionUnsupported');
+  padMotionStatus.hidden = !ok || !hidPads.size;
+  padMotionStatus.textContent = t('padMotionOn', { pads: [...hidPads.keys()].map((d) => d.productName || t('padKind_generic')).join(', ') });
+}
+
+// Chrome 의 게임패드 드라이버는 Pro 컨트롤러 IMU 를 켜지 않음: 서브커맨드 0x40(IMU 켜기)을 진동 없음 값과 함께 보냄
+function proImuOn(dev, st) {
+  st.askAt = performance.now();
+  dev.sendReport(0x01, new Uint8Array([st.seq++ & 0xf, 0x00, 0x01, 0x40, 0x40, 0x00, 0x01, 0x40, 0x40, 0x40, 0x01])).catch(() => {});
+}
+
+async function openHidPad(dev) {
+  const kind = padMotionKind(dev.vendorId, dev.productId);
+  if (!kind || hidPads.has(dev)) return;
+  const st = { kind, cal: PS_CAL_DEFAULT, bias: newGyroBias(), a: null, g: [0, 0, 0], n: 0, at: 0, askAt: 0, seq: 0 };
+  hidPads.set(dev, st);
+  try {
+    if (!dev.opened) await dev.open();
+  } catch {
+    hidPads.delete(dev);
+    return;
+  }
+  if (hidPads.get(dev) !== st) return; // 여는 사이에 뽑혔거나 끊기를 누름
+  dev.oninputreport = (e) => {
+    const m = parsePadMotion(kind, e.reportId, e.data, st.cal);
+    const now = performance.now();
+    if (!m) {
+      if (kind === 'pro' && e.reportId === 0x30 && now - st.askAt > 2000) proImuOn(dev, st);
+      return;
+    }
+    // 패드는 초당 수백 번 보냄: 가속도는 최신 값, 자이로는 전송 주기 사이의 평균을 보냄
+    const g = gyroBiasStep(st.bias, m.slice(3), now);
+    st.a = m.slice(0, 3);
+    for (let i = 0; i < 3; i++) st.g[i] += g[i];
+    st.n++;
+    st.at = now;
+  };
+  syncMotionSendLoop();
+  syncPadMotionUi();
+  if (kind === 'pro') {
+    proImuOn(dev, st);
+    return;
+  }
+  try {
+    // 보정 리포트를 읽으면 블루투스 패드가 모션이 든 리포트(DualSense 0x31, DualShock 4 0x11)로 바뀜
+    const bt4 = kind === 'ds4' && dev.collections.some((c) => c.inputReports?.some((r) => r.reportId === 0x11));
+    st.cal = psCalibration(await dev.receiveFeatureReport(kind === 'ds4' && !bt4 ? 0x02 : 0x05), bt4);
+  } catch {}
+}
+
+function closeHidPad(dev, forget) {
+  if (!hidPads.delete(dev)) return;
+  dev.oninputreport = null;
+  if (forget) (dev.forget?.() ?? dev.close()).catch(() => {});
+  syncMotionSendLoop();
+  syncPadMotionUi();
+}
+
+function sendPadMotion() {
+  const now = performance.now();
+  const devs = [...hidPads.keys()];
+  const pads = getPads();
+  for (const [dev, st] of hidPads) {
+    if (!st.n || now - st.at > 300) continue;
+    const m = roundMotionSample([...st.a, st.g[0] / st.n, st.g[1] / st.n, st.g[2] / st.n]);
+    st.g = [0, 0, 0];
+    st.n = 0;
+    // 버튼을 아직 안 눌러 Gamepad API 에 안 보이는 패드: 이 기기에 패드가 그것 하나뿐일 때만 이 기기의 자리로, 아니면 자리를 알 때까지 안 보냄
+    const gp = padMotionGamepad(dev, devs, pads);
+    if (!gp && (devs.length > 1 || pads.length > 1)) continue;
+    sendMotionFrame(m, { fresh: true, sid: getSourceSlot(gp ? gpKey(gp) : barSourceKey(pads)) });
+  }
+}
+
+padMotionBtn?.addEventListener('click', async () => {
+  try {
+    for (const dev of await navigator.hid.requestDevice({ filters: PAD_MOTION_FILTERS })) openHidPad(dev);
+  } catch {}
+});
+padMotionOffBtn?.addEventListener('click', () => { for (const dev of [...hidPads.keys()]) closeHidPad(dev, true); });
+if ('hid' in navigator) {
+  // 한 번 허용한 패드는 다시 열거나 다시 꽂았을 때 묻지 않고 이어 씀
+  navigator.hid.getDevices().then((devs) => devs.forEach(openHidPad)).catch(() => {});
+  navigator.hid.addEventListener('connect', (e) => openHidPad(e.device));
+  navigator.hid.addEventListener('disconnect', (e) => closeHidPad(e.device, false));
+}
+window.addEventListener('langchange', syncPadMotionUi);
+syncPadMotionUi();
 
 function getBucket(buckets, sid) {
   let b = buckets.get(sid);

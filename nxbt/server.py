@@ -41,7 +41,7 @@ except Exception as _err:
 
 WEB = Path(__file__).parent / "web"
 FILES = {"": "index.html", "index.html": "index.html", "i18n.js": "i18n.js",
-         "keyboard.js": "keyboard.js", "app.js": "app.js", "touch.js": "touch.js",
+         "keyboard.js": "keyboard.js", "padmotion.js": "padmotion.js", "app.js": "app.js", "touch.js": "touch.js",
          "manifest.webmanifest": "manifest.webmanifest", "icon.svg": "icon.svg",
          "icon-180.png": "icon-180.png", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png",
          "apple-touch-icon.png": "icon-180.png"}  # iOS 가 메타 태그 없이도 루트에서 찾는 경로

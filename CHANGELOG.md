@@ -11,6 +11,9 @@
 - Button remapping for Moonlight gamepads (Settings → Moonlight Pairing → Button remapping, admin only): per controller number, pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. Saved on the server and applied within a second without restarting anything. Defaults are unchanged (by position), and settings files from v0.6.1 load as before
 - No second encode with H.264: when **Video codec** in the Moonlight app is H.264, `wolf` now sends the encoder's H.264 as it is instead of decoding and encoding it again. Less delay and GPU load, and no second quality loss. The picture then follows the quality preset in Settings, not Moonlight's resolution and bitrate, and after packet loss it can freeze until the next keyframe (up to 2 seconds). HEVC and AV1 work as before (decode and encode again), so pick HEVC on a network that drops packets. An existing `wolf` volume is updated at the next start, and paired devices stay paired
 
+### Gamepad gyro in the browser
+- A gamepad's own gyro now works in the browser: Settings → Motion → Connect gamepad gyro reads the gyro and accelerometer of a DualSense, DualShock 4 or Switch Pro Controller over WebHID (Chrome or Edge on a PC or Mac) and sends them as Pro Controller motion to that gamepad's seat. The gyro's zero point is set whenever the gamepad lies still for a second, so a resting gamepad does not drift. Browsers without WebHID (iPad and iPhone, Firefox, Chrome on Android) hide the button and say why; on an iPad, Moonlight carries the DualSense gyro. Not yet checked with real controllers
+
 ## v0.6.1 — 2026-12-19
 
 ### Fixes
