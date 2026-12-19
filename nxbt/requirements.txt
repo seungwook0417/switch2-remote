@@ -21,7 +21,7 @@ packaging==26.4
 propcache==0.5.4
 psutil==7.2.2
 pycparser==3.12
-pyee==13.0.1
+pyee==15.0.0
 pylibsrtp==1.1.0
 pyOpenSSL==26.5.1
 typing_extensions==4.16.0
