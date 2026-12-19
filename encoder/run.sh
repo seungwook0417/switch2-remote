@@ -238,6 +238,10 @@ resolve_encoder() {
   done
   # 모두 실패: 마지막 후보로 계속 (직접 고른 백엔드 또는 장치가 필요 없는 x264). ffmpeg 오류가 로그에 남음
   BACKEND=$b
+  if [ "$b" = "vaapi" ]; then  # 드라이버를 못 골랐으면 첫 후보로 (마지막에 시험한 것이 남지 않게)
+    export LIBVA_DRIVER_NAME="${VA_DRIVERS%% *}"
+    label="vaapi($LIBVA_DRIVER_NAME)"
+  fi
   BACKEND_LABEL=$label
   echo "encoder: no backend passed the test encode, using $label anyway"
 }
@@ -379,7 +383,13 @@ while true; do
         rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
         resolve_capture_format
       fi
+      prev_backend=$BACKEND
       resolve_encoder  # GPU 가 사라졌거나 실제 입력에서만 실패하는 경우: 후보를 다시 시험
+      if [ "$BACKEND" != "$prev_backend" ]; then  # 저지연 옵션을 뺀 것은 예전 백엔드 사정
+        LOWLAT_FALLBACK=0
+        LOWLAT_TRIED_FALLBACK=0
+        LOWLAT_FAILS=0
+      fi
     fi
     echo "encoder: ffmpeg exited, restarting in 2s"
     sleep 2

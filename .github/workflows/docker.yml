@@ -38,17 +38,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           # 저장소는 MIT, nxbt/hd_rumble.py 만 GPL-2.0-only (nxbt 이미지에 들어감)
           labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
-      # arm64 에서 인코더는 x264 로 동작 (Wolf 이미지는 amd64 만 있어 Moonlight 프로필은 amd64 전용)
-      - uses: docker/build-push-action@v6
-        with:
-          context: ./${{ matrix.image }}
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
-      # GPU 가 없는 러너: VAAPI · NVENC 시험 인코딩이 실패하고 x264 로 넘어가는지 실제 이미지로 확인
+      # GPU 가 없는 러너: VAAPI · NVENC 시험 인코딩이 실패하고 x264 로 넘어가는지 실제 이미지로 확인 (올리기 전에)
       - if: matrix.image == 'encoder'
         uses: docker/build-push-action@v6
         with:
@@ -59,3 +49,13 @@ jobs:
       - if: matrix.image == 'encoder'
         run: |
           docker run --rm encoder:ci probe | tee /dev/stderr | grep -qx 'encoder: backend x264 (ENCODER=auto)'
+      # arm64 에서 인코더는 x264 로 동작 (Wolf 이미지는 amd64 만 있어 Moonlight 프로필은 amd64 전용)
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.image }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
