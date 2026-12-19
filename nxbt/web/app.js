@@ -3458,6 +3458,8 @@ function diagRows(d) {
   }
   // 잴 수 있을 때만 보임 (영상이 꺼져 있거나 아직 답이 없으면 줄 없음)
   if (diagLat) add('latVideo', 'ok', t('diagLatVideo', diagLat));
+  const sharp = window.sharpenTiming?.();
+  if (sharp) add('sharpen', 'ok', t('diagSharpen', sharp));
   if (Number.isFinite(inputRtt)) add('latInput', 'ok', `${Math.round(inputRtt / 2)} ms`);
   if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
   if (d) add('version', 'ok', d.version);

@@ -19,7 +19,8 @@
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; touch-action: manipulation; }
   /* 화면 컨트롤러 사용 중: 버튼 사이를 빗맞힌 연타·두 손가락도 확대로 이어지지 않게 */
   body.tp-on { touch-action: none; }
-  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  video, #sharpCanvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #sharpCanvas { pointer-events: none; } /* 누름 · 길게 누름은 아래의 <video> 가 그대로 받음 */
   :where(button, select, input, [tabindex="0"]):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
@@ -398,7 +399,7 @@
   #tp .abxy [data-btn="A"] { grid-area: a; } #tp .abxy [data-btn="B"] { grid-area: b; }
   /* 폴드 안쪽 화면처럼 정사각형에 가까우면: 영상은 위, 컨트롤러는 영상 아래 여백에 (겹치지 않음) */
   @media (max-aspect-ratio: 4/3) {
-    body.tp-on video { bottom: auto; height: calc(100vw * 9 / 16); }
+    body.tp-on :is(video, #sharpCanvas) { bottom: auto; height: calc(100vw * 9 / 16); }
     body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
     /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats는 켠 사람만 보므로 제자리) */
@@ -460,6 +461,7 @@
 </head>
 <body>
 <video id="video" autoplay playsinline muted></video>
+<canvas id="sharpCanvas" aria-hidden="true" hidden></canvas>
 <audio id="audio" autoplay muted hidden></audio>
 <div id="rumbleFx" aria-hidden="true"></div>
 <button id="start" type="button" data-i18n="start">시작 (소리 켜기 · 전체 화면)</button>
@@ -747,6 +749,20 @@
       <span data-i18n="rumbleVisual">진동 시각 피드백</span>
       <input id="rumbleVisOpt" type="checkbox" switch>
     </label>
+    <div class="switch-block">
+      <label class="toggle-field" for="sharpenOpt">
+        <span data-i18n="sharpen">선명하게</span>
+        <input id="sharpenOpt" type="checkbox" switch aria-describedby="sharpenHint">
+      </label>
+      <p id="sharpenHint" class="slot-hint"></p>
+    </div>
+    <div id="sharpenField" class="range-field" hidden>
+      <div class="range-head">
+        <label for="sharpenAmt" data-i18n="sharpenAmt">선명하게 세기</label>
+        <output id="sharpenVal" for="sharpenAmt">50%</output>
+      </div>
+      <input id="sharpenAmt" type="range" min="0" max="100" step="5" value="50" aria-valuetext="50%">
+    </div>
     <div class="field">
       <label for="langSel" data-i18n="language">언어</label>
       <select id="langSel">
@@ -1166,5 +1182,6 @@
 <script src="padmotion.js"></script>
 <script src="app.js"></script>
 <script src="touch.js"></script>
+<script src="sharpen.js"></script>
 </body>
 </html>
