@@ -249,6 +249,7 @@
   @media (forced-colors: active) { .action-btn.nav-row[aria-pressed="true"] { border-width: 3px; } }
   .link-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a; font-size: 13px; }
   .link-row > span { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .link-row > .link-left { flex: none; color: #bbb; font-size: 12px; }
   .link-row .action-btn { width: auto; flex: none; }
   .ml-pin { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; flex-wrap: wrap; }
   .ml-pin label { flex: 1 1 200px; overflow-wrap: anywhere; }
@@ -437,6 +438,24 @@
     body.tp-on.playing.chrome-idle #seatBar:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
   }
   @media (prefers-reduced-motion: no-preference) { #topActions { transition: opacity .25s; } }
+  /* --- 버튼 배치 편집 --- */
+  #tp .tp-hid { visibility: hidden; }
+  body.tp-edit #tp { display: flex; opacity: 1; background: rgb(0 0 0 / .5); }
+  body.tp-edit #tp :is(button, .stick, .dpad) { outline: 1px dashed #7ac4ff; outline-offset: 2px; cursor: grab; }
+  body.tp-edit #tp .tp-hid { visibility: visible; opacity: .3; outline-style: dotted; }
+  body.tp-edit #tp :is(button, .stick, .dpad):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  /* 위쪽 버튼·자리 바는 편집 중 가림: 끝내는 길은 편집 막대의 버튼과 Esc */
+  body.tp-edit :is(#topActions, #seatBar, #start, #wakeBtn) { visibility: hidden; }
+  #tpEditBar { position: fixed; z-index: 3; inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; box-sizing: border-box;
+               inline-size: min(340px, calc(100vw - 24px)); padding: 12px; border: 1px solid #2e2e2e; border-radius: 12px; background: #1a1a1a; color: #ddd; }
+  #tpEditBar[hidden] { display: none; }
+  #tpEditBar p { margin: 0 0 10px; font-size: 13px; text-wrap: pretty; }
+  #tpEditBar > div { display: flex; gap: 8px; }
+  #tpEditBar .action-btn { flex: 1 1 0; touch-action: manipulation; }
+  #tpEditBar .action-btn:focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  #tpEditDone { border-color: #4af; }
+  /* 세로(영상이 위, 컨트롤러가 아래): 막대는 영상 위에 */
+  @media (max-aspect-ratio: 4/3) { #tpEditBar { inset-block-start: calc(100vw * 9 / 32 + env(safe-area-inset-top, 0px)); } }
 </style>
 </head>
 <body>
@@ -734,13 +753,22 @@
   </fieldset>
   <fieldset id="pageLinks" class="page">
     <legend data-i18n="secLinks">링크 공유</legend>
-    <p class="slot-hint" data-i18n="linksHint">친구에게 줄 링크입니다. 관전은 영상과 소리만 받고, 자리 링크는 그 자리만 조작합니다. 둘 다 설정은 바꿀 수 없습니다. 지금 쓰는 주소(관리자)는 주지 마세요.</p>
+    <p class="slot-hint" data-i18n="linksHint">친구에게 줄 링크입니다. 관전은 영상과 소리만 받고, 자리 링크는 그 자리만 조작합니다. 둘 다 설정은 바꿀 수 없습니다. 만료를 고르면 그 시각에 링크가 지워지고 접속도 끊깁니다. 지금 쓰는 주소(관리자)는 주지 마세요.</p>
     <ul id="linkList" class="diag-list"></ul>
     <p id="linkMsg" class="slot-hint" role="status" aria-live="polite"></p>
     <input id="linkText" class="link-text" name="linkText" readonly hidden data-i18n-aria="linkTextLabel" aria-label="링크 주소">
     <div class="field">
       <label for="linkKindSel" data-i18n="linkKind">링크 종류</label>
       <select id="linkKindSel" name="linkKind"></select>
+    </div>
+    <div class="field">
+      <label for="linkTtlSel" data-i18n="linkTtl">만료</label>
+      <select id="linkTtlSel" name="linkTtl">
+        <option value="" data-i18n="linkNoExp">만료 없음</option>
+        <option value="3600" data-i18n="linkTtl1h">1시간</option>
+        <option value="86400" data-i18n="linkTtl24h">24시간</option>
+        <option value="604800" data-i18n="linkTtl7d">7일</option>
+      </select>
     </div>
     <button id="linkAddBtn" type="button" class="action-btn" data-i18n="linkAdd">링크 만들기</button>
   </fieldset>
@@ -768,6 +796,9 @@
     <p id="diagCopyMsg" class="slot-hint" role="status" aria-live="polite"></p>
     <textarea id="diagText" class="diag-text" name="diagText" rows="8" readonly hidden data-i18n-aria="diagTextLabel" aria-label="진단 내용"></textarea>
     <p class="slot-hint" data-i18n="diagCopyHint">주소 · IP · 토큰 같은 개인 값은 들어 있지 않습니다. 버그 신고에 그대로 붙여 주세요.</p>
+    <button id="diagBundleBtn" type="button" class="action-btn" data-i18n="diagBundle">로그 묶음 다운로드</button>
+    <p id="diagBundleMsg" class="slot-hint" role="status" aria-live="polite"></p>
+    <p class="slot-hint" data-i18n="diagBundleHint">진단 내용과 브리지 서버의 최근 로그를 zip 파일 하나로 받습니다. 토큰 · MAC · 공인 IP는 가려집니다. 다른 서비스의 로그는 호스트에서 docker compose logs encoder 처럼 따로 봅니다.</p>
   </fieldset>
 </dialog>
 <dialog id="seatDlg" closedby="any" aria-labelledby="seatDlgTitle" aria-describedby="seatDlgDesc">
@@ -1049,6 +1080,8 @@
       </div>
       <input id="tpOpacityOpt" type="range" min="20" max="100" step="1" value="60" aria-valuetext="60%">
     </div>
+    <button id="tpEditBtn" type="button" class="action-btn" data-i18n="tpEdit" aria-describedby="tpEditHint">버튼 배치 편집</button>
+    <p id="tpEditHint" class="slot-hint" data-i18n="tpEditHint">버튼과 스틱을 끌어 옮기고, 눌러서 숨기거나 다시 보이게 합니다. 키보드로는 Tab으로 고르고 화살표로 옮기고 Enter로 숨깁니다. 가로와 세로 배치는 이 기기에 따로 저장됩니다.</p>
 </dialog>
 <dialog id="motionHelpDlg" closedby="any" aria-labelledby="motionHelpTitle">
   <div class="dlg-head">
@@ -1090,6 +1123,13 @@
     </div>
   </form>
 </dialog>
+<div id="tpEditBar" role="toolbar" data-i18n-aria="tpEdit" aria-label="버튼 배치 편집" hidden>
+  <p data-i18n="tpEditBarHint">끌어서 옮기고, 눌러서 숨기거나 보이게 합니다. 편집 중에는 화면 컨트롤러와 키보드 입력이 나가지 않습니다.</p>
+  <div>
+    <button id="tpEditReset" type="button" class="action-btn" data-i18n="tpEditReset">기본값으로</button>
+    <button id="tpEditDone" type="button" class="action-btn" data-i18n="tpEditDone">편집 끝내기</button>
+  </div>
+</div>
 <div id="tp" aria-hidden="true">
   <div class="row">
   <div class="sl"><button type="button" tabindex="-1" data-btn="ZL">ZL</button><button type="button" tabindex="-1" data-btn="L">L</button></div>

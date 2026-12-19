@@ -1679,6 +1679,8 @@ modeDlg.addEventListener('close', () => {
     }
   } else if (action.type === 'linkDel') {
     if (ok) ws.send(JSON.stringify({ link_del: action.value }));
+  } else if (action.type === 'tpReset') {
+    if (choice === 'ok') window.resetTouchLayout?.(); // 이 기기 안의 일이라 서버 연결과 무관
   } else if (action.type === 'mlUnpair') {
     if (ok) ws.send(JSON.stringify({ ml: 'unpair', id: action.value }));
   } else if (action.type === 'pair' && ok) {
@@ -3467,6 +3469,23 @@ document.getElementById('diagCopyBtn').addEventListener('click', async () => {
     diagCopyMsg.textContent = t('diagCopyManual');
   }
 });
+// 로그 묶음: 서버가 가린 zip 을 받아 저장 (주소에 토큰이 붙어 링크 대신 fetch 로 받음: 실패를 화면에 알릴 수 있음)
+document.getElementById('diagBundleBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget, msg = document.getElementById('diagBundleMsg');
+  btn.disabled = true;
+  msg.textContent = t('diagBundleBusy');
+  try {
+    const res = await fetch(withToken('diag/bundle'), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(res.status);
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: url, download: 'switch2-remote-logs.zip' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    msg.textContent = t('diagBundleDone');
+  } catch {
+    msg.textContent = t('diagBundleFail');
+  }
+  btn.disabled = false;
+});
 window.addEventListener('langchange', renderDiag);
 
 // --- 링크 공유 (서버에 TOKEN 이 있고 관리자일 때만 서버가 목록을 보냄): 관전 · 자리별 링크 만들기 · 복사 · 지우기 ---
@@ -3477,13 +3496,22 @@ const linkMsg = document.getElementById('linkMsg');
 const linkText = document.getElementById('linkText');
 let linksNow = null;
 let linksSig = null;
+// 남은 시간은 서버가 센 초(left)로만 보임: 이 기기의 시계는 쓰지 않음
+const linkLeft = (ln) => (typeof ln.left !== 'number' ? t('linkNoExp')
+  : ln.left >= 172800 ? t('linkLeftDays', { n: Math.floor(ln.left / 86400) })
+  : ln.left >= 7200 ? t('linkLeftHours', { n: Math.floor(ln.left / 3600) })
+  : t('linkLeftMins', { n: Math.max(1, Math.ceil(ln.left / 60)) }));
 const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { n: ln.slot + 1 }));
 function renderLinks(links = linksNow) {
   linksNow = Array.isArray(links) ? links : null;
   navLinks.hidden = !linksNow;
   if (!linksNow) return;
-  const sig = `${i18n.getLang()}|${slotCount()}|${JSON.stringify(linksNow)}`;
-  if (sig === linksSig) return;
+  // 남은 시간은 매초 바뀌므로 줄을 다시 만들지 않고 글자만 고침 (다시 만들면 초점을 잃음)
+  const sig = `${i18n.getLang()}|${slotCount()}|${linksNow.map((ln) => ln.k)}`;
+  if (sig === linksSig) {
+    linksNow.forEach((ln, i) => { const el = linkList.children[i].children[1], text = linkLeft(ln); if (el.textContent !== text) el.textContent = text; });
+    return;
+  }
   linksSig = sig;
   document.getElementById('linksSum').textContent = linksNow.length ? t('linksCount', { n: linksNow.length }) : t('valNone');
   const kind = linkKindSel.value || 'watch';
@@ -3496,7 +3524,7 @@ function renderLinks(links = linksNow) {
     li.className = 'link-row';
     const name = document.createElement('span');
     name.textContent = `${linkName(ln)} · …${ln.k.slice(-4)}`; // 끝 4글자: 같은 종류의 링크를 가려내는 표시
-    li.append(name);
+    li.append(name, Object.assign(document.createElement('span'), { className: 'link-left', textContent: linkLeft(ln) }));
     for (const [act, key] of [['copy', 'linkCopy'], ['del', 'linkDel']]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3513,7 +3541,8 @@ function renderLinks(links = linksNow) {
 }
 document.getElementById('linkAddBtn').addEventListener('click', () => {
   if (ws?.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ link_add: linkKindSel.value === 'watch' ? 'watch' : Number(linkKindSel.value) }));
+  const ttl = Number(document.getElementById('linkTtlSel').value);
+  ws.send(JSON.stringify({ link_add: linkKindSel.value === 'watch' ? 'watch' : Number(linkKindSel.value), ...(ttl && { ttl }) }));
 });
 linkList.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-link-act]');

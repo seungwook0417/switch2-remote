@@ -1,9 +1,12 @@
 """입력 브리지: PWA(WebSocket) → nxbt Pro 컨트롤러 또는 조이콘(옆으로 잡기) → Switch 2 (블루투스 직결).
 PWA 정적 파일과 mediamtx WHEP 시그널링 프록시도 같은 출처(127.0.0.1:8080)에서 제공한다."""
 import asyncio
+import collections
 import hmac
 from dataclasses import dataclass, field
 import inspect
+import io
+import ipaddress
 import json
 import math
 import multiprocessing
@@ -17,7 +20,8 @@ import sys
 import threading
 import time
 import traceback
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
+import zipfile
 
 import aiohttp
 from aiohttp import web
@@ -108,6 +112,7 @@ AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까�
 # 친구에게 줄 링크(관전 · 자리 N): TOKEN 을 켠 설치에서만 쓰임. 관리자(TOKEN 으로 들어온 사람)만 만들고 지움
 LINKS_FILE = Path("/config/links")
 MAX_LINKS = 32
+LINK_TTLS = (3600, 86400, 604800)  # 고를 수 있는 만료(초): 1시간 · 24시간 · 7일. 없으면 만료 없음
 MAX_LINK_VIDEO = 16  # 링크 하나로 동시에 볼 수 있는 영상 세션 (다시 붙을 때마다 하나씩 늘어 오래된 것부터 끊김)
 ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 # 링크(관전 · 자리)로 들어온 접속이 보낼 수 있는 WS 키: 이 밖의 키가 하나라도 있으면 그 메시지를 버림.
@@ -122,6 +127,9 @@ ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 �
 MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/switch"
 # shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
 ENC_PROGRESS_PORT = 8990
+LOG_LINE_MAX = 500
+LOG_RING = collections.deque(maxlen=2000)  # 이 서버가 stdout·stderr 에 남긴 최근 줄 (로그 묶음용, 약 1MB 이내)
+BUNDLE_FILE_MAX = 1 << 20  # 로그 묶음에 넣는 파일 하나의 상한(글자): 넘으면 끝쪽(최근)만 남김
 ENC_FRESH_SEC = 3.0  # ffmpeg 진행 보고(0.5초마다)가 이만큼 끊기면 인코더가 멈춘 것으로 봄
 
 
@@ -174,7 +182,7 @@ imu_samples: dict[tuple[int, int], tuple[list[float], float]] = {}  # (client_id
 imu_shakes: dict[tuple[int, int], float] = {}  # (client_id, slot_id) -> shake 활성 monotonic 시각
 net_reports: dict[int, tuple[bool, bool, float]] = {}  # client_id -> (손실 나쁨, 왕복 시간 나쁨, monotonic 시각)
 _autoq = {"bad_since": None, "good_since": None, "last_up": None, "up_wait": AUTOQ_UP_SEC}
-links: list[dict] = []  # [{"k": 토큰, "role": "watch"} | {"k": 토큰, "role": "seat", "slot": N}]
+links: list[dict] = []  # [{"k": 토큰, "role": "watch"} | {"k": 토큰, "role": "seat", "slot": N}], 만료가 있으면 "exp": 서버 시계(time.time) 초
 client_auth: dict[int, tuple] = {}  # client_id -> (역할, 자리, 링크 토큰)
 link_whep: dict[str, list[str]] = {}  # 링크 토큰 -> 그 링크로 연 mediamtx 영상 세션 주소 (링크를 지울 때 끊음)
 seats: dict[int, set[int]] = {}  # client_id -> 이 클라이언트가 선택한 자리 번호 집합
@@ -403,22 +411,28 @@ def load_links(path=None):
     for ln in raw if isinstance(raw, list) else []:
         if not isinstance(ln, dict) or not isinstance(ln.get("k"), str) or len(ln["k"]) < 16:
             continue
-        slot = ln.get("slot")
+        slot, exp = ln.get("slot"), ln.get("exp")
+        # exp 가 없는 링크(만료 기능 이전에 저장된 것 포함)는 만료 없음
+        if "exp" in ln and not _valid_ping_val(exp):
+            continue  # 만료 값이 깨진 링크는 버림: 만료 없는 링크로 살아나지 않게
+        more = {"exp": exp} if "exp" in ln else {}
         if ln.get("role") == "watch":
-            out.append({"k": ln["k"], "role": "watch"})
+            out.append({"k": ln["k"], "role": "watch", **more})
         elif ln.get("role") == "seat" and isinstance(slot, int) and not isinstance(slot, bool) and slot >= 0:
-            out.append({"k": ln["k"], "role": "seat", "slot": slot})
+            out.append({"k": ln["k"], "role": "seat", "slot": slot, **more})
     return out[:MAX_LINKS]
 
 
-def add_link(spec):
-    """관전("watch") 또는 자리 번호(int) 링크를 무작위 토큰으로 만들어 저장."""
-    if not TOKEN or len(links) >= MAX_LINKS:
+def add_link(spec, ttl=None):
+    """관전("watch") 또는 자리 번호(int) 링크를 무작위 토큰으로 만들어 저장. ttl(초)은 LINK_TTLS 중 하나, None 이면 만료 없음."""
+    if not TOKEN or len(links) >= MAX_LINKS or (ttl is not None and (isinstance(ttl, bool) or ttl not in LINK_TTLS)):
         raise ValueError("link")
     if spec == "watch":
         ln = {"k": secrets.token_urlsafe(16), "role": "watch"}
     else:
         ln = {"k": secrets.token_urlsafe(16), "role": "seat", "slot": parse_slot({"s": spec})}
+    if ttl is not None:
+        ln["exp"] = int(time.time()) + ttl  # 만료 시각은 서버 시계로만 정함
     links.append(ln)
     save_cfg(links, LINKS_FILE)
     return ln
@@ -446,6 +460,25 @@ async def del_link(k):
     # 영상 서버가 느려도 입력 접속(자리 차지 · 화질 보고)은 기다리지 않고 끊음
     # shortcut: 영상 세션 주소는 메모리에만 있어 nxbt 만 재시작하면 그 전에 연 영상은 못 끊음(다시 붙을 수는 없음), 필요해지면 mediamtx 세션 목록과 대조
     await asyncio.gather(_kick_whep(link_whep.pop(k, [])), *(drop(sock) for sock, _ in gone), return_exceptions=True)
+
+
+def link_live(ln, now=None):
+    return ln.get("exp", math.inf) > (time.time() if now is None else now)
+
+
+async def expire_links(now=None):
+    """만료 시각이 지난 링크를 지움: 지우는 경로(del_link)가 붙어 있는 접속과 영상도 끊음."""
+    # 한꺼번에: del_link 는 기다리기 전에 목록에서 빼므로, 느린 영상 서버가 다른 만료 링크의 차단을 늦추지 않음
+    await asyncio.gather(*(del_link(ln["k"]) for ln in links if not link_live(ln, now)), return_exceptions=True)
+
+
+async def link_expiry_loop():
+    while True:
+        await asyncio.sleep(1)
+        try:
+            await expire_links()
+        except Exception:  # 한 번의 실패로 만료 검사가 멈추지 않게
+            traceback.print_exc()
 
 
 async def _kick_whep(urls):
@@ -1372,7 +1405,7 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
     """WS/DataChannel 입력 스냅샷을 검증·순번 확인 후 즉시 해당 자리에 반영 (선택 m/shake 포함).
     관전 링크는 입력 없음, 자리 링크는 그 자리에만."""
     sid = parse_slot(data)
-    if who[0] != "admin" and (who[0] != "seat" or sid != who[1] or all(ln["k"] != who[2] for ln in links)):
+    if who[0] != "admin" and (who[0] != "seat" or sid != who[1] or not any(ln["k"] == who[2] and link_live(ln) for ln in links)):
         return False  # 마지막 조건: 지워진 링크로 아직 붙어 있는 접속
     has_pad = ("b" in data or "l" in data or "r" in data)
     has_m = "m" in data
@@ -1853,7 +1886,8 @@ def status_msg(client_id=None, now=None):
         if who[0] == "seat":
             msg["own"] = who[1]
         if who[0] == "admin" and TOKEN:  # 링크 관리는 TOKEN 을 켠 설치의 관리자만
-            msg["links"] = links
+            wall = time.time()  # 남은 시간은 서버가 계산해 보냄: 기기 시계가 틀려도 맞게 보이도록
+            msg["links"] = [{**ln, "left": max(0, int(ln["exp"] - wall))} if "exp" in ln else ln for ln in links]
         if who[0] == "admin" and os.path.exists(WOLF_SOCK):  # 설정 화면에 Moonlight 페어링을 보임
             msg["moonlight"] = True
         if who[0] == "admin" and cfg.get("mlmap"):  # 웹 설정 화면과 moonlight-bridge(관리자로 붙음)가 읽음
@@ -2103,7 +2137,7 @@ def auth(req):
     if hmac.compare_digest(k, TOKEN.encode()):
         return ADMIN
     for ln in links:
-        if hmac.compare_digest(k, ln["k"].encode()):
+        if hmac.compare_digest(k, ln["k"].encode()) and link_live(ln):  # 만료 뒤 정리(1초 주기)를 기다리지 않고 바로 거부
             return (ln["role"], ln.get("slot"), ln["k"])
     return None
 
@@ -2179,7 +2213,7 @@ async def ws_handler(req):
                     continue
                 if "link_add" in data or "link_del" in data:
                     if "link_add" in data:
-                        add_link(data["link_add"])
+                        add_link(data["link_add"], data.get("ttl"))
                     else:
                         await del_link(data["link_del"])
                     if not sock.closed:
@@ -2323,11 +2357,11 @@ async def whep(req):
                           headers={"Content-Type": "application/sdp"}) as r:
             if who[2] and r.headers.get("Location"):  # 링크로 연 영상 세션: 링크를 지울 때 끊으려고 주소를 기억
                 url = urljoin(WHEP, r.headers["Location"])
-                if any(ln["k"] == who[2] for ln in links):
+                if any(ln["k"] == who[2] and link_live(ln) for ln in links):
                     urls = link_whep.get(who[2], []) + [url]
                     link_whep[who[2]] = urls[-MAX_LINK_VIDEO:]
                     await _kick_whep(urls[:-MAX_LINK_VIDEO])  # 기억에서 밀려난 세션은 끊어 둠: 지울 때 못 끊는 영상이 남지 않게
-                else:  # 응답을 기다리는 사이에 지워진 링크
+                else:  # 응답을 기다리는 사이에 지워지거나 만료된 링크
                     await _kick_whep([url])
             return web.Response(status=r.status, body=await r.read(),
                                 content_type=r.content_type)
@@ -2359,6 +2393,97 @@ async def diag(req):
                         content_type="application/json", headers={"Cache-Control": "no-store"})
 
 
+_log_lock = threading.Lock()  # print 는 작업 스레드(to_thread)에서도 불림
+
+
+class _LogTee:
+    """stdout·stderr 에 쓰는 글을 그대로 내보내면서 최근 줄을 LOG_RING 에 남김 (main() 에서만 끼움)."""
+
+    def __init__(self, stream):
+        self.stream, self.part = stream, ""
+
+    def write(self, s):
+        with _log_lock:
+            *lines, part = (self.part + s).split("\n")
+            self.part = part[:LOG_LINE_MAX]
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+            LOG_RING.extend(f"{stamp} {ln[:LOG_LINE_MAX]}" for ln in lines)
+        return self.stream.write(s)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+_MAC_ANY_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")  # dev_AA_BB_… (BlueZ 경로) 포함
+_IP6_RE = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*")  # 콜론이 둘 이상인 덩어리: 아래에서 주소인지 확인
+_IP4_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\w|\.\d)")
+_KEY_RE = re.compile(r"([?&]k=)[^&\s\"'<>]+")
+
+
+def _redact_ip(m):
+    tok = m.group().rstrip(":.")
+    for cand in (tok, tok.rpartition(":")[0]):  # 뒤쪽은 "주소:포트" 꼴
+        try:
+            ip = ipaddress.ip_address(cand)
+        except ValueError:  # 12:34:56 같은 시각, MAC, 999.1.1.1
+            continue
+        ip = getattr(ip, "ipv4_mapped", None) or ip  # ::ffff:1.2.3.4
+        return "[ip]" + m.group()[len(cand):] if ip.is_global else m.group()
+    return m.group()
+
+
+def redact(text, extra=()):
+    """로그 묶음에 넣기 전에 가림: 관리자·링크 토큰, TURN 주소·자격, 접속한 주소의 호스트 이름, MAC, 공인 IP.
+    (웹의 "진단 내용 복사"가 쓰는 redactPrivate 과 같은 일을 서버가 아는 값까지 넣어서 함. 사설 IP 는 원인 찾기에 필요해 남김)"""
+    known = {TOKEN, *(ln["k"] for ln in links), *extra}
+    for srv in ICE_SERVERS:
+        addr = srv["urls"].split(":", 1)[1].lstrip("/")  # 호스트:포트?transport=… 통째로도, 호스트만 적힌 것도 가림
+        host = addr[1:].split("]")[0] if addr.startswith("[") else re.split(r"[:?]", addr)[0]
+        known.update((srv.get("username"), srv.get("credential"), addr, host))
+    for secret in sorted(filter(None, known), key=len, reverse=True):
+        # JSON 안에서 이스케이프된 꼴 · 주소에 인코딩된 꼴도, 호스트 이름은 대소문자가 달라도
+        for form in {secret, json.dumps(secret)[1:-1], quote(secret, safe="")}:
+            text = re.sub(re.escape(form), "[hidden]", text, flags=re.I)
+    text = _IP4_RE.sub(_redact_ip, _IP6_RE.sub(_redact_ip, _KEY_RE.sub(r"\1[hidden]", text)))  # IP 먼저: 2606:…:11:22:33:44:55 를 MAC 으로 잘못 자르지 않게
+    return _MAC_ANY_RE.sub("[mac]", text)
+
+
+def bundle_zip(mtx_path, hosts=()):
+    """진단 JSON · 이 서버의 최근 로그 · 이 컨테이너가 볼 수 있는 다른 서비스의 상태를 가린 뒤 zip 하나로."""
+    cfg_dir = ENCODER_STATE_FILE.parent
+    services = {
+        "encoder": {"state": _sys_text(ENCODER_STATE_FILE), "capture_format_detected": _sys_text(cfg_dir / "capture_format_detected")},
+        "mediamtx": mtx_path,
+        "moonlight": {"wolf_socket": os.path.exists(WOLF_SOCK)},  # moonlight-bridge 는 Wolf 가 떠 있을 때만 돎
+    }
+    files = {
+        "diag.json": json.dumps(diag_report(mtx_path), indent=1),
+        "services.json": json.dumps(services, indent=1, default=str),
+        "nxbt.log": "\n".join(list(LOG_RING)) + "\n",
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in files.items():
+            z.writestr(name, redact(text, hosts)[-BUNDLE_FILE_MAX:])
+    return buf.getvalue()
+
+
+async def diag_bundle(req):
+    if not same_origin(req):
+        return web.Response(status=403, text="cross-origin request refused")
+    who = auth(req)
+    if who is None or who[0] != "admin":
+        return web.Response(status=403, text="admin only")
+    hosts = []
+    for h in (req.host or "", *req.headers.get("X-Forwarded-Host", "").split(",")):  # 프록시가 여럿이면 쉼표로 이어짐
+        try:
+            hosts.append(urlsplit("//" + h.strip()).hostname)
+        except ValueError:
+            pass
+    return web.Response(body=bundle_zip(await fetch_mtx_path(), hosts), content_type="application/zip",
+                        headers={"Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="switch2-remote-logs.zip"'})
+
+
 async def static(req):
     name = FILES.get(req.match_info["name"])
     if not name:
@@ -2375,6 +2500,7 @@ async def start_pump(app):
     app["rumble"] = asyncio.create_task(rumble_watch())
     app["class"] = asyncio.create_task(class_guard())
     app["autoq"] = asyncio.create_task(autoq_loop())
+    app["links"] = asyncio.create_task(link_expiry_loop())
     try:
         app["enc_progress"], _ = await _event_loop.create_datagram_endpoint(
             lambda: enc_progress, local_addr=("127.0.0.1", ENC_PROGRESS_PORT))
@@ -2384,7 +2510,7 @@ async def start_pump(app):
 
 async def stop_pcs(app):
     global _event_loop, _whep_session
-    tasks = [t for k in ("pump", "rumble", "class", "autoq") if (t := app.get(k)) is not None] + list(_bg_tasks)
+    tasks = [t for k in ("pump", "rumble", "class", "autoq", "links") if (t := app.get(k)) is not None] + list(_bg_tasks)
     for t in tasks:
         t.cancel()
     if tasks:
@@ -2413,6 +2539,7 @@ def make_app():
     app.router.add_post("/whep", whep)
     app.router.add_get("/ice", ice)
     app.router.add_get("/diag", diag)
+    app.router.add_get("/diag/bundle", diag_bundle)
     app.router.add_get("/{name:.*}", static)
     app.on_startup.append(start_pump)
     app.on_shutdown.append(stop_pcs)
@@ -2422,6 +2549,7 @@ def make_app():
 def main():
     if not HAS_AIORTC:
         print(f"aiortc 미사용 (WS 전용으로 동작): {_AIORTC_ERR}", flush=True)
+    sys.stdout, sys.stderr = _LogTee(sys.stdout), _LogTee(sys.stderr)
     init()
     # 기본은 LAN 전체에 공개. tailscale serve 등 앞단 프록시만 쓰려면 HOST=127.0.0.1
     web.run_app(

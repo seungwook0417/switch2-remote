@@ -252,6 +252,66 @@ def test_moonlight_reply_survives_an_unexpected_wolf_answer(monkeypatch):
     assert sock.sent == {"ml": {"ok": False, "pending": [], "clients": []}}
 
 
+def test_link_expiry_refuses_and_disconnects(env, monkeypatch):
+    """만료 전에는 통과, 만료 뒤에는 /ws·/whep·/ice 모두 거부, 붙어 있던 접속은 끊김. 만료 없는 옛 링크는 그대로."""
+    _, watch, seat1 = env  # exp 없이 저장된 링크 = 만료 기능 이전의 링크
+    now = [1_000_000.0]
+    monkeypatch.setattr(server.time, "time", lambda: now[0])
+    monkeypatch.setattr(server.web, "json_response", lambda data, **kw: {"status": 200}, raising=False)
+    for bad in (60, True, "3600", 3600.5, -1):  # 정해진 값만: 기기가 보낸 임의의 시간은 받지 않음
+        with pytest.raises(ValueError):
+            server.add_link("watch", bad)
+    st = _status(_run_ws([{"link_add": 1, "ttl": 3600}], _req(k="s3cret")))
+    assert [ln.get("left") for ln in st["links"]] == [None, None, 3600]
+    timed = server.links[-1]
+    assert timed == {"k": timed["k"], "role": "seat", "slot": 1, "exp": 1_003_600}
+    assert server.load_links() == server.links  # exp 는 저장되고, 없는 링크는 없는 채로 읽힘
+    broken = server.LINKS_FILE.with_name("broken")  # 만료 값이 깨진 링크는 만료 없는 링크로 살아나지 않음
+    broken.write_text(json.dumps([{"k": "x" * 20, "role": "watch", "exp": None}, {"k": "y" * 20, "role": "watch", "exp": "soon"}, {"k": "z" * 20, "role": "watch"}]))
+    assert server.load_links(broken) == [{"k": "z" * 20, "role": "watch"}]
+
+    class _WS:
+        closed, sent = False, None
+
+        async def send_str(self, data):
+            self.sent = json.loads(data)
+
+        async def close(self, **kw):
+            self.closed = True
+
+    sock = _WS()
+    server.clients[sock] = 7
+    server.client_auth[7] = ("seat", 1, timed["k"])
+    kicked = []
+
+    async def kick(urls):
+        kicked.extend(urls)
+
+    monkeypatch.setattr(server, "_kick_whep", kick)
+    server.link_whep[timed["k"]] = ["http://mtx/sess-9"]
+    try:
+        now[0] += 3599
+        asyncio.run(server.expire_links())
+        assert server.auth(_req(k=timed["k"])) == ("seat", 1, timed["k"]) and not sock.closed
+        assert server.apply_client_input(7, {**PRESS, "s": 1}, who=("seat", 1, timed["k"])) is True
+        now[0] += 1  # 만료 시각: 정리 주기가 돌기 전에도 거부
+        assert server.auth(_req(k=timed["k"])) is None
+        assert server.apply_client_input(7, {**PRESS, "s": 1}, who=("seat", 1, timed["k"])) is False
+        assert asyncio.run(server.whep(_req(k=timed["k"])))["status"] == 401
+        assert asyncio.run(server.ice(_req(k=timed["k"])))["status"] == 401
+        assert _run_ws([PRESS], _req(k=timed["k"])) == [{"denied": True}]
+        asyncio.run(server.expire_links())
+        assert sock.closed and sock.sent == {"denied": True} and kicked == ["http://mtx/sess-9"]
+    finally:
+        server.clients.clear()
+        server.client_auth.clear()
+        server.link_whep.clear()
+    now[0] += 10 * 365 * 86400
+    asyncio.run(server.expire_links())
+    assert [ln["k"] for ln in server.links] == [watch, seat1] == [ln["k"] for ln in server.load_links()]
+    assert server.auth(_req(k=watch)) == ("watch", None, watch)
+
+
 def test_moonlight_remap_is_saved_by_admin_only_and_old_config_still_loads(env):
     """Moonlight 버튼 재지정: 관리자만 바꾸고, 설정 파일에 남고, 상태(브리지 · 설정 화면이 읽음)에 실림. 옛 설정 파일은 그대로 읽힘."""
     _, watch, seat1 = env
