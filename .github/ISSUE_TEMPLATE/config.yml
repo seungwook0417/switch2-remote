@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/seungwook0417/switch2-remote/blob/main/docs/troubleshooting.md
+    about: Check here first. Most setup problems (no video, pairing, input) are covered.
+  - name: Guides (Wiki)
+    url: https://github.com/seungwook0417/switch2-remote/wiki
+    about: Installation, User Guide, and Moonlight, step by step. For a question these do not answer, open a blank issue.

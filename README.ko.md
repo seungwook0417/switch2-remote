@@ -251,7 +251,7 @@ flowchart LR
 
 ## 라이선스와 감사
 
-[MIT](LICENSE). 단 `nxbt/hd_rumble.py`는 [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt)이며, 이 파일이 들어간 배포물(`nxbt` 도커 이미지 포함)은 GPL-2.0 조건을 따릅니다. 릴리즈 내용은 [CHANGELOG.md](CHANGELOG.md)에 있습니다.
+[MIT](LICENSE). 단 `nxbt/hd_rumble.py`는 [GPL-2.0-only](nxbt/LICENSE-GPL-2.0.txt)이며, 이 파일이 들어간 배포물(`nxbt` 도커 이미지 포함)은 GPL-2.0 조건을 따릅니다. 릴리즈 내용은 [CHANGELOG.md](CHANGELOG.md)에 있습니다. 버그 제보와 풀 리퀘스트 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)(영어)에 있습니다.
 
 이 프로젝트가 쓰는 것:
 

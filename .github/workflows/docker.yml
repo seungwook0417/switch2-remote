@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
   packages: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true   # 같은 PR 의 이전 실행만 취소 (태그 push 는 태그마다 따로)
 jobs:
   build:
     runs-on: ubuntu-latest

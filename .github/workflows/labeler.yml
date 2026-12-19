@@ -1,0 +1,14 @@
+name: labeler
+# pull_request_target: 포크 PR 에도 라벨을 붙이려면 쓰기 토큰이 필요함.
+# 그래서 이 워크플로는 PR 코드를 체크아웃하거나 실행하지 않는다. 스텝을 더하지 말 것.
+# labeler 는 바뀐 파일 목록과 main 의 .github/labeler.yml 을 API 로만 읽는다.
+on: pull_request_target
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
