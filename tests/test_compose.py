@@ -54,6 +54,99 @@ def test_wolf_api_socket_is_shared_with_nxbt_only():
         assert [s for s, m in mounts.items() if "wolf-api" in m] == ["nxbt", "wolf"]
 
 
+# Wolf 설정의 두 모양: 처음 만든 파일(Wolf 기본값)과, 페어링 뒤 Wolf 가 다시 쓴 파일(들여쓰기 · 작은따옴표 · 키 순서가 다름)
+WOLF_FRESH = '''hostname = "Switch 2"
+[gstreamer.video.defaults.va]
+video_params = """
+vapostproc add-borders=true !
+video/x-raw, width={width}\
+"""
+
+video_params_zero_copy = """
+vapostproc add-borders=true !
+video/x-raw(memory:VAMemory)\
+"""
+
+[[gstreamer.video.hevc_encoders]]
+plugin_name = "va"
+check_elements = ["vah265enc", "vapostproc"]
+encoder_pipeline = """
+vah265enc aud=false target-usage=7 !
+h265parse\
+"""
+
+[[gstreamer.video.h264_encoders]]
+plugin_name = "va"
+check_elements = ["vah264enc", "vapostproc"]
+encoder_pipeline = """
+vah264enc aud=false !
+h264parse\
+"""
+
+[profiles.apps.video]
+source = "rtspsrc location=rtsp://127.0.0.1:8554/switch latency=0 protocols=tcp ! rtph264depay ! h264parse ! vah264dec"
+'''
+WOLF_REWRITTEN = """hostname = 'Switch 2'
+paired_clients = [ { app_state_folder = '1', client_cert = 'CERT' } ]
+
+    [gstreamer.video.defaults.va]
+    video_params = '''vapostproc add-borders=true !
+video/x-raw, width={width}'''
+    video_params_zero_copy = '''vapostproc add-borders=true !
+video/x-raw(memory:VAMemory)'''
+
+    [[gstreamer.video.h264_encoders]]
+    check_elements = [ 'vah264enc', 'vapostproc' ]
+    encoder_pipeline = '''vah264enc aud=false !
+h264parse'''
+    plugin_name = 'va'
+
+    [[gstreamer.video.hevc_encoders]]
+    check_elements = [ 'x265enc' ]
+    encoder_pipeline = 'x265enc'
+    plugin_name = 'x265'
+    video_params = 'videoconvertscale'
+
+[[profiles]]
+
+    [[profiles.apps]]
+
+        [profiles.apps.video]
+        source = 'rtspsrc location=rtsp://127.0.0.1:8554/switch latency=0 protocols=tcp ! rtph264depay ! h264parse ! vah264dec'
+"""
+
+
+def test_wolf_init_passes_h264_through_and_keeps_paired_devices(tmp_path):
+    """Moonlight 가 H.264 를 고르면 다시 인코딩하지 않음: v0.6.1 이 만든 설정도(Wolf 가 다시 쓴 모양 포함) 시작할 때 고치고,
+    HEVC · AV1 은 디코드 후 다시 인코딩하며, 페어링한 기기는 남고, 다시 돌려도 같은 파일."""
+    import subprocess
+    import sys
+    import tomllib
+    init = _services("compose.yml").split("wolf-init:")[-1]
+    assert init == _services("compose.image.yml").split("wolf-init:")[-1]
+    lines = init.splitlines()
+    fi = lines.index("      fi")  # 그 아래는 설정 파일이 이미 있어도 도는 부분
+    start = next(i for i in range(fi, len(lines)) if lines[i].endswith("<<'EOF'"))
+    script = "".join(ln[6:] + chr(10) for ln in lines[start + 1:lines.index("      EOF", start)])
+    assert any(ln.endswith('rtph264depay"') for ln in lines[:fi])  # 새로 만드는 설정의 앱 입력도 H.264 그대로
+    for name, text in (("fresh", WOLF_FRESH), ("rewritten", WOLF_REWRITTEN)):
+        path = tmp_path / f"{name}.toml"
+        path.write_text(text, encoding="utf-8")
+        for _ in range(2):
+            subprocess.run([sys.executable, "-", str(path)], input=script, text=True, encoding="utf-8", check=True)
+            cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+            video = cfg["gstreamer"]["video"]
+            first, old = video["h264_encoders"]
+            assert first["check_elements"] == ["h264parse"] and "enc" not in first["encoder_pipeline"] + first["video_params"]
+            assert first["video_params"] == first["video_params_zero_copy"] and old["encoder_pipeline"].startswith("vah264enc")
+            for params in video["defaults"]["va"].values():  # 다시 인코딩하는 코덱은 크기 맞춤 앞에서 디코드
+                assert params.startswith("h264parse ! vah264dec ! vapostproc") and params.count("vah264dec") == 1
+            assert path.read_text(encoding="utf-8").count("vah264dec") == (2 if name == "fresh" else 3)
+        assert not [ln for ln in path.read_text(encoding="utf-8").splitlines() if "rtsp://" in ln and "vah264dec" in ln]
+    assert cfg["paired_clients"] == [{"app_state_folder": "1", "client_cert": "CERT"}]
+    assert cfg["gstreamer"]["video"]["hevc_encoders"][0]["video_params"] == "h264parse ! vah264dec ! videoconvertscale"
+
+
 def test_wolf_init_fixes_the_hevc_encoder_on_every_start():
     """Wolf 기본 HEVC 설정은 일부 Intel GPU 에서 검은 화면: 설정 파일이 이미 있어도(if 블록 밖) 고쳐야 함."""
     init = _services("compose.yml").split("wolf-init:")[-1]
