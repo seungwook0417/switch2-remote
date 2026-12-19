@@ -64,7 +64,7 @@ Open settings from the gear button at the top right. The first screen (home) hol
 | Display & language | Language | Switches UI between Korean and English. Defaults to browser language (`ko*` → Korean, otherwise English) |
 | Diagnostics | Status list | Every part of the setup on one screen, each line marked **OK**, **Check**, or **Fail**, while the services keep running. See [Diagnostics](#diagnostics) |
 | Diagnostics | Copy Diagnostics | Copies the list as text for a bug report. It contains no addresses, IPs, or tokens. Over plain `http://`, where the browser has no clipboard access, the text is shown for manual copying |
-| Moonlight Pairing | PIN and paired devices | Shown only to an admin when the server runs the `moonlight` profile. Enter the PIN that the Moonlight app shows, see the paired devices, and unpair one. See [Connect with Moonlight](configuration.md#connect-with-moonlight-optional) |
+| Moonlight Pairing | PIN and paired devices | Shown only to an admin when the server runs the `moonlight` profile. Enter the PIN that the Moonlight app shows, see the paired devices, and unpair one. **Button remapping** below them changes the buttons of Moonlight gamepads per controller number, with one button to swap A/B and X/Y (default: by position; saved on the server). See [Connect with Moonlight](configuration.md#connect-with-moonlight-optional) |
 | Share Links | Links for friends | Shown only when the server has `TOKEN` set and you opened the page with it. Create a **Watch** link (video and sound only) or a **Play Seat N** link (input on that seat only), copy it, or delete it; deleting disconnects whoever is using it. Neither kind can change settings. See [Links for Friends](configuration.md#links-for-friends-watch--seat) |
 
 ### Auto quality

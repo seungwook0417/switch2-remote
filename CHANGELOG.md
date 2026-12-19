@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Moonlight
+- Button remapping for Moonlight gamepads (Settings → Moonlight Pairing → Button remapping, admin only): per controller number, pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. Saved on the server and applied within a second without restarting anything. Defaults are unchanged (by position), and settings files from v0.6.1 load as before
+
 ### Gamepad gyro in the browser
 - A gamepad's own gyro now works in the browser: Settings → Motion → Connect gamepad gyro reads the gyro and accelerometer of a DualSense, DualShock 4 or Switch Pro Controller over WebHID (Chrome or Edge on a PC or Mac) and sends them as Pro Controller motion to that gamepad's seat. The gyro's zero point is set whenever the gamepad lies still for a second, so a resting gamepad does not drift. Browsers without WebHID (iPad and iPhone, Firefox, Chrome on Android) hide the button and say why; on an iPad, Moonlight carries the DualSense gyro. Not yet checked with real controllers
 

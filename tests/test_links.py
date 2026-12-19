@@ -250,3 +250,27 @@ def test_moonlight_reply_survives_an_unexpected_wolf_answer(monkeypatch):
     sock = Sock()
     asyncio.run(server.moonlight_reply(sock, None))
     assert sock.sent == {"ml": {"ok": False, "pending": [], "clients": []}}
+
+
+def test_moonlight_remap_is_saved_by_admin_only_and_old_config_still_loads(env):
+    """Moonlight 버튼 재지정: 관리자만 바꾸고, 설정 파일에 남고, 상태(브리지 · 설정 화면이 읽음)에 실림. 옛 설정 파일은 그대로 읽힘."""
+    _, watch, seat1 = env
+    old = {"slots": [{"mode": "pro", "pair": False}]}
+    assert server.normalize_cfg(old) == old  # mlmap 이 없는 v0.6.1 파일
+    swap = ["A", "B", "X", "Y", *server.ML_MAP[4:]]
+    st = _status(_run_ws([{"mlmap": swap, "n": 1}], _req(k="s3cret")))
+    assert st["mlmap"] == {"1": swap} and server.load_cfg()["mlmap"] == {"1": swap}
+    assert server.load_cfg()["slots"] == server.cfg["slots"]
+    for k in (watch, seat1):  # 링크는 못 바꾸고 표도 받지 않음
+        st = _status(_run_ws([{"mlmap": None, "n": 1}], _req(k=k)))
+        assert "mlmap" not in st and server.cfg["mlmap"] == {"1": swap}
+    for bad in ({"mlmap": swap, "n": 4}, {"mlmap": swap, "n": True}, {"mlmap": swap}, {"mlmap": swap[:-1], "n": 0},
+                {"mlmap": ["NOPE", *swap[1:]], "n": 0}, {"mlmap": "A", "n": 0},
+                {"mlmap": ["A", "A", *swap[2:]], "n": 0}, {"mlmap": [None, *swap[1:]], "n": 0}, {"mlmap": None, "n": 9}):
+        _run_ws([bad], _req(k="s3cret"))
+        assert server.load_cfg()["mlmap"] == {"1": swap}
+    # 손으로 고친 파일의 틀린 항목은 버리고 나머지는 살림
+    assert server.normalize_cfg({**old, "mlmap": {"1": swap, "9": swap, "0": ["A"]}}) == {**old, "mlmap": {"1": swap}}
+    assert server.normalize_cfg({**old, "mlmap": [swap]}) == old
+    st = _status(_run_ws([{"mlmap": None, "n": 1}], _req(k="s3cret")))  # 기본값으로: 항목이 사라짐
+    assert "mlmap" not in st and "mlmap" not in server.load_cfg()
