@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Moonlight
+- Button remapping for Moonlight gamepads (Settings → Moonlight Pairing → Button remapping, admin only): per controller number, pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. Saved on the server and applied within a second without restarting anything. Defaults are unchanged (by position), and settings files from v0.6.1 load as before
+
 ## v0.6.1 — 2026-12-19
 
 ### Fixes

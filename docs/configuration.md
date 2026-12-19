@@ -143,7 +143,7 @@ One gamepad can play several seats: hold − + left stick click and press L / R 
 
 - **Rumble:** two-motor rumble (low and high band strength) instead of HD rumble.
 - **Touch:** our on-screen controller is not there. Moonlight's own on-screen controls work as a gamepad. Keyboard and mouse are not sent to the Switch.
-- **Buttons:** by position (the bottom button is B), with no remapping. Capture works only if the gamepad shows up as a Nintendo type.
+- **Buttons:** by position (the bottom button is B) until you change it. An admin remaps them per Moonlight controller number under **Settings → Moonlight Pairing → Button remapping**: pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. The table is saved on the server (`switch2-remote.json` in the `bt` volume) and `moonlight-bridge` applies it within a second, with no restart. The seat shortcut (− + left stick click, L / R) keeps using the gamepad's own buttons. Capture works only if the gamepad shows up as a Nintendo type.
 - **Access:** PIN pairing per device instead of an address or a link. There is no watch-only mode.
 - **Motion:** the gyro of a gamepad that Moonlight reports with motion sensors, such as a DualSense. Experimental: the axes are not yet checked with a real controller.
 - **Video:** resolution, frame rate, and bitrate come from Moonlight's settings. `wolf` encodes the picture a second time, so the quality preset in Settings is still the upper limit. H.264 is tested; HEVC and AV1 depend on the GPU and are not tested. In our one test on a LAN, Moonlight showed the picture 40 to 58 ms earlier than the browser (median 55 ms over 22 runs, compared by screen capture on one PC). Glass-to-glass delay has not been measured.

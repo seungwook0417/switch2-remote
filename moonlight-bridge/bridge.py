@@ -18,6 +18,9 @@ KEYS = {0x130: "B", 0x131: "A", 0x133: "X", 0x134: "Y", 0x135: "CAPTURE", 0x136:
         0x220: "DPAD_UP", 0x221: "DPAD_DOWN", 0x222: "DPAD_LEFT", 0x223: "DPAD_RIGHT"}
 # Wolf 의 Xbox 가상 패드만 0x133 이 왼쪽(X), 0x134 가 위쪽(Y) 버튼임 (DualSense · Nintendo 는 코드가 곧 위치)
 XBOX_KEYS = {**KEYS, 0x133: "Y", 0x134: "X"}
+# 버튼 재지정 표의 순서(브라우저 app.js 의 MAP 과 같음): 표의 i 번째 = 이 순서 i 번째 자리의 버튼이 보낼 Switch 버튼
+MAP = ["B", "A", "Y", "X", "L", "R", "ZL", "ZR", "MINUS", "PLUS", "LS", "RS",
+       "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "HOME", "CAPTURE"]
 
 PAD_PREFIX, PAD_SUFFIX = "Wolf ", "(virtual) pad"
 TRIGGER_ON = 0.3        # 아날로그 트리거(ABS_Z/RZ)를 ZL/ZR 누름으로 보는 깊이
@@ -48,6 +51,16 @@ def motion_to_pro(val, res):
     return [round(x, 4) for x in (-v(ABS_Z), -v(ABS_X), v(ABS_Y), -v(ABS_RZ), -v(ABS_RX), v(ABS_RY))]
 
 
+def parse_maps(raw):
+    """nxbt 상태의 mlmap {"컨트롤러 번호": 표} → {번호: {자리의 버튼: 보낼 버튼 | None(안 보냄)}}. 모양이 틀린 표는 버림(기본 매핑)."""
+    out = {}
+    for num, table in raw.items() if isinstance(raw, dict) else ():
+        if (num.isascii() and num.isdigit() and isinstance(table, list) and len(table) <= len(MAP)
+                and all(b is None or (isinstance(b, str) and b in MAP) for b in table)):
+            out[int(num)] = dict(zip(MAP, table))
+    return out
+
+
 def turn_target(cur, now, idle, rumbles):
     """차례 따라가기로 넘어갈 자리(없으면 None). rumbles: {자리: (울리기 시작한 때, 마지막으로 울린 때)}.
     그 자리가 울리기 직전(TURN_CONFIRM_SEC)부터 다른 자리(내 자리 포함)도 울렸으면 차례 알림이 아니라 모두에게 가는 연출로 보고 넘어가지 않음."""
@@ -74,6 +87,7 @@ class Pad:
         self.dev, self.name, self.uniq = dev, name, uniq
         self.keymap = XBOX_KEYS if "X-Box" in name else KEYS
         self.combo = False        # 자리 바꾸기 조합을 누르는 중
+        self.remap = {}           # 버튼 재지정(parse_maps 의 표 하나). 자리 바꾸기 조합은 패드의 원래 버튼으로 봄
         self.sync(dict(absinfo), held)
         self.num = None           # 컨트롤러 번호(0 부터): 자리를 정하는 기준
         self.key = None           # 번호를 적어 둘 때 쓰는 장치 이름
@@ -128,6 +142,7 @@ class Pad:
         if hy:
             b.add("DPAD_DOWN" if hy > 0 else "DPAD_UP")
         # evdev 스틱 Y 는 아래가 +, nxbt 는 위가 +
+        b = {self.remap.get(n, n) for n in b} - {None}
         return {"b": sorted(b), "l": [self._stick(ABS_X), -self._stick(ABS_Y)],
                 "r": [self._stick(ABS_RX), -self._stick(ABS_RY)]}
 
@@ -189,6 +204,7 @@ class Bridge:
         self.seq = 0
         self.claimed = None
         self.slots = []                 # nxbt 가 알려 준 자리들(상태 메시지의 slots)
+        self.maps = {}                  # 컨트롤러 번호 → 버튼 재지정 표(상태 메시지의 mlmap: 웹 설정에서 바꾸면 바로 옴)
         self.seat_count = 0             # 지난 scan 때의 자리 수
         self.dev_state = dev_state      # 장치 → (ABS 정보, 눌린 키): 이벤트를 놓쳤을 때 다시 읽음
 
@@ -242,6 +258,7 @@ class Bridge:
             for pad in self.pads.values():
                 pad.seat = None
         for path, pad in self.pads.items():
+            pad.remap = self.maps.get(pad.num, {})
             if pad.seat is None:
                 pad.seat = self.seat_for(pad.num)
                 if pad.seat is not None:
@@ -398,6 +415,9 @@ class Bridge:
             return False
         if isinstance(data.get("slots"), list):
             self.slots = data["slots"]
+            self.maps = parse_maps(data.get("mlmap"))
+            for pad in self.pads.values():
+                pad.remap = self.maps.get(pad.num, {})
         if "lh" in data:
             lo, hi = data["lh"]
             if lo or hi:

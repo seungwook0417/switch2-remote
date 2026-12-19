@@ -2442,6 +2442,7 @@ function connectWs() {
     if (Array.isArray(m.slots)) {
       navMoonlight.hidden = !m.moonlight;
       if (m.moonlight && !mlNow) mlSend({ ml: 'list' }); // 설정 첫 화면의 기기 수
+      renderMlMap(m.mlmap ?? {});
     }
     if (m.ml) renderMoonlight(m.ml);
     if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
@@ -3636,6 +3637,64 @@ mlList.addEventListener('click', (e) => {
 // Moonlight 쪽에서 시작한 요청이 뜨고 페어링이 끝나는 것을 보려면 물어봐야 함: 이 화면을 보는 동안만
 setInterval(() => { if (settingsDlg.open && pageMoonlight.classList.contains('on')) mlSend({ ml: 'list' }); }, 2000);
 window.addEventListener('langchange', () => { mlSig = null; renderMoonlight(); });
+
+// --- Moonlight 버튼 재지정 (관리자): 컨트롤러 번호별 표를 서버가 저장하고 moonlight-bridge 가 적용 ---
+// 표는 패드 재지정(padMap)과 같은 꼴: MAP 순서의 버튼 자리 → 보낼 Switch 버튼. 상태의 mlmap 은 { 번호: 표 }, 없으면 MAP
+const mlPadSel = document.getElementById('mlPadSel');
+const mlMapList = document.getElementById('mlMapList');
+const mlMapSwap = document.getElementById('mlMapSwap');
+let mlMaps = {};
+let mlMapSig = null;
+const mlTable = () => mlMaps[mlPadSel.value] ?? MAP;
+const mlPadButton = (i) => (i === 17 ? t('kbdCapture') : padButtonName({ mapping: 'standard', id: '' }, i));
+function renderMlMap(maps = mlMaps) {
+  mlMaps = maps;
+  const pad = mlPadSel.value || '0';
+  const table = mlMaps[pad] ?? MAP;
+  const sig = `${i18n.getLang()}|${pad}|${table}`;
+  if (sig === mlMapSig) return; // 1초마다 오는 같은 상태로 다시 그리지 않음(열어 둔 선택 상자가 닫히지 않게)
+  mlMapSig = sig;
+  mlPadSel.replaceChildren(...[0, 1, 2, 3].map((n) => new Option(t('mlMapPadN', { n: n + 1 }), n)));
+  mlPadSel.value = pad;
+  const keep = document.activeElement?.dataset?.mlBtn;
+  mlMapList.replaceChildren(...['A', 'B', 'X', 'Y', ...MAP.slice(4)].map((name) => {
+    const row = document.createElement('div');
+    row.className = 'field';
+    const label = document.createElement('label');
+    label.htmlFor = `mlMap_${name}`;
+    label.textContent = remapName(name);
+    const sel = document.createElement('select');
+    sel.id = sel.name = `mlMap_${name}`;
+    sel.dataset.mlBtn = name;
+    sel.append(...MAP.map((_, i) => new Option(mlPadButton(i), i)));
+    sel.value = table.indexOf(name);
+    row.append(label, sel);
+    return row;
+  }));
+  if (keep) mlMapList.querySelector(`[data-ml-btn="${keep}"]`)?.focus();
+  mlMapSwap.setAttribute('aria-pressed', String(table.slice(0, 4).join() === 'A,B,X,Y')); // 아래=A, 오른쪽=B, 왼쪽=X, 위=Y
+}
+function mlMapSend(table) {
+  const custom = table && table.join() !== MAP.join() ? table : null;
+  mlSend({ mlmap: custom, n: Number(mlPadSel.value) });
+  // 답을 기다리지 않고 화면에 먼저 반영(이어서 고쳐도 앞의 변경이 남음). 전송이 안 됐으면 다음 상태가 되돌림
+  renderMlMap({ ...mlMaps, [mlPadSel.value]: custom ?? undefined });
+}
+mlPadSel.addEventListener('change', () => renderMlMap());
+mlMapList.addEventListener('change', (e) => {
+  const name = e.target.dataset.mlBtn;
+  if (!name) return;
+  const m = [...mlTable()];
+  const idx = Number(e.target.value);
+  const old = m.indexOf(name);
+  if (old >= 0) m[old] = m[idx] ?? null; // 그 자리에 있던 버튼과 맞바꿈 (setPadButton 과 같음)
+  m[idx] = name;
+  mlMapSend(m);
+});
+mlMapSwap.addEventListener('click', () => mlMapSend(mlTable().map((b) => FACE_SWAP[b] ?? b))); // 프리셋: A↔B · X↔Y 만 맞바꾸고 나머지는 둠
+document.getElementById('mlMapReset').addEventListener('click', () => mlMapSend(null));
+window.addEventListener('langchange', () => renderMlMap());
+renderMlMap();
 
 startVideo();
 connectWs();
