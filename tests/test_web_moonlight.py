@@ -98,3 +98,47 @@ def test_moonlight_says_what_to_do_when_pairing_does_not_finish(browser, base):
     page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV[:1]}})
     assert page.text_content("#mlMsg") == "Device paired." and not page.evaluate("mlMsg.classList.contains('err')")
     ctx.close()
+
+
+def test_admin_remaps_moonlight_buttons(browser, base):
+    """Moonlight 버튼 재지정: 컨트롤러 번호를 고르고, 프리셋 한 번 · 버튼별 선택(맞바꿈) · 기본값을 서버로 보냄. 표는 상태의 mlmap 을 따름."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 390, "height": 844}, locale="en-US")
+    page.wait_for_timeout(300)
+    st = {**ST, "moonlight": True}
+    page.evaluate(STATUS, st)
+    page.click("#settingsBtn")
+    page.click("#navMoonlight")
+    base_map = page.evaluate("MAP")
+    swap = ["A", "B", "X", "Y", *base_map[4:]]
+    val = "(b) => document.getElementById('mlMap_' + b).selectedOptions[0].text"
+    assert page.text_content('label[for="mlMap_A"]') == "A" and page.evaluate(val, "A") == "○/B"
+    assert page.evaluate(val, "DPAD_UP") == "D-Pad ↑" and page.evaluate(val, "CAPTURE") == "Capture"
+    assert page.evaluate("[...mlPadSel.options].map((o) => o.text)") == [f"Controller {n}" for n in (1, 2, 3, 4)]
+
+    page.evaluate("window.__sent.length = 0")
+    page.click("#mlMapSwap")  # 프리셋: 버튼 한 번
+    assert _sent(page) == [{"mlmap": swap, "n": 0}]
+    assert page.get_attribute("#mlMapSwap", "aria-pressed") == "true" and page.evaluate(val, "A") == "×/A"  # 답을 기다리지 않고 반영
+
+    page.evaluate("window.__sent.length = 0")
+    page.select_option("#mlMap_L", "5")  # L 을 R 자리 버튼으로: R 은 L 자리로 맞바뀜
+    custom = [*swap[:4], "R", "L", *swap[6:]]
+    assert _sent(page) == [{"mlmap": custom, "n": 0}]  # 앞의 변경 위에 얹힘
+    assert page.evaluate(val, "R") == "L1/LB" and page.get_attribute("#mlMapSwap", "aria-pressed") == "true"
+    page.evaluate(STATUS, st)  # 서버에 안 닿았으면 다음 상태가 되돌림
+    assert page.evaluate(val, "R") == "R1/RB" and page.get_attribute("#mlMapSwap", "aria-pressed") == "false"
+    page.evaluate(STATUS, {**st, "mlmap": {"0": custom}})
+    page.evaluate("window.__sent.length = 0")
+    page.click("#mlMapSwap")  # 다시 누르면 글자만 되돌리고 L ↔ R 은 남음
+    assert _sent(page) == [{"mlmap": [*base_map[:4], "R", "L", *base_map[6:]], "n": 0}]
+    page.evaluate(STATUS, {**st, "mlmap": {"0": custom}})
+
+    page.select_option("#mlPadSel", "1")  # 다른 컨트롤러는 따로: 아직 기본값
+    assert page.evaluate(val, "A") == "○/B"
+    page.select_option("#mlPadSel", "0")
+    page.evaluate("window.__sent.length = 0")
+    page.click("#mlMapReset")
+    assert _sent(page) == [{"mlmap": None, "n": 0}]
+    page.evaluate(STATUS, st)
+    assert page.evaluate(val, "A") == "○/B" and page.evaluate(val, "L") == "L1/LB"
+    ctx.close()

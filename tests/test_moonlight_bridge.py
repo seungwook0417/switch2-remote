@@ -100,6 +100,63 @@ def test_xbox_pad_swaps_x_and_y_codes():
     assert p.snapshot()["b"] == ["X", "Y"]
 
 
+def test_remap_table_changes_what_each_button_sends():
+    """버튼 재지정: 표(브라우저 재지정과 같은 꼴)의 i 번째 = MAP i 번째 자리의 버튼이 보낼 Switch 버튼. 트리거 · 방향키도 따름."""
+    swap = ["A", "B", "X", "Y"] + B.MAP[4:]  # Xbox 글자대로
+    swap[B.MAP.index("ZL")], swap[B.MAP.index("DPAD_UP")], swap[B.MAP.index("HOME")] = "DPAD_UP", "ZL", None
+    maps = B.parse_maps({"0": swap, "1": ["A", "B"], "x": swap, "2": ["NOPE"], "3": "A", "4": [["A"]], "5": B.MAP + ["A"], "²": swap})
+    assert sorted(maps) == [0, 1]  # 모양이 틀린 표는 버림(기본 매핑)
+    assert B.parse_maps(None) == B.parse_maps([swap]) == {}
+    p = pad()
+    for code in (0x130, 0x134, 0x13C):  # SOUTH WEST MODE
+        p.feed(B.EV_KEY, code, 1)
+    p.feed(B.EV_ABS, B.ABS_Z, 255)
+    p.feed(B.EV_ABS, B.ABS_HAT0Y, -1)
+    assert p.snapshot()["b"] == ["B", "DPAD_UP", "HOME", "Y", "ZL"]
+    p.remap = maps[0]
+    assert p.snapshot()["b"] == ["A", "DPAD_UP", "X", "ZL"]  # 아래 → A, 왼쪽 → X, 트리거 ↔ 방향키 위, HOME 은 안 보냄
+    p.remap = maps[1]  # 짧은 표: 나머지 자리는 기본값
+    assert p.snapshot()["b"] == ["A", "DPAD_UP", "HOME", "Y", "ZL"]
+
+
+def test_remap_follows_the_controller_number_and_applies_live(tmp_path):
+    """nxbt 상태의 mlmap 은 컨트롤러 번호별: 받는 즉시(다시 시작 없이) 그 번호의 패드에만 적용되고, 지워지면 기본값으로.
+    자리 바꾸기 조합은 패드의 원래 버튼으로 보고, 컨트롤러 번호 기록(pads.json)의 형식은 그대로."""
+    async def run():
+        state = str(tmp_path / "pads.json")
+        inputs = [("/dev/input/event7", DS_NAME, ""), ("/dev/input/event8", DS_NAME, "")]
+        devs = {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}
+        br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path], state=state, boot="b1")
+        br.ws = FakeWs()
+        status = {"slots": [slot(), slot()]}
+        swap = ["A", "B", "X", "Y"] + B.MAP[4:]
+        br.on_message({**status, "mlmap": {"1": swap}})  # 패드가 붙기 전에 온 표
+        await br.scan()
+        p1, p2 = br.pads.values()
+        for p in (p1, p2):
+            p.feed(B.EV_KEY, 0x130, 1)
+        assert (p1.snapshot()["b"], p2.snapshot()["b"]) == (["B"], ["A"])
+        br.on_message({**status, "mlmap": {"0": swap}})
+        assert (p1.snapshot()["b"], p2.snapshot()["b"]) == (["A"], ["B"])
+        br.on_message({"lh": [0, 0], "s": 0})  # 상태가 아닌 메시지는 표를 지우지 않음
+        assert p1.snapshot()["b"] == ["A"]
+        # L ↔ R 을 바꿔도 − + L스틱 + (패드의) R 이 다음 자리
+        lr = list(B.MAP)
+        lr[4], lr[5] = "R", "L"
+        br.on_message({**status, "mlmap": {"0": lr}})
+        p1.feed(B.EV_KEY, 0x130, 0)
+        for code in (0x13A, 0x13D, 0x137):  # SELECT THUMBL TR
+            p1.feed(B.EV_KEY, code, 1)
+        assert br.next_seat(p1, 0.0) == 1 and p1.snapshot()["b"] == []
+        br.on_message(status)  # 웹에서 기본값으로 되돌림
+        assert p1.remap == {} and p2.snapshot()["b"] == ["B"]
+        assert json.loads(Path(state).read_text()) == {"boot": "b1", "nums": {"/dev/input/event7": 0, "/dev/input/event8": 1}}
+        for path in list(br.pads):
+            await br.detach(path)
+
+    asyncio.run(run())
+
+
 def test_state_held_at_attach_is_kept():
     p = pad({**XBOX, B.ABS_HAT0X: (-1, 1, 0, 1)}, held=[0x131, 0x2C0])
     assert p.snapshot()["b"] == ["A", "DPAD_RIGHT"]
