@@ -37,7 +37,7 @@ Open settings from the gear button at the top right. The first screen (home) hol
 
 | Screen | Setting | Behavior / Default |
 |---|---|---|
-| Home | Quality preset | Selects `1080p 60fps · 10Mbps` (default), `1080p 60fps · 6Mbps`, `720p 60fps · 5Mbps`, or `720p 30fps · 2.5Mbps`. Saved in `/config/quality`; restarts `ffmpeg`, causing a 1–3 second video pause |
+| Home | Quality preset | Selects `1080p 60fps · 10Mbps` (default), `1080p 60fps · 6Mbps`, `720p 60fps · 5Mbps`, or `720p 30fps · 2.5Mbps`. Saved in `/config/quality`. With a GPU encoder the picture switches without a pause; with x264 `ffmpeg` restarts and the video pauses 1–3 seconds ([details](configuration.md#changing-quality-without-a-pause)) |
 | Home | Auto quality | Lowers the preset one step on a bad connection and raises it again when the connection recovers. Server-wide setting, applies to every device (default on). See [Auto quality](#auto-quality) |
 | Home | Stats overlay | Shows resolution, FPS, bitrate, decoder, WebRTC RTT, jitter, buffer delay, packet loss, decode/processing/display delay, freezes, dropped frames, NACK, PLI, receive buffer target, input path (`UDP`/`WS`) and RTT, and A/V sync state, updated every 1 second (default off) |
 | Home | Controller Only (Video Off) | Receives no video or audio, so the device works as a pad only while you watch on a TV or PC. Saves battery and data (default off). Saved per browser |
@@ -78,7 +78,7 @@ On by default, and a server-wide setting: there is one encoder, so it applies to
 - **Lowers one step** when video packet loss of 2% or more, or a video round-trip time of 150 ms or more, lasts 15 seconds (the same thresholds as the unstable network mark). A short notice shows on screen. A long round-trip time without loss lowers one step at most.
 - **Raises one step** after 60 seconds without them, never above the preset you picked. If it has to lower again soon after raising, the next raise waits twice as long (up to 8 minutes).
 - **Several viewers:** the device with the worst connection decides. Devices in Controller Only mode or in the background are not counted.
-- Each change restarts `ffmpeg` like a manual preset change (a 1–3 second video pause).
+- Each change works like a manual preset change: no pause with a GPU encoder, a 1–3 second pause with x264.
 
 ### Diagnostics
 

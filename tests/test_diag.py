@@ -178,3 +178,18 @@ def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "BUNDLE_FILE_MAX", 64)
     with zipfile.ZipFile(io.BytesIO(server.bundle_zip(None))) as z:
         assert all(i.file_size <= 64 * 4 for i in z.infolist()) and z.read("nxbt.log").decode().endswith("x\n")
+
+
+def test_video_path_follows_the_quality_only_when_all_presets_are_encoded(tmp_path, monkeypatch):
+    """인코더가 네 화질을 함께 내보낼 때(ladder)만 화질별 주소를 씀. 1080p60 과 화질 하나만 내보낼 때는 switch(Moonlight 가 읽는 주소)."""
+    _env(tmp_path, monkeypatch)
+    monkeypatch.setattr(server, "QUALITY_FILE", tmp_path / "quality")
+    cases = (("1080p60 nv12 on vaapi(iHD) ladder", "720p30", "switch-720p30", True),
+             ("1080p60 nv12 on vaapi(iHD) ladder", "1080p60", "switch", True),
+             ("720p30 nv12 on x264 single", "720p30", "switch", False),
+             ("720p30 nv12 on", "720p30", "switch", False),  # 예전 인코더 이미지가 쓴 상태 파일
+             ("", "720p60", "switch", False))
+    for state, quality, path, ladder in cases:
+        _write(tmp_path / "encoder_state", state)
+        _write(tmp_path / "quality", quality)
+        assert (server.mtx_path(), server.encoder_ladder()) == (path, ladder)

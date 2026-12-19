@@ -45,7 +45,7 @@ FILES = {"": "index.html", "index.html": "index.html", "i18n.js": "i18n.js",
          "manifest.webmanifest": "manifest.webmanifest", "icon.svg": "icon.svg",
          "icon-180.png": "icon-180.png", "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png",
          "apple-touch-icon.png": "icon-180.png"}  # iOS 가 메타 태그 없이도 루트에서 찾는 경로
-WHEP = "http://127.0.0.1:8889/switch/whep"
+WHEP = "http://127.0.0.1:8889/{}/whep"  # {}: mtx_path()
 BUTTONS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "HOME", "CAPTURE",
            "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
 VALID_BUTTONS = BUTTONS | {"LS", "RS"}
@@ -123,8 +123,8 @@ LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "s
 VERSION = "0.6.1"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
 SYS_V4L = Path("/sys/class/video4linux")
 SYS_RFKILL = Path("/sys/class/rfkill")
-ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연 백엔드"
-MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/switch"
+ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연 백엔드 ladder|single"
+MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/{}"
 # shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
 ENC_PROGRESS_PORT = 8990
 LOG_LINE_MAX = 500
@@ -516,6 +516,17 @@ def _write_choice(path, allowed, new, label):
 def read_quality():
     """인코더가 지금 쓰는 프리셋 (자동 조절로 내려가 있을 수 있음)."""
     return _read_choice(QUALITY_FILE, QUALITIES, DEFAULT_QUALITY)
+
+
+def encoder_ladder():
+    """인코더가 네 화질을 함께 내보내는 중인지. 그러면 화질이 바뀌어도 영상이 끊기지 않고, 브라우저가 새 주소로 옮겨 감."""
+    return _sys_text(ENCODER_STATE_FILE).split()[4:5] == ["ladder"]
+
+
+def mtx_path():
+    """지금 화질의 mediamtx 경로. 1080p60 과 인코더가 화질 하나만 내보낼 때는 switch (Moonlight 가 읽는 주소)."""
+    q = read_quality()
+    return f"switch-{q}" if q != QUALITIES[0] and encoder_ladder() else "switch"
 
 
 def read_user_quality():
@@ -1874,6 +1885,7 @@ def status_msg(client_id=None, now=None):
         "mode": s0["mode"],
         "quality": read_user_quality(),
         "qualityNow": read_quality(),  # 자동 조절로 내려가 있으면 quality 와 다름
+        "ladder": encoder_ladder(),  # 참이면 화질이 바뀔 때 브라우저가 새 영상을 먼저 연결한 뒤 바꿈
         "autoq": read_autoq(),
         "lowlat": read_lowlat(),
         "wake": wake_status(),
@@ -2354,10 +2366,11 @@ async def whep(req):
     body = await req.read()
     try:
         s = _get_whep_session()
-        async with s.post(WHEP, data=body,
+        upstream = WHEP.format(mtx_path())
+        async with s.post(upstream, data=body,
                           headers={"Content-Type": "application/sdp"}) as r:
             if who[2] and r.headers.get("Location"):  # 링크로 연 영상 세션: 링크를 지울 때 끊으려고 주소를 기억
-                url = urljoin(WHEP, r.headers["Location"])
+                url = urljoin(upstream, r.headers["Location"])
                 if any(ln["k"] == who[2] and link_live(ln) for ln in links):
                     urls = link_whep.get(who[2], []) + [url]
                     link_whep[who[2]] = urls[-MAX_LINK_VIDEO:]
@@ -2372,9 +2385,9 @@ async def whep(req):
 
 
 async def fetch_mtx_path():
-    """mediamtx API 에서 switch 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None."""
+    """mediamtx API 에서 지금 화질의 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None."""
     try:
-        async with _get_whep_session().get(MTX_PATH_API, timeout=aiohttp.ClientTimeout(total=2)) as r:
+        async with _get_whep_session().get(MTX_PATH_API.format(mtx_path()), timeout=aiohttp.ClientTimeout(total=2)) as r:
             if r.status == 404:  # API 는 살아 있고 경로가 아직 없음(인코더가 안 붙음)
                 return {}
             return await r.json() if r.status == 200 else None

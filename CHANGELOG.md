@@ -18,6 +18,9 @@
 - A gamepad's own gyro now works in the browser: Settings → Motion → Connect gamepad gyro reads the gyro and accelerometer of a DualSense, DualShock 4 or Switch Pro Controller over WebHID (Chrome or Edge on a PC or Mac) and sends them as Pro Controller motion to that gamepad's seat. The gyro's zero point is set whenever the gamepad lies still for a second, so a resting gamepad does not drift. Browsers without WebHID (iPad and iPhone, Firefox, Chrome on Android) hide the button and say why; on an iPad, Moonlight carries the DualSense gyro. Not yet checked with real controllers
 
 ### Encoder
+- Changing the quality no longer pauses the video with a GPU encoder (VAAPI, NVENC). The encoder now encodes all four presets at once, and the browser connects to the new quality before it switches, so the picture does not freeze or go black. Before, every change, by hand or by automatic quality, restarted `ffmpeg` and paused the video for 1–3 seconds. In a local test with synthetic video the longest gap between frames at a change went from 2.2–3.1 s to 50–67 ms
+- The GPU encodes about 2.7 times as many pixels for this. `LADDER=off` goes back to one preset. With x264 (CPU, arm64) it is off by default and a change still pauses the video
+- Moonlight now always reads the 1080p60 stream; the quality setting no longer restarts its picture
 - The encoder no longer needs an Intel GPU. It picks the H.264 encoder by itself at start: Intel or AMD VAAPI (`iHD`, then `radeonsi`), then NVIDIA NVENC, then x264 on the CPU. It encodes a test picture with each and uses the first that works. The encoder log and Settings → Diagnostics show the one in use. `ENCODER=vaapi|nvenc|x264` forces one
 - Quality presets, automatic quality, and low-latency encoding mean the same on every encoder (same resolution, frame rate, bitrate, and buffer)
 - NVIDIA: the compose file has a commented GPU block to uncomment (needs the NVIDIA Container Toolkit)

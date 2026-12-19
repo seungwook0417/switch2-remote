@@ -185,6 +185,7 @@ function restartVideo(delayMs = 0) {
     const old = pc;
     pc = null;
     old.close();
+    old.prev?.close(); // 화질 전환 도중이었으면 보여 주던 예전 연결도
   }
   videoStateKey = 'video_reconnecting';
   if (delayMs > 0) {
@@ -197,30 +198,88 @@ function restartVideo(delayMs = 0) {
   }
 }
 
-async function startVideo() {
+// 화질만 바뀜(인코더가 모든 화질을 함께 내보내는 중): 지금 영상을 보여 주면서 새 화질을 연결하고,
+// 새 영상의 첫 화면이 준비된 뒤 바꿔 화면이 멈추거나 검게 되지 않게 함
+function switchVideo() {
+  const live = pc?.prev ?? pc; // 전환 도중에 또 바뀌면: 연결하던 것은 버리고 보여 주던 것에서 다시
+  if (live?.connectionState !== 'connected' || !live.stream || videoOff) { pc?.retry(); return; }
+  if (live !== pc) pc.close();
+  startVideo(live);
+}
+
+// 트랙의 첫 화면이 디코딩되면 부름 (화면에 붙이지 않은 <video> 로 확인, 5초 안에 안 되면 그냥 진행)
+function whenPicture(track, done) {
+  const probe = document.createElement('video');
+  probe.muted = true;
+  probe.playsInline = true;
+  probe.srcObject = new MediaStream([track]);
+  let called = false;
+  const finish = () => {
+    if (called) return;
+    called = true;
+    clearTimeout(timer);
+    done();
+    probe.srcObject = null;
+  };
+  const timer = setTimeout(finish, 5000);
+  probe.addEventListener('loadeddata', finish);
+  probe.play().catch(() => {});
+}
+
+// prev: 새 영상이 준비될 때까지 계속 보여 줄 지금 연결 (화질 전환). 없으면 처음부터 연결
+async function startVideo(prev = null) {
   clearTimeout(videoRetryTimer);
   videoRetryTimer = null;
   if (accessDenied) { videoStateKey = 'video_denied'; return; }
   // 영상을 여는 길은 여기 하나: 재연결 감시·복귀 처리가 불러도 꺼 둔 동안에는 연결하지 않음
   if (videoOff) { videoStateKey = 'video_off'; return; }
   // 목록을 기다리는 동안 다른 시도가 끼어들지 못하게 자리를 먼저 잡음 (pc 가 바뀌면 이 시도는 버림)
-  const turn = { close() {}, retry() {} };
+  const turn = { close() {}, retry() {}, prev };
   pc = turn;
   const servers = await getIceServers();
   if (pc !== turn) return;
   const me = newPeer(servers);
   pc = me;
-  const unsync = avUnsync;
-  const stream = new MediaStream();
-  let audioStream = null;
+  me.prev = prev;
+  const unsync = me.unsync = prev ? prev.unsync : avUnsync;
+  const stream = me.stream = prev ? prev.stream : new MediaStream();
+  let audioStream = me.audioStream = prev ? prev.audioStream : null;
+  const fresh = []; // 화질 전환: 새 트랙을 모아 두었다가 첫 화면이 준비되면 한꺼번에 바꿈
   // 빈 MediaStream 을 load 전에 srcObject 에 미리 할당하면 Chromium 에서 <audio> readyState=0 이 풀리지 않아
   // 문서 load 이벤트(탭 로딩 스피너)가 영구 지연되므로 첫 트랙 수신 시점에 srcObject 를 연결
-  if (video.srcObject) video.srcObject = null;
-  if (audio) {
+  if (!prev && video.srcObject) video.srcObject = null;
+  if (!prev && audio) {
     if (audio.srcObject) audio.srcObject = null;
     audio.muted = video.muted;
     audio.volume = video.volume;
   }
+  const attach = (track) => {
+    if (unsync && audio && track.kind === 'audio') {
+      if (!audioStream) {
+        audioStream = me.audioStream = new MediaStream([track]);
+        audio.srcObject = audioStream;
+      } else {
+        audioStream.addTrack(track);
+      }
+      if (document.body.classList.contains('playing')) audio.play().catch(() => {});
+    } else {
+      stream.addTrack(track);
+      if (video.srcObject !== stream) {
+        video.srcObject = stream;
+        if (document.body.classList.contains('playing')) video.play().catch(() => {});
+      }
+    }
+  };
+  const swap = () => {
+    if (pc !== me || !me.prev) return;
+    // 같은 MediaStream 에 새 트랙을 넣고 예전 트랙을 빼면 <video> 가 다시 시작하지 않고 이어서 그림
+    const olds = [...stream.getTracks(), ...(audioStream?.getTracks() ?? [])];
+    fresh.forEach(attach);
+    for (const old of olds) { stream.removeTrack(old); audioStream?.removeTrack(old); }
+    me.prev = null;
+    prev.close();
+    videoStateKey = `video_${me.connectionState}`;
+  };
   me.addTransceiver('video', { direction: 'recvonly' });
   me.addTransceiver('audio', { direction: 'recvonly' });
   me.ontrack = (e) => {
@@ -232,27 +291,22 @@ async function startVideo() {
       if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = 0; // 지연 최소화 (지원 브라우저만)
       if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = 0; // Chromium 계열 재생 버퍼 최소화
     }
-    if (unsync && audio && e.track.kind === 'audio') {
-      if (!audioStream) {
-        audioStream = new MediaStream([e.track]);
-        audio.srcObject = audioStream;
-      } else {
-        audioStream.addTrack(e.track);
-      }
-      if (document.body.classList.contains('playing')) audio.play().catch(() => {});
-    } else {
-      stream.addTrack(e.track);
-      if (video.srcObject !== stream) {
-        video.srcObject = stream;
-        if (document.body.classList.contains('playing')) video.play().catch(() => {});
-      }
-    }
+    if (!me.prev) { attach(e.track); return; }
+    fresh.push(e.track);
+    if (e.track.kind === 'video') whenPicture(e.track, swap);
   };
-  const retry = () => { if (pc !== me) return; restartVideo(2000); };
+  const retry = () => {
+    if (pc !== me) return;
+    if (!me.prev) { restartVideo(2000); return; }
+    // 새 화질 연결 실패: 보여 주던 영상은 그대로 두고 조금 뒤 다시 시도
+    pc = me.prev;
+    me.close();
+    videoRetryTimer = setTimeout(switchVideo, 2000);
+  };
   me.retry = retry;
   me.onconnectionstatechange = () => {
     const s = me.connectionState;
-    videoStateKey = s === 'new' ? 'video_connecting' : `video_${s}`;
+    if (!me.prev) videoStateKey = s === 'new' ? 'video_connecting' : `video_${s}`;
     if (s === 'failed' || s === 'disconnected') retry();
   };
   try {
@@ -1601,9 +1655,7 @@ qualitySel.addEventListener('change', () => {
     qualitySel.value = quality ?? '1080p60';
     return;
   }
-  ws.send(JSON.stringify({ quality: qualitySel.value }));
-  // 인코더 재시작 직후 새 스트림에 바로 붙도록 한 번 재연결 유도
-  pc?.retry();
+  ws.send(JSON.stringify({ quality: qualitySel.value })); // 영상은 서버가 qualityNow 를 알릴 때 옮김 (다른 기기와 같은 길)
 });
 
 // 자동 화질 조절: 서버가 모든 시청 기기의 보고(checkNet)를 보고 프리셋을 내리고 올림. 스위치는 서버 설정이라 모든 기기에 같이 적용
@@ -2466,7 +2518,8 @@ function connectWs() {
       qualityNow = m.qualityNow;
       syncAutoqUi();
       if (!first) {
-        pc?.retry(); // 인코더가 다시 시작함: 멈춤 감지(3초)를 기다리지 않고 새 스트림에 붙음
+        // ladder: 인코더가 모든 화질을 함께 내보내는 중이라 끊김 없이 옮겨 감. 아니면 인코더가 다시 시작하므로 바로 다시 연결
+        if (m.ladder) switchVideo(); else pc?.retry();
         // 자동으로 바뀐 경우만 알림 (직접 고른 프리셋으로 바뀐 것은 알리지 않음)
         if (!picked) showSlotToast(t('toastAutoq', { q: qualityLabel(qualityNow) }), 3000);
       }

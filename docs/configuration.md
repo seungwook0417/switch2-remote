@@ -11,6 +11,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
 | `ENCODER` | `encoder` | `auto` | H.264 encoder: `auto` (VAAPI → NVENC → x264, the first that works), or force `vaapi`, `nvenc`, or `x264`. See [Video Encoder](#video-encoder) |
+| `LADDER` | `encoder` | `auto` | Encode all four quality presets at once so a quality change does not pause the video: `auto` (with VAAPI or NVENC), `on` (also with x264), `off`. See [Changing quality without a pause](#changing-quality-without-a-pause) |
 | `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | DRM render node for VAAPI encoding (Intel, AMD) |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
@@ -63,6 +64,16 @@ The NVIDIA block in the compose file:
             - driver: nvidia
               capabilities: [gpu, video]
 ```
+
+### Changing quality without a pause
+
+With a GPU encoder (VAAPI or NVENC) the `encoder` service encodes all four quality presets at the same time and sends each to its own address in `mediamtx`. When the quality changes, by hand or by automatic quality, `ffmpeg` keeps running: the browser connects to the new quality first, waits for its first picture, and only then switches, so the picture does not freeze or go black. The new quality shows about a second after the change.
+
+- **Cost:** the GPU encodes about 2.7 times as many pixels as before (two 1080p60 streams, 720p60, and 720p30). On the tested Intel UHD 630 a 60-second run of the four encodes kept full speed (60 fps, 1.01x) next to the running service.
+- **x264 (CPU, arm64):** four encodes are too much for a CPU, so only the current preset is encoded and a quality change restarts `ffmpeg` as before (a 1–3 second pause). `LADDER=on` turns it on anyway, for a fast CPU.
+- **Turn it off:** `LADDER=off`. The encoder also falls back to one preset by itself when the test encode of all four fails at start (for example an NVIDIA driver that limits the number of encodes).
+- **Moonlight** reads the 1080p60 stream, which no longer changes with the quality setting.
+- Changing **Low-latency encoding** still restarts `ffmpeg`.
 
 ## HTTPS (Optional)
 
@@ -169,7 +180,7 @@ One gamepad can play several seats: hold − + left stick click and press L / R 
 - **Buttons:** by position (the bottom button is B) until you change it. An admin remaps them per Moonlight controller number under **Settings → Moonlight Pairing → Button remapping**: pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. The table is saved on the server (`switch2-remote.json` in the `bt` volume) and `moonlight-bridge` applies it within a second, with no restart. The seat shortcut (− + left stick click, L / R) keeps using the gamepad's own buttons. Capture works only if the gamepad shows up as a Nintendo type.
 - **Access:** PIN pairing per device instead of an address or a link. There is no watch-only mode.
 - **Motion:** the gyro of a gamepad that Moonlight reports with motion sensors, such as a DualSense. Experimental: the axes are not yet checked with a real controller.
-- **Video:** it depends on the **Video codec** you pick in the Moonlight app. With **H.264**, `wolf` sends the encoder's H.264 as it is, with no second encode: less delay, no second quality loss, and less GPU load. In return, the resolution, frame rate, and bitrate are those of the quality preset in Settings (Moonlight's own values are ignored, and a change of preset or auto quality reaches Moonlight too), and after packet loss that error correction cannot repair the picture can freeze until the next keyframe, up to 2 seconds. With **HEVC** or **AV1**, `wolf` decodes the picture and encodes it again as before: Moonlight's resolution and bitrate apply, lost frames recover at once, and the quality preset is the upper limit. Moonlight's automatic setting usually picks HEVC, so choose H.264 yourself to skip the second encode, and go back to HEVC on a network that drops packets. HEVC and AV1 depend on the GPU and are not tested. In our one test on a LAN (made with the second encode), Moonlight showed the picture 40 to 58 ms earlier than the browser (median 55 ms over 22 runs, compared by screen capture on one PC). Glass-to-glass delay has not been measured.
+- **Video:** it depends on the **Video codec** you pick in the Moonlight app. With **H.264**, `wolf` sends the encoder's H.264 as it is, with no second encode: less delay, no second quality loss, and less GPU load. In return, the resolution, frame rate, and bitrate are those of the stream `wolf` reads (Moonlight's own values are ignored): always 1080p60 at 10 Mbps when the encoder sends all presets at once (GPU encoders, see [Changing quality without a pause](#changing-quality-without-a-pause)), otherwise the quality preset in Settings, and then a change of preset or auto quality reaches Moonlight too, and after packet loss that error correction cannot repair the picture can freeze until the next keyframe, up to 2 seconds. With **HEVC** or **AV1**, `wolf` decodes the picture and encodes it again as before: Moonlight's resolution and bitrate apply, lost frames recover at once, and the stream `wolf` reads is the upper limit. Moonlight's automatic setting usually picks HEVC, so choose H.264 yourself to skip the second encode, and go back to HEVC on a network that drops packets. HEVC and AV1 depend on the GPU and are not tested. In our one test on a LAN (made with the second encode), Moonlight showed the picture 40 to 58 ms earlier than the browser (median 55 ms over 22 runs, compared by screen capture on one PC). Glass-to-glass delay has not been measured.
 
 ### If it does not work
 

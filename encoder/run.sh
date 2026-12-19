@@ -1,7 +1,9 @@
 #!/bin/sh
 # /config/quality · /config/lowlat 설정을 감시하며 H.264(VAAPI · NVENC · x264) + Opus RTSP 인코더(ffmpeg)를 관리
+# 시험용: TEST_SOURCE=1 이면 캡처보드 대신 합성 영상 · 소리를 인코딩 (CAPTURE_FORMAT 을 정해 캡처 시험을 건너뜀)
 # 테스트용: sh run.sh args <vaapi|nvenc|x264> <프리셋> <on|off> → 영상 인코더 인자를 한 줄에 하나씩 출력하고 끝
 #          sh run.sh probe → 백엔드를 고른 결과만 출력하고 끝
+#          sh run.sh outputs <백엔드> <on|off> <프리셋…> → 출력별 인자(-map … 주소)를 한 줄에 하나씩 출력하고 끝
 VIDEO_DEVICE=${VIDEO_DEVICE:-/dev/video0}
 AUDIO_DEVICE=${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
 VAAPI_DEVICE=${VAAPI_DEVICE:-/dev/dri/renderD128}
@@ -10,6 +12,9 @@ ENCODER=${ENCODER:-auto}
 VA_DRIVERS=${LIBVA_DRIVER_NAME:-iHD radeonsi}   # 직접 정하지 않으면 Intel → AMD 순서로 시도
 BACKEND=x264
 BACKEND_LABEL=x264
+ALL_PRESETS="1080p60 1080p60-low 720p60 720p30"
+LADDER=${LADDER:-auto}   # auto: GPU 인코더면 네 화질을 함께 내보냄(화질을 바꿔도 ffmpeg 를 다시 띄우지 않음) | on | off
+LADDER_ON=0
 QUALITY_FILE=/config/quality
 LOWLAT_FILE=/config/lowlat
 CAPTURE_CACHE_FILE=/config/capture_format_detected
@@ -173,7 +178,7 @@ enc_args() {  # <백엔드> <프리셋> <저지연> → 영상 인코더 인자 
       # nv12 입력은 format=nv12 가 변환 없이 통과, yuyv422/mjpeg 는 NV12 로 변환 후 VAAPI 업로드
       vf="format=nv12,hwupload"
       if [ "$h" -eq 720 ]; then vf="$vf,scale_vaapi=w=1280:h=720"; fi
-      printf '%s\n' -vaapi_device "$VAAPI_DEVICE" -vf "$vf" -c:v h264_vaapi
+      printf '%s\n' -vf "$vf" -c:v h264_vaapi
       if [ "$3" = "on" ]; then printf '%s\n' -async_depth 1 -rc_mode CBR -bufsize "$buf"; fi
       ;;
     nvenc)
@@ -199,16 +204,61 @@ if [ "$1" = "args" ]; then
   exit 0
 fi
 
-probe_backend() {  # 합성 영상 10프레임을 실제로 인코딩해 봄 (캡처 장치 · mediamtx 와 무관하게 백엔드만 확인)
+out_args() {  # <백엔드> <저지연> <null|rtsp> <프리셋…> → 프리셋마다 출력 하나 (한 줄에 하나)
+  ob=$1; oll=$2; osink=$3
+  shift 3
+  # VAAPI 장치는 출력마다가 아니라 한 번만 (같은 이름으로 두 번 만들면 ffmpeg 가 거부)
+  if [ "$ob" = "vaapi" ]; then printf '%s\n' -vaapi_device "$VAAPI_DEVICE"; fi
+  for op in "$@"; do
+    printf '%s\n' -map 0:v
+    enc_args "$ob" "$op" "$oll"
+    if [ "$osink" = "null" ]; then
+      printf '%s\n' -f null -
+    else
+      # 1080p60 은 늘 switch (Moonlight 가 읽는 주소). 함께 내보내는 나머지 화질은 switch-<프리셋>
+      opath=switch
+      if [ "$#" -gt 1 ] && [ "$op" != "1080p60" ]; then opath="switch-$op"; fi
+      printf '%s\n' -map 1:a -c:a libopus -b:a 128k -application lowdelay -frame_duration 10 \
+        -flush_packets 1 -max_delay 0 -f rtsp -rtsp_transport tcp "rtsp://127.0.0.1:8554/$opath"
+    fi
+  done
+}
+
+if [ "$1" = "outputs" ]; then
+  shift
+  ob=$1; oll=$2
+  shift 2
+  out_args "$ob" "$oll" rtsp "$@"
+  exit 0
+fi
+
+probe_backend() {  # <백엔드> <프리셋…>: 합성 영상 0.2초(12프레임)를 실제로 인코딩해 봄 (캡처 장치 · mediamtx 와 무관)
   tmo=
   if command -v timeout >/dev/null 2>&1; then tmo="timeout 20"; fi
+  pb=$1
+  shift
   old_ifs=$IFS
   IFS='
 '
-  set -- $(enc_args "$1" 1080p60 off)
+  set -- $(out_args "$pb" off null "$@")
   IFS=$old_ifs
   $tmo ffmpeg -hide_banner -loglevel error -nostats \
-    -f lavfi -i testsrc=size=1920x1080:rate=60 -frames:v 10 "$@" -f null - >/dev/null 2>&1
+    -t 0.2 -f lavfi -i testsrc=size=1920x1080:rate=60 "$@" >/dev/null 2>&1
+}
+
+resolve_ladder() {  # GPU 인코더가 네 화질을 한꺼번에 인코딩할 수 있으면 켬 (CPU 인코딩은 감당 못 하므로 늘 하나만)
+  LADDER_ON=0
+  case "$LADDER:$BACKEND" in
+    off:*) return 0 ;;
+    on:*|*:vaapi|*:nvenc) ;;   # on: CPU(x264)에서도 시도
+    *) return 0 ;;
+  esac
+  if probe_backend "$BACKEND" $ALL_PRESETS; then
+    LADDER_ON=1
+    echo "encoder: all presets at once ($ALL_PRESETS): quality changes without a restart"
+  else
+    echo "encoder: $BACKEND_LABEL cannot encode all presets at once, quality changes restart ffmpeg"
+  fi
 }
 
 resolve_encoder() {
@@ -227,10 +277,11 @@ resolve_encoder() {
         export LIBVA_DRIVER_NAME="$d"
         label="vaapi($d)"
       fi
-      if probe_backend "$b"; then
+      if probe_backend "$b" 1080p60; then
         BACKEND=$b
         BACKEND_LABEL=$label
         echo "encoder: backend $label (ENCODER=$req)"
+        resolve_ladder
         return 0
       fi
       echo "encoder: backend $label not usable"
@@ -243,6 +294,7 @@ resolve_encoder() {
     label="vaapi($LIBVA_DRIVER_NAME)"
   fi
   BACKEND_LABEL=$label
+  LADDER_ON=0
   echo "encoder: no backend passed the test encode, using $label anyway"
 }
 
@@ -251,34 +303,42 @@ if [ "$1" = "probe" ]; then  # 테스트용: 백엔드만 고르고 끝
   exit 0
 fi
 
+write_state() {  # 진단 화면 · 영상 주소 선택용: "프리셋 캡처포맷 저지연 백엔드 ladder|single"
+  mode=single
+  if [ "$LADDER_ON" -eq 1 ]; then mode=ladder; fi
+  echo "$1 $CAPT_FMT $2 $BACKEND_LABEL $mode" > /config/encoder_state 2>/dev/null || true
+}
+
 start_ffmpeg() {
   preset=$1
   lowlat=$2
 
   # 진행 정보(frame=…)는 nxbt 브리지의 진단 화면이 받음. 받는 쪽이 없어도 UDP 라 영향 없음
-  set -- \
-    -hide_banner -loglevel warning -progress udp://127.0.0.1:8990 \
-    -fflags nobuffer -thread_queue_size 64
-  if [ "$CAPT_FMT" = "mjpeg" ]; then
-    set -- "$@" -flags low_delay
+  set -- -hide_banner -loglevel warning -progress udp://127.0.0.1:8990
+  if [ -n "$TEST_SOURCE" ]; then
+    # 시험용: 캡처보드 없이 합성 영상(프레임 번호가 보이는 testsrc) · 소리를 실시간 속도로
+    set -- "$@" -re -f lavfi -i testsrc=size=1920x1080:rate=60 -re -f lavfi -i sine=frequency=440:sample_rate=48000
+  else
+    set -- "$@" -fflags nobuffer -thread_queue_size 64
+    if [ "$CAPT_FMT" = "mjpeg" ]; then
+      set -- "$@" -flags low_delay
+    fi
+    set -- "$@" \
+      -f v4l2 -input_format "$CAPT_FMT" -video_size 1920x1080 -framerate 60 -i "$VIDEO_DEVICE" \
+      -fflags nobuffer -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE"
   fi
-  set -- "$@" \
-    -f v4l2 -input_format "$CAPT_FMT" -video_size 1920x1080 -framerate 60 -i "$VIDEO_DEVICE" \
-    -fflags nobuffer -thread_queue_size 64 -f alsa -ac 2 -ar 48000 -i "$AUDIO_DEVICE"
+  presets=$preset
+  if [ "$LADDER_ON" -eq 1 ]; then presets=$ALL_PRESETS; fi
   old_ifs=$IFS
   IFS='
 '
-  set -- "$@" $(enc_args "$BACKEND" "$preset" "$lowlat")
+  set -- "$@" $(IFS=$old_ifs; out_args "$BACKEND" "$lowlat" rtsp $presets)
   IFS=$old_ifs
-  set -- "$@" \
-    -c:a libopus -b:a 128k -application lowdelay -frame_duration 10 \
-    -flush_packets 1 -max_delay 0 \
-    -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/switch
 
   LAST_LOWLAT=$lowlat
   START_TS=$(date +%s)
-  echo "encoder: $preset ($BACKEND_LABEL, fmt=$CAPT_FMT, lowlat=$lowlat)"
-  echo "$preset $CAPT_FMT $lowlat $BACKEND_LABEL" > /config/encoder_state 2>/dev/null || true  # 진단 화면용
+  echo "encoder: $presets ($BACKEND_LABEL, fmt=$CAPT_FMT, lowlat=$lowlat)"
+  write_state "$preset" "$lowlat"
   : > "$FFMPEG_LOG" 2>/dev/null || true
   if [ -w "$FFMPEG_LOG" ]; then
     ffmpeg "$@" 2>>"$FFMPEG_LOG" &
@@ -324,7 +384,11 @@ while true; do
   sleep 1
   NEXT_Q=$(read_quality)
   NEXT_LL=$(read_lowlat)
-  if [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
+  if [ "$LADDER_ON" -eq 1 ] && [ "$NEXT_LL" = "$CUR_LL" ] && [ "$NEXT_Q" != "$CUR_Q" ] && is_alive "$PID"; then
+    # 네 화질을 이미 내보내는 중: 다시 띄우지 않고 지금 화질만 알림 (브라우저가 새 주소로 옮겨 감)
+    CUR_Q=$NEXT_Q
+    write_state "$CUR_Q" "$LAST_LOWLAT"
+  elif [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
     echo "encoder: config $CUR_Q/$CUR_LL -> $NEXT_Q/$NEXT_LL"
     LOWLAT_FALLBACK=0
     LOWLAT_TRIED_FALLBACK=0
