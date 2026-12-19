@@ -73,10 +73,12 @@ function parsePadMotion(kind, reportId, dv, cal = PS_CAL_DEFAULT) {
 }
 
 // 자이로 0점: 1초 동안 모든 축이 거의 그대로면(패드를 내려놓음) 그 평균을 0점으로 삼아 뺌 → 가만히 두면 드리프트가 없음
-const GYRO_STILL_DPS = 1.5, GYRO_STILL_MS = 1000, GYRO_BIAS_MAX_DPS = 10;
-const newGyroBias = () => ({ bias: [0, 0, 0], sum: [0, 0, 0], min: [0, 0, 0], max: [0, 0, 0], n: 0, t0: 0 });
+const GYRO_STILL_DPS = 1.5, GYRO_STILL_MS = 1000, GYRO_BIAS_MAX_DPS = 10, GYRO_GAP_MS = 100;
+const newGyroBias = () => ({ bias: [0, 0, 0], sum: [0, 0, 0], min: [0, 0, 0], max: [0, 0, 0], n: 0, t0: 0, last: 0 });
 function gyroBiasStep(st, g, now) {
-  if (st.n && [0, 1, 2].some((i) => Math.max(st.max[i], g[i]) - Math.min(st.min[i], g[i]) > GYRO_STILL_DPS)) st.n = 0;
+  // 리포트가 끊겼다 이어지면(블루투스 끊김 · 숨은 탭) 그 사이는 가만히 있었다고 보지 않음
+  if (st.n && (now - st.last > GYRO_GAP_MS || [0, 1, 2].some((i) => Math.max(st.max[i], g[i]) - Math.min(st.min[i], g[i]) > GYRO_STILL_DPS))) st.n = 0;
+  st.last = now;
   if (!st.n) {
     st.sum = [0, 0, 0];
     st.min = [...g];
@@ -103,5 +105,7 @@ function padMotionGamepad(dev, devs, pads) {
   const same = (d) => d.vendorId === dev.vendorId && d.productId === dev.productId;
   const hex = (n) => n.toString(16).padStart(4, '0');
   const re = new RegExp(`vendor:\\s*${hex(dev.vendorId)}\\s+product:\\s*${hex(dev.productId)}`, 'i');
-  return pads.filter((g) => re.test(g.id))[devs.filter(same).indexOf(dev)] ?? null;
+  const mine = devs.filter(same), theirs = pads.filter((g) => re.test(g.id));
+  // 같은 모델 중 아직 버튼을 안 눌러 안 보이는 패드가 있으면 순서를 믿을 수 없음: 다 보일 때까지 짝짓지 않음
+  return mine.length === theirs.length ? theirs[mine.indexOf(dev)] ?? null : null;
 }

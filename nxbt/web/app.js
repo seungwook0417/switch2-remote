@@ -2737,7 +2737,7 @@ function stopMotion({ sendRest = true } = {}) {
   const was = motionOn;
   motionOn = false;
   window.removeEventListener('devicemotion', handleDeviceMotion);
-  stopMotionSendLoop();
+  syncMotionSendLoop(); // 게임패드 자이로가 켜져 있으면 전송은 계속 돎
   motionZero = null;
   rawMotionSample = null;
   latestMotionSample = null;
@@ -2833,6 +2833,7 @@ async function openHidPad(dev) {
     hidPads.delete(dev);
     return;
   }
+  if (hidPads.get(dev) !== st) return; // 여는 사이에 뽑혔거나 끊기를 누름
   dev.oninputreport = (e) => {
     const m = parsePadMotion(kind, e.reportId, e.data, st.cal);
     const now = performance.now();
@@ -2877,9 +2878,9 @@ function sendPadMotion() {
     const m = roundMotionSample([...st.a, st.g[0] / st.n, st.g[1] / st.n, st.g[2] / st.n]);
     st.g = [0, 0, 0];
     st.n = 0;
-    // 버튼을 아직 안 눌러 Gamepad API 에 안 보이는 패드: 하나뿐이면 이 기기의 자리로, 여럿이면 자리를 알 때까지 안 보냄
+    // 버튼을 아직 안 눌러 Gamepad API 에 안 보이는 패드: 이 기기에 패드가 그것 하나뿐일 때만 이 기기의 자리로, 아니면 자리를 알 때까지 안 보냄
     const gp = padMotionGamepad(dev, devs, pads);
-    if (!gp && devs.length > 1) continue;
+    if (!gp && (devs.length > 1 || pads.length > 1)) continue;
     sendMotionFrame(m, { fresh: true, sid: getSourceSlot(gp ? gpKey(gp) : barSourceKey(pads)) });
   }
 }

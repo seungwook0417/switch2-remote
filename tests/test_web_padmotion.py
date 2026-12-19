@@ -87,6 +87,7 @@ def test_gyro_zero_point_follows_a_still_pad_only(browser, base):
       const still = feed(300, (i) => [3 + (i % 2) * 0.1, -2, 1]);                 // 1.2초 가만히: 0점이 잡힘
       const moving = feed(300, (i) => [3 + 50 * Math.sin(i / 10), -2, 1]);        // 움직이는 동안 0점은 그대로
       const turning = feed(600, () => [30, -2, 1]);                               // 고르게 도는 것은 0점이 아님
+      t += 2000; feed(1, () => [6, 0, 0]); t += 1500; feed(1, () => [6.5, 0, 0]); // 끊겼다 이어진 두 값으로는 0점을 잡지 않음
       return { still, bias: st.bias, moving, turning }; }""")
     assert out["still"] == pytest.approx([0, 0, 0], abs=0.1)
     assert out["bias"] == pytest.approx([3.05, -2, 1], abs=0.01)
@@ -120,6 +121,18 @@ def test_each_pads_gyro_goes_to_that_pads_seat(browser, base):
     page.evaluate("window.__sent.length = 0")
     page.wait_for_timeout(400)
     assert _motion(page) == [], "리포트가 끊기면 보내지 않음(서버가 0.3초 뒤 정지 자세로 돌림)"
+
+    # 폰 기울여 조작을 켰다 꺼도 게임패드 자이로 전송은 멈추지 않음
+    page.evaluate("startMotion(); stopMotion(); window.__sent.length = 0")
+    page.evaluate("""async (bytes) => { for (let i = 0; i < 5; i++) { window.__report(window.__pick[1], 0x01, bytes);
+      await new Promise((r) => setTimeout(r, 16)); } }""", report(63, 15, (0, 0, 0), (0, 8192, 0)))
+    assert [m for m in _motion(page) if m["m"][2] == 1 and m["s"] == 1]
+
+    # 같은 모델 두 개 중 하나만 Gamepad API 에 보이면 어느 쪽인지 알 수 없어 보내지 않음
+    page.evaluate("window.__unplug(0); window.__sent.length = 0")
+    page.evaluate("""async (bytes) => { for (let i = 0; i < 5; i++) { window.__report(window.__pick[1], 0x01, bytes);
+      await new Promise((r) => setTimeout(r, 16)); } }""", report(63, 15, (0, 0, 0), (0, 8192, 0)))
+    assert [m for m in _motion(page) if m["m"][2] == 1] == []
 
     page.click("#padMotionOffBtn")
     assert page.evaluate("window.__forgot") == 2 and not page.is_visible("#padMotionOffBtn")
