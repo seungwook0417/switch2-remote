@@ -19,17 +19,17 @@ jobs:
       matrix:
         image: [nxbt, encoder, moonlight-bridge]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # org.opencontainers.image.source 등 OCI 라벨도 여기서 붙어 패키지가 저장소에 연결됨
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
           tags: |
@@ -38,7 +38,7 @@ jobs:
           # 저장소는 MIT, nxbt/hd_rumble.py 만 GPL-2.0-only (nxbt 이미지에 들어감)
           labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
       # amd64 만: 인코더가 Intel VAAPI 를 쓰고 nxbt 이미지의 intel-media-va-driver 는 arm64 패키지가 없음
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.image }}
           platforms: linux/amd64
