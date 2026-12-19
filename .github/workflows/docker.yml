@@ -19,18 +19,18 @@ jobs:
       matrix:
         image: [nxbt, encoder, moonlight-bridge]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3   # arm64 는 에뮬레이션으로 빌드
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4   # arm64 는 에뮬레이션으로 빌드
+      - uses: docker/setup-buildx-action@v4
       - if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # org.opencontainers.image.source 등 OCI 라벨도 여기서 붙어 패키지가 저장소에 연결됨
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
           tags: |
@@ -40,7 +40,7 @@ jobs:
           labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
       # GPU 가 없는 러너: VAAPI · NVENC 시험 인코딩이 실패하고 x264 로 넘어가는지 실제 이미지로 확인 (올리기 전에)
       - if: matrix.image == 'encoder'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./encoder
           load: true
@@ -52,7 +52,7 @@ jobs:
           # 네 화질을 함께 인코딩하는 시험 (x264 는 기본이 꺼짐이라 켜서 확인)
           docker run --rm -e LADDER=on encoder:ci probe | tee /dev/stderr | grep -q '^encoder: all presets at once'
       # arm64 에서 인코더는 x264 로 동작 (Wolf 이미지는 amd64 만 있어 Moonlight 프로필은 amd64 전용)
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.image }}
           platforms: linux/amd64,linux/arm64
