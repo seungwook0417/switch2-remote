@@ -57,7 +57,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
 - **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
-- **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
+- **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings or press the HOME and Capture Buttons. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
 - **Play away from home**: works over Tailscale, or without it by forwarding a port or using a STUN/TURN server (`ICE_URL`, `PUBLIC_HOST`). See [Remote access](#remote-access).
 - **Moonlight, if you prefer an app**: one line in `.env` adds a Moonlight host next to the browser, and the native [Moonlight](https://moonlight-stream.org) apps connect with PIN pairing. See [Play with Moonlight](#play-with-moonlight).
 - **Stats and Diagnostics**: a stats overlay, plus a Diagnostics screen that checks every part of the setup and shows delay in ms.

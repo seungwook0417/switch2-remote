@@ -43,6 +43,8 @@
   /* 관전 · 자리 링크로 들어온 화면: 쓸 수 없는 것을 숨김 (서버도 같은 요청을 거절함) */
   body:is([data-role="watch"], [data-role="seat"]) :is([data-admin], #navSlots, #seatBar),
   body[data-role="watch"] [data-play] { display: none !important; }
+  /* 자리 링크: HOME · 캡처는 관리자만 (서버가 입력에서 뺌) */
+  body[data-role="seat"] #tp :is([data-btn="HOME"], [data-btn="CAPTURE"]), body:not([data-role="seat"]) .guest-note { display: none !important; }
   #netWarn[hidden] { display: none; }
   #netWarn::before { content: ""; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
   #start { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; min-block-size: 44px; min-inline-size: 44px;
@@ -680,6 +682,7 @@
       <input id="kbdOpt" type="checkbox" switch checked>
     </label>
     <!-- 주로 폰·태블릿에서 쓰므로 PC 키 표는 접어 둠 -->
+    <p class="slot-hint guest-note" data-i18n="guestKeysNote">HOME과 캡처 버튼은 관리자만 누를 수 있습니다.</p>
     <details class="keymap-wrap">
     <summary id="kbdMapSummary" data-i18n="kbdMapCaption">PC 키보드 키 매핑 보기</summary>
     <div class="keyfig" tabindex="0">
@@ -1100,6 +1103,7 @@
       </div>
       <input id="tpOpacityOpt" type="range" min="20" max="100" step="1" value="60" aria-valuetext="60%">
     </div>
+    <p class="slot-hint guest-note" data-i18n="guestKeysNote">HOME과 캡처 버튼은 관리자만 누를 수 있습니다.</p>
     <button id="tpEditBtn" type="button" class="action-btn" data-i18n="tpEdit" aria-describedby="tpEditHint">버튼 배치 편집</button>
     <p id="tpEditHint" class="slot-hint" data-i18n="tpEditHint">버튼과 스틱을 끌어 옮기고, 눌러서 숨기거나 다시 보이게 합니다. 키보드로는 Tab으로 고르고 화살표로 옮기고 Enter로 숨깁니다. 가로와 세로 배치는 이 기기에 따로 저장됩니다.</p>
 </dialog>

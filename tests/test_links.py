@@ -95,6 +95,21 @@ def test_seat_link_plays_only_its_seat(env):
     assert server.apply_client_input(9, {**PRESS, "s": 1}, who=("seat", 1, "deleted-link-token")) is False
 
 
+def test_seat_link_cannot_press_home_or_capture(env):
+    """자리 링크의 입력에서 HOME · CAPTURE 만 빠지고(같이 누른 버튼은 그대로), 관리자는 그대로."""
+    fake, _, seat1 = env
+    both = {"b": ["A", "HOME", "CAPTURE"], "l": [0, 0], "r": [0, 0], "s": 1}
+    _run_ws([both], _req(k=seat1))  # WebSocket
+    pkt = fake.sent[0][1]  # 그 뒤 패킷은 접속이 끊길 때의 중립 입력
+    assert pkt["A"] is True and not pkt["HOME"] and not pkt["CAPTURE"]
+    assert server.apply_client_input(9, {**both, "b": ["HOME"]}, who=("seat", 1, seat1)) is True  # DataChannel
+    assert not any(b in inp["b"] for inp, _ in server.inputs.values() for b in server.ADMIN_BUTTONS)
+    n = len(fake.sent)
+    _run_ws([both], _req(k="s3cret"))
+    pkt = fake.sent[n][1]
+    assert pkt["A"] is True and pkt["HOME"] is True and pkt["CAPTURE"] is True
+
+
 def test_whep_ice_for_any_link_diag_admin_only(env, monkeypatch):
     _, watch, seat1 = env
     deleted = []

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Seat links can no longer press the HOME and Capture Buttons; only the admin can. The server drops those two buttons from a seat link's input over WebSocket and DataChannel and passes the rest, and the on-screen controller hides them on a seat link. Installs without `TOKEN` and Moonlight are unchanged
+
 ### Added
 - Share links can expire: pick 1 hour, 24 hours, 7 days, or Never (the default) when creating a watch or seat link. The list shows the time left. At the expiry time the server deletes the link, refuses its token on `/ws`, `/whep`, and `/ice`, and disconnects everyone using it. The server's clock decides; links created before have no expiry
 - Diagnostics → Download Log Bundle (admin only): one zip with the diagnostics JSON, the `nxbt` server's recent log (the last 2000 lines, kept in memory), and the encoder, mediamtx, and Moonlight state that `nxbt` can see. Tokens, TURN address and credentials, MAC addresses, the page's host name, and public IPs are hidden. No new container permission: for other containers use `docker compose logs <service>`

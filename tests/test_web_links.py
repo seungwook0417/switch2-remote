@@ -43,6 +43,12 @@ def test_seat_link_screen_is_fixed_to_its_seat(browser, base):
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "seat", "own": 1, "wake": WAKE})
     page.wait_for_timeout(100)
     assert page.evaluate(SHOWN, "#seatBar, #wakeBtn, #seatDlg") == [] and page.is_visible("#tpToggle")
+    # HOME · 캡처는 관리자만: 터치 버튼이 없고 안내가 보임 (관리자 화면에서는 반대)
+    hidden = "[...document.querySelectorAll('.guest-note, #tp [data-btn=HOME], #tp [data-btn=CAPTURE]')].map((e) => getComputedStyle(e).display === 'none')"
+    assert page.evaluate(hidden) == [False, False, True, True]
+    page.evaluate("document.body.dataset.role = 'admin'")
+    assert page.evaluate(hidden) == [True, True, False, False]
+    page.evaluate("document.body.dataset.role = 'seat'")
     assert {"seat": [1]} in _sent(page)
     page.evaluate("window.__sent.length = 0")
     page.keyboard.down("Enter")
