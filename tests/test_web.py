@@ -481,8 +481,8 @@ def test_stats_overlay_segment_percentiles(browser, base):
     cleared = page.evaluate("setStatsEnabled(false, false); [Object.keys(segSamples).length, renderDiag().some((r) => r.key === 'latSeg')]")
     ctx.close()
     assert pct[0] != pct[0] and pct[1:] == [7, 2, 4, 50, 95, 3] and off == 0  # 값이 없으면 NaN
-    # 왕복 10~40 ms, 지터 2~8 ms, 버퍼 20 · 60 · 100 · 140 ms(구간 평균), 디코드는 못 잼, 입력은 60초 넘은 900 ms 를 버림, 드롭 3×3
-    assert lines[-2] == "60초 p50/p95 ms · 왕복 20/40 · 지터 4.0/8.0 · 버퍼 60/140 · 디코드 — · 입력 왕복 8.0/8.0 · 드롭 9"
+    # 왕복 10~40 ms, 지터 2~8 ms, 버퍼 60 · 100 · 140 ms(구간 평균, 첫 값은 뺌), 디코드는 못 잼, 입력은 60초 넘은 900 ms 를 버림, 드롭 3×3
+    assert lines[-2] == "60초 p50/p95 ms · 왕복 20/40 · 지터 4.0/8.0 · 버퍼 100/140 · 디코드 — · 입력 왕복 8.0/8.0 · 드롭 9"
     assert lines[-1] == "캡처 · 인코딩 구간은 포함 안 됨" and row == lines[-2] and cleared == [0, False]
 
 

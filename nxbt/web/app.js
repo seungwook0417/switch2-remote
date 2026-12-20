@@ -2001,9 +2001,11 @@ async function sampleStats() {
     const procMs = intervalAvgMs(same, v.totalProcessingDelay, v.framesDecoded, prevStats?.procDelay, prevStats?.framesDecoded);
     segPush('rtt', vrttMs);
     segPush('jitter', v.jitter * 1000);
-    segPush('buf', bufMs);
-    segPush('dec', decMs);
-    if (same) segPush('drop', v.framesDropped - prevStats.dropped); // 이 1초 동안 버린 프레임
+    if (same) { // 첫 값은 연결 뒤 전체 평균이라 60초 창에 넣지 않음
+      segPush('buf', bufMs);
+      segPush('dec', decMs);
+      segPush('drop', Math.max(0, v.framesDropped - prevStats.dropped)); // 이 1초 동안 버린 프레임
+    }
     prevStats = {
       pc: curPc,
       ts: v.timestamp,
