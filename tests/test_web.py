@@ -462,7 +462,7 @@ def test_diagnostics_latency_rows(browser, base):
 
 def test_stats_overlay_segment_percentiles(browser, base):
     """구간별 지연: 60초 창의 p50/p95, 브라우저가 주지 않는 값은 "—", 오버레이를 끄면 모은 값도 버림."""
-    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 844, "height": 390})
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 844, "height": 390}, locale="ko-KR")
     pct = page.evaluate("""[percentile([], 50), percentile([7], 95), percentile([4, 1, 3, 2], 50), percentile([4, 1, 3, 2], 95),
       percentile(Array.from({ length: 100 }, (_, i) => 100 - i), 50), percentile(Array.from({ length: 100 }, (_, i) => 100 - i), 95),
       percentile([NaN, 9, undefined, 3], 50)]""")
