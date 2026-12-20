@@ -460,6 +460,32 @@ def test_diagnostics_latency_rows(browser, base):
     assert "영상 지연: 49 ms" in report and "입력 지연 (서버까지): 6 ms" in report
 
 
+def test_stats_overlay_segment_percentiles(browser, base):
+    """구간별 지연: 60초 창의 p50/p95, 브라우저가 주지 않는 값은 "—", 오버레이를 끄면 모은 값도 버림."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": 844, "height": 390})
+    pct = page.evaluate("""[percentile([], 50), percentile([7], 95), percentile([4, 1, 3, 2], 50), percentile([4, 1, 3, 2], 95),
+      percentile(Array.from({ length: 100 }, (_, i) => 100 - i), 50), percentile(Array.from({ length: 100 }, (_, i) => 100 - i), 95),
+      percentile([NaN, 9, undefined, 3], 50)]""")
+    off = page.evaluate("segPush('rtt', 5); Object.keys(segSamples).length")  # 꺼져 있으면 모으지 않음
+    page.evaluate("""async () => { setStatsEnabled(true, false); clearInterval(statsTimer);
+      const st = (n) => new Map([['v', { type: 'inbound-rtp', kind: 'video', timestamp: n * 1000, jitter: 0.002 * n, framesDropped: 3 * n,
+          jitterBufferDelay: 0.02 * n * n, jitterBufferEmittedCount: n }],  // totalDecodeTime 없음 (Safari · Firefox 처럼)
+        ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.01 * n }]]);
+      for (let n = 1; n <= 4; n++) { pc = { connectionState: 'connected', getStats: async () => st(n), close() {} }; prevStats && (prevStats.pc = pc); await sampleStats(); }
+      segSamples.input = [{ t: performance.now(), v: 8 }, { t: performance.now() - 61000, v: 900 }]; renderStats(); }""")
+    lines = page.evaluate("document.getElementById('stats').textContent.split(String.fromCharCode(10))")
+    page.click("#settingsBtn")
+    page.click('[data-page="pageDiag"]')
+    page.wait_for_selector("#diagList [data-key=latSeg]")
+    row = page.evaluate("document.querySelector('[data-key=latSeg] .diag-val').textContent")
+    cleared = page.evaluate("setStatsEnabled(false, false); [Object.keys(segSamples).length, renderDiag().some((r) => r.key === 'latSeg')]")
+    ctx.close()
+    assert pct[0] != pct[0] and pct[1:] == [7, 2, 4, 50, 95, 3] and off == 0  # 값이 없으면 NaN
+    # 왕복 10~40 ms, 지터 2~8 ms, 버퍼 20 · 60 · 100 · 140 ms(구간 평균), 디코드는 못 잼, 입력은 60초 넘은 900 ms 를 버림, 드롭 3×3
+    assert lines[-2] == "60초 p50/p95 ms · 왕복 20/40 · 지터 4.0/8.0 · 버퍼 60/140 · 디코드 — · 입력 왕복 8.0/8.0 · 드롭 9"
+    assert lines[-1] == "캡처 · 인코딩 구간은 포함 안 됨" and row == lines[-2] and cleared == [0, False]
+
+
 def test_diagnostics_copy_hides_private_values(browser, base):
     """복사한 글에는 주소 · IP · MAC · 토큰이 없어야 함. 클립보드를 못 쓰면(평문 http) 글을 보여 줘 직접 복사하게 함."""
     leaky = {**DIAG_OK, "capture": {"devices": ["Cam 192.0.2.7 aa:bb:cc:dd:ee:ff fd7a:115c:a1e0::1234 tok3n-secret"], "format": "nv12"}}

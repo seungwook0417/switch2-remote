@@ -1851,6 +1851,37 @@ let rvfcId = null;
 let rvfcSum = 0;
 let rvfcCount = 0;
 
+// --- 구간별 지연: 통계 오버레이가 켜져 있는 동안 1초마다 모은 값의 최근 60초 p50 · p95 ---
+// 캡처 · 인코딩 구간은 브라우저가 잴 수 없어 빠짐 (docs/latency.md)
+const SEG_WINDOW_MS = 60000;
+let segSamples = {}; // 구간 이름 → [{ t, v }]
+function percentile(values, p) { // 가장 가까운 순위 방식. 값이 없으면 NaN
+  const s = values.filter(Number.isFinite).sort((a, b) => a - b);
+  return s.length ? s[Math.max(0, Math.ceil((p / 100) * s.length) - 1)] : NaN;
+}
+console.assert(Number.isNaN(percentile([], 50)) && percentile([5], 95) === 5 && percentile([3, 1, NaN, 2, 4], 50) === 2, 'percentile: empty, one, median');
+function segPush(key, v, now = performance.now()) {
+  if (statsOn && Number.isFinite(v)) (segSamples[key] ??= []).push({ t: now, v });
+}
+function segValues(key, now = performance.now()) {
+  const kept = (segSamples[key] ?? []).filter((s) => now - s.t <= SEG_WINDOW_MS);
+  segSamples[key] = kept;
+  return kept.map((s) => s.v);
+}
+// 'p50/p95' 글. 이 브라우저가 주지 않는 값(또는 아직 못 잰 값)은 '—'
+function segText(key, now) {
+  const vals = segValues(key, now);
+  const f = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+  return vals.length ? `${f(percentile(vals, 50))}/${f(percentile(vals, 95))}` : '—';
+}
+function segVars(now = performance.now()) {
+  const drops = segValues('drop', now);
+  return {
+    rtt: segText('rtt', now), jitter: segText('jitter', now), buf: segText('buf', now), dec: segText('dec', now),
+    input: segText('input', now), drop: drops.length ? drops.reduce((a, b) => a + b, 0) : '—',
+  };
+}
+
 function stopRvfc() {
   if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
     try { video.cancelVideoFrameCallback(rvfcId); } catch {}
@@ -1891,6 +1922,7 @@ function handlePong(m) {
     const rtt = performance.now() - m.pong;
     if (rtt >= 0 && rtt < 10000) {
       inputRtt = rtt;
+      segPush('input', rtt);
       renderStats();
     }
   }
@@ -1927,6 +1959,8 @@ function renderStats() {
     t('statsLine3', lastStats),
     t('statsLine5', { ...lastStats, jbuf: jbufMs(), net }),
     t('statsLine4', { path, rtt, avSync }),
+    t('statsLine6', segVars()),
+    t('statsLine7'),
   ].join('\n');
 }
 
@@ -1965,6 +1999,11 @@ async function sampleStats() {
     const bufMs = intervalAvgMs(same, v.jitterBufferDelay, v.jitterBufferEmittedCount, prevStats?.jbDelay, prevStats?.jbCount);
     const decMs = intervalAvgMs(same, v.totalDecodeTime, v.framesDecoded, prevStats?.decodeTime, prevStats?.framesDecoded);
     const procMs = intervalAvgMs(same, v.totalProcessingDelay, v.framesDecoded, prevStats?.procDelay, prevStats?.framesDecoded);
+    segPush('rtt', vrttMs);
+    segPush('jitter', v.jitter * 1000);
+    segPush('buf', bufMs);
+    segPush('dec', decMs);
+    if (same) segPush('drop', v.framesDropped - prevStats.dropped); // 이 1초 동안 버린 프레임
     prevStats = {
       pc: curPc,
       ts: v.timestamp,
@@ -1974,6 +2013,7 @@ async function sampleStats() {
       decodeTime: v.totalDecodeTime,
       procDelay: v.totalProcessingDelay,
       framesDecoded: v.framesDecoded,
+      dropped: v.framesDropped,
     };
     const w = v.frameWidth || video.videoWidth;
     const h = v.frameHeight || video.videoHeight;
@@ -2041,6 +2081,7 @@ function setStatsEnabled(on, save = true) {
   clearInterval(statsTimer);
   statsTimer = null;
   prevStats = null;
+  segSamples = {}; // 끄면 모은 값도 버림
   stopRvfc();
   if (statsOn) {
     startRvfc();
@@ -3522,6 +3563,7 @@ function diagRows(d) {
   const sharp = window.sharpenTiming?.();
   if (sharp) add('sharpen', 'ok', t('diagSharpen', sharp));
   if (Number.isFinite(inputRtt)) add('latInput', 'ok', `${Math.round(inputRtt / 2)} ms`);
+  if (statsOn) add('latSeg', 'ok', t('statsLine6', segVars())); // 통계 오버레이와 같은 숫자 ("진단 내용 복사"에도 들어감)
   if (d) add('ice', 'ok', d.ice ? d.ice.toUpperCase() : t('diagIceNone'));
   if (d) add('version', 'ok', d.version);
   return rows;
