@@ -118,6 +118,8 @@ ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 # 링크(관전 · 자리)로 들어온 접속이 보낼 수 있는 WS 키: 이 밖의 키가 하나라도 있으면 그 메시지를 버림.
 # 허용 목록이라 관리자용 키를 새로 더해도 여기 넣지 않는 한 링크에는 닫혀 있음
 LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
+# 자리 링크의 입력에서 빼는 버튼: 본체 메뉴 · 게임 종료 · 캡처는 관리자만 (메시지는 버리지 않고 이 버튼만 뺌)
+ADMIN_BUTTONS = frozenset(("HOME", "CAPTURE"))
 
 # 진단 화면(/diag): 실행 중인 서비스가 남긴 상태만 읽는다 (장치를 열거나 서비스를 멈추지 않음)
 VERSION = "0.6.1"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compose.py 가 어긋남을 잡음)
@@ -1424,6 +1426,8 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
     if not has_pad and not has_m and not has_shake:
         parse_input(data)
     inp = parse_input(data) if has_pad else None
+    if inp and who[0] != "admin":
+        inp["b"] = [b for b in inp["b"] if b not in ADMIN_BUTTONS]
     seq = parse_seq(data)
     m_val = parse_imu(data["m"]) if has_m else None
     shake_val = parse_shake(data["shake"]) if has_shake else None

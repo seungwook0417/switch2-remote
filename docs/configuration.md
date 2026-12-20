@@ -222,10 +222,11 @@ The token above gives full control: input on every seat, settings, pairing. To l
 | Link | Can do | Cannot do |
 |---|---|---|
 | **Watch** | Video and sound | Send any input, take a seat, change settings |
-| **Play Seat N** | Video and sound, input on seat N only | Input on other seats, change settings |
+| **Play Seat N** | Video and sound, input on seat N only | Input on other seats, the HOME and Capture Buttons, change settings |
 
 - Only someone who opened the page with `TOKEN` (the admin) can create, copy, and delete links. Each link gets its own random token: `http://<server-ip>:8080/?k=<link token>`.
 - The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
+- Only the admin can press the HOME and Capture Buttons. On a seat link the server drops those two buttons from the input (touch, keyboard, and gamepad alike) and passes the rest, so a friend cannot leave the game, open the console menu, or take screenshots. The on-screen controller does not show them.
 - A link can expire: pick **1 hour**, **24 hours**, **7 days**, or **Never** (the default) when you create it. The list shows the time left. At the expiry time the server deletes the link and disconnects everyone using it, the same way as **Delete**. The time is counted on the server's clock, so keep the host's clock right. Links created before this option have no expiry.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.
 - A link is stored in the friend's browser like the admin token. Do not open a link in the browser you use as admin: it replaces the stored admin token, and you would have to open your admin address again.
