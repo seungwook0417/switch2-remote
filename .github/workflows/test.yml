@@ -24,6 +24,7 @@ jobs:
       - name: 테스트 도구 설치
         run: |
           pip install pytest playwright aiohttp==3.14.5   # aiohttp: nxbt/requirements.txt 와 같은 버전
+          pip install --no-deps nxbt==0.1.4   # nxbt 패치 FD 누수 테스트용 (Dockerfile 과 같은 버전, 의존성 없이)
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg   # x264 프리셋을 실제로 인코딩해 봄
           playwright install --with-deps chromium
       # 서버 테스트는 가짜 nxbt 로, 웹 UI 테스트는 Chromium 으로, 여러 기기 테스트는 둘을 붙여서 돈다

@@ -5,6 +5,9 @@
 ### Changed
 - Seat links can no longer press the HOME and Capture Buttons; only the admin can. The server drops those two buttons from a seat link's input over WebSocket and DataChannel and passes the rest, and the on-screen controller hides them on a seat link. Installs without `TOKEN` and Moonlight are unchanged
 
+### Fixed
+- `nxbt` no longer crashes with "Too many open files" after hours of retrying a sleeping Switch. Each retry recreates the controller, and `nxbt` kept about 4 file descriptors of every removed controller open, so after about 130 retries (10 hours) the server died and the controller disconnected. Removed controllers now release them
+
 ### Added
 - Stats overlay: two more lines show where the delay comes from, as the p50 and p95 of the last 60 seconds per segment (video round trip, jitter, receive buffer, decode, input round trip) and the frames dropped in that time. Sampled once a second only while the overlay is on. Values a browser does not report show `—`. Capture and encoding are not included. With the overlay on, Diagnostics and Copy Diagnostics show the same line. What each segment means and where to look when it is high: [Measuring latency](docs/latency.md)
 - Share links can expire: pick 1 hour, 24 hours, 7 days, or Never (the default) when creating a watch or seat link. The list shows the time left. At the expiry time the server deletes the link, refuses its token on `/ws`, `/whep`, and `/ice`, and disconnects everyone using it. The server's clock decides; links created before have no expiry
