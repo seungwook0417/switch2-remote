@@ -50,7 +50,10 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 D-Bus 연결을 동시에 쓰지 않게)
  && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
  && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \
- && grep -q '_children\[index\]\.join(5)' $f && python -m py_compile $f \
+ # 제거한 자리의 Process(sentinel·상태 프록시 소켓)와 명령 Queue(파이프 2개)를 닫음: 안 닫으면 재생성마다 FD 가 4개씩 쌓여 EMFILE 로 죽음
+ # 5초 안에 안 끝난 프로세스는 close() 가 ValueError 를 내므로 그대로 둠 (shutdown 때 다시 terminate)
+ && sed -i 's/^        self\._children\[index\]\.join(5)$/&\n        if self._children[index].exitcode is not None: self._children.pop(index).close()\n        self._controller_queues.pop(index).close()/' $f \
+ && grep -q '_children\[index\]\.join(5)' $f && grep -q '_controller_queues\.pop(index)\.close()' $f && python -m py_compile $f \
  # protocol.py 패치:
  # - 진동 켜기(0x48) ACK 0x82 → 0x80 (joycontrol 준수)
  # - IMU 감도 설정(0x41) 서브커맨드 ACK 0x80 0x41 추가
