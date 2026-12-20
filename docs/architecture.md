@@ -66,6 +66,7 @@ Enable **Settings → Stats overlay** to view live browser-side measurements upd
 - Line 3: decode time, processing delay, display delay (`requestVideoFrameCallback` `expectedDisplayTime - receiveTime`)
 - Line 4: freezes, dropped frames, NACK and PLI counts, receive buffer target and network type (Wi-Fi / cellular)
 - Line 5: input transport (`UDP` or `WS`), input RTT (ping/pong over active input channel), A/V sync (`Off` / `On`)
+- Lines 6–7: p50/p95 of the last 60 seconds per segment (RTT, jitter, buffer, decode, input RTT) and frames dropped in that time; capture and encoding are not included. See [Measuring latency](latency.md#where-the-delay-comes-from-p50-and-p95-per-segment)
 
 **Settings → Diagnostics** sums the main parts into one video delay line and one input delay line. What they mean, what they leave out, and how to measure glass-to-glass delay with a slow-motion camera are in [Measuring latency](latency.md).
 

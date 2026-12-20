@@ -406,6 +406,8 @@
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
     /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats는 켠 사람만 보므로 제자리) */
     body.tp-on #topActions { top: calc(100vw * 9 / 16 + 4px); }
+    /* 위쪽 버튼이 영상 아래로 내려가 비는 폭을 통계 오버레이가 씀: 줄이 덜 접혀 영상을 덜 가림 (자리 바가 위에 있는 여러 자리 화면은 그대로) */
+    body.tp-on:not(.multi-slot) #hud { max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
     body.tp-on #status, body.tp-on.playing #status { position: fixed; top: calc(100vw * 9 / 16 + 4px); left: max(12px, env(safe-area-inset-left));
                          max-width: calc(100vw - 204px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
                          background: none; opacity: .7; }

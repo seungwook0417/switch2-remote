@@ -19,6 +19,31 @@ Open **Settings → Diagnostics**. Two lines show delay, updated every 2 seconds
 
 The first reading averages over the whole connection; later readings average the last 2 seconds. A line is left out while it cannot be measured, for example the video line in Controller Only mode. Both lines are part of **Copy Diagnostics**.
 
+### Where the delay comes from: p50 and p95 per segment
+
+Turn on **Settings → Stats overlay**. Its last two lines show each segment's median (p50) and 95th percentile (p95) over the last 60 seconds, in ms:
+
+```
+60 s p50/p95 ms · RTT 15/34 · Jitter 3.3/11 · Buffer 24/50 · Decode 4.2/7.7 · Input RTT 7.3/17 · Dropped 3
+Capture and encoding are not included
+```
+
+p50 is the usual value. p95 is the value that the worst 5% of the seconds go above: a p95 far above p50 means spikes, which you feel as stutter.
+
+| Segment | What it measures | When it is high, look at |
+|---|---|---|
+| **RTT** | Round trip of the video connection (`currentRoundTripTime` of the selected candidate pair) | The network between your device and the server: Wi-Fi signal, cellular, a VPN, or a relay. Diagnostics shows the ICE server type |
+| **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high, set **Receive buffer** to `40 ms` |
+| **Buffer** | Time frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount`) | It follows jitter and the **Receive buffer** target. Far above the target means the network is uneven. Check that **Disable A/V sync** is on |
+| **Decode** | Time to decode one frame (`totalDecodeTime / framesDecoded`) | Your device. Pick a lower quality preset and close other apps. Line 1 of the overlay names the decoder in use |
+| **Input RTT** | Round trip of a ping over the input path (the whole round trip, not half) | The same network as RTT. If it is far above RTT, line 5 probably shows `WS`: UDP is blocked and input goes over WebSocket |
+| **Dropped** | Frames the browser dropped in the 60 seconds (`framesDropped`). A count, not ms | Your device cannot keep up: pick a lower quality preset |
+
+- One sample per second while the overlay is on and the tab is visible. Turning the overlay off stops collecting and discards the samples.
+- `—` means the browser does not report that value (Safari and Firefox leave some out) or nothing has been measured yet.
+- Capture and encoding on the server are not included: the browser cannot measure them.
+- While the overlay is on, **Settings → Diagnostics** shows the same line as **Delay by segment**, and **Copy Diagnostics** includes it. **Download Log Bundle** does not: the server builds it and never sees the browser's numbers.
+
 ### What these values leave out
 
 The browser cannot see these parts, so they are **not** in the numbers above:
