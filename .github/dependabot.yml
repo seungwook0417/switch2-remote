@@ -25,3 +25,7 @@ updates:
     groups:
       pip:
         patterns: ["*"]
+    ignore:
+      # pyee 14+ 는 Python 3.12 필요. nxbt 이미지를 3.12 로 올릴 때 이 규칙을 지울 것
+      - dependency-name: pyee
+        update-types: ["version-update:semver-major"]
