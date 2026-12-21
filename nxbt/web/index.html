@@ -370,8 +370,8 @@
     .seat-pick-card:hover { border-color: #4af; background: #222a33; }
   }
   /* --- 화면 컨트롤러 --- */
-  /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 약 125u 폭이라 화면 폭/135를 넘지 않게 */
-  #tp { --tp-scale: 1; --tp-opacity: .6; --u: calc(min(1vmin, 100vw / 135) * var(--tp-scale, 1)); display: none; position: fixed; inset: 0; z-index: 1;
+  /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 128u + 여백 6u 라 화면 폭/140 을 넘지 않게 (가운데 6u 이상 띄움) */
+  #tp { --tp-scale: 1; --tp-opacity: .6; --u: calc(min(1vmin, 100vw / 140) * var(--tp-scale, 1)); display: none; position: fixed; inset: 0; z-index: 1;
         flex-direction: column; justify-content: space-between;
         /* 위쪽은 상태줄·도구 버튼 아래로 */
         padding: max(calc(var(--u) * 3), calc(56px + env(safe-area-inset-top, 0px))) max(calc(var(--u) * 3), env(safe-area-inset-right)) max(calc(var(--u) * 3), env(safe-area-inset-bottom)) max(calc(var(--u) * 3), env(safe-area-inset-left));
@@ -387,22 +387,23 @@
                font: 600 calc(var(--u) * 4) / 1 system-ui, sans-serif; }
   #tp .sl button, #tp .sr button { width: calc(var(--u) * 15); height: calc(var(--u) * 8); border-radius: calc(var(--u) * 3); }
   #tp .mid button { width: calc(var(--u) * 8); height: calc(var(--u) * 8); font-size: calc(var(--u) * 3.6); }
-  #tp .mid .tp-shake { width: auto; min-width: calc(var(--u) * 11); padding: 0 calc(var(--u) * 2.2); border-radius: calc(var(--u) * 4); font-size: calc(var(--u) * 3.1); white-space: nowrap; }
+  #tp .tp-shake svg { width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); vertical-align: middle; }
   #tp button.on, #tp .dpad.u > .u, #tp .dpad.d > .d, #tp .dpad.l > .l, #tp .dpad.r > .r { background: rgb(255 255 255 / .45); }
   #tp .stick { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; display: grid; place-items: center;
                border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .07); }
   #tp .knob { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: 50%; background: rgb(255 255 255 / .35); }
-  #tp .dpad { width: calc(var(--u) * 26); height: calc(var(--u) * 26); display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
-  #tp .dpad > span { border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .12); }
+  /* 방향키 칸은 ABXY 버튼과 같은 크기·간격·테두리 → 왼쪽 묶음(스틱+방향키)과 오른쪽 묶음(ABXY+스틱)이 같은 64u 로 대칭 */
+  #tp .dpad { display: grid; grid-template: repeat(3, calc(var(--u) * 11)) / repeat(3, calc(var(--u) * 11)); gap: calc(var(--u) * 1); }
+  #tp .dpad > span { border: 1px solid rgb(255 255 255 / .35); background: rgb(255 255 255 / .12); border-radius: calc(var(--u) * 3); }
   #tp .dpad > .u { grid-area: 1 / 2; } #tp .dpad > .l { grid-area: 2 / 1; } #tp .dpad > .r { grid-area: 2 / 3; }
-  #tp .dpad > .d { grid-area: 3 / 2; } #tp .dpad > .c { grid-area: 2 / 2; border: 0; }
+  #tp .dpad > .d { grid-area: 3 / 2; } #tp .dpad > .c { grid-area: 2 / 2; visibility: hidden; }
   #tp .abxy { display: grid; grid-template-areas: ". x ." "y . a" ". b ."; gap: calc(var(--u) * 1); }
   #tp .abxy [data-btn="X"] { grid-area: x; } #tp .abxy [data-btn="Y"] { grid-area: y; }
   #tp .abxy [data-btn="A"] { grid-area: a; } #tp .abxy [data-btn="B"] { grid-area: b; }
   /* 폴드 안쪽 화면처럼 정사각형에 가까우면: 영상은 위, 컨트롤러는 영상 아래 여백에 (겹치지 않음) */
   @media (max-aspect-ratio: 4/3) {
     body.tp-on :is(video, #sharpCanvas) { bottom: auto; height: calc(100vw * 9 / 16); }
-    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 140, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16);
                      padding-top: calc(var(--u) * 3); justify-content: space-evenly; opacity: 1; }
     /* 도구 버튼·상태 줄도 영상 밖으로: 영상 바로 아래 한 줄 (통계 오버레이 #stats는 켠 사람만 보므로 제자리) */
     body.tp-on #topActions { top: calc(100vw * 9 / 16 + 4px); }
@@ -411,13 +412,14 @@
     body.tp-on #status, body.tp-on.playing #status { position: fixed; top: calc(100vw * 9 / 16 + 4px); left: max(12px, env(safe-area-inset-left));
                          max-width: calc(100vw - 204px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
                          background: none; opacity: .7; }
-    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16 - 52px) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16 + 52px); }
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 140, (100vh - 100vw * 9 / 16 - 52px) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16 + 52px); }
   }
   /* 폴드 안쪽 화면: 세로 여유가 없는 대신 방향키와 ABXY 사이가 비므로 버튼은 그 틈에 세로로, 상태는 컨트롤러 위 여백에 한 줄 */
   @media (max-aspect-ratio: 4/3) and (min-aspect-ratio: 27/25) and (min-width: 700px) {
-    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16); }
-    /* 틈은 화면 가운데보다 왼쪽(왼쪽 묶음 55u, 오른쪽 64u)이라 47% */
-    body.tp-on #topActions { top: auto; right: auto; left: 47%; translate: -50% 0; bottom: max(12px, env(safe-area-inset-bottom)); flex-direction: column; }
+    body.tp-on #tp, body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 140, (100vh - 100vw * 9 / 16) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16); }
+    /* 도구 버튼은 가운데 틈에 가로 한 줄, 아래 줄(높이 35u) 세로 가운데: space-evenly 라 그 가운데는 바닥에서 높이/3 + 25u/6 (u 는 크기 100% 기준) */
+    body.tp-on #topActions { top: auto; right: auto; left: 50%; translate: -50% 50%;
+                             bottom: calc((100vh - 100vw * 9 / 16) / 3 + min(1vmin, 100vw / 140, (100vh - 100vw * 9 / 16) / 54) * 25 / 6); }
     body.tp-on #status, body.tp-on.playing #status { top: calc(100vw * 9 / 16); left: 0; right: 0; max-width: none; padding: 0 12px; font-size: 11px; line-height: 15px;
                          text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
@@ -436,7 +438,7 @@
     /* 자리가 여럿이면 상태 글이 길어짐: 세 줄까지만 */
     body.multi-slot.tp-on #status, body.multi-slot.tp-on.playing #status { top: calc(100vw * 9 / 16 + 62px); padding-block: 0;
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-    body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 135, (100vh - 100vw * 9 / 16 - 114px) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16 + 114px); }
+    body.multi-slot.tp-on #tp { --u: calc(min(1vmin, 100vw / 140, (100vh - 100vw * 9 / 16 - 114px) / 54) * var(--tp-scale, 1)); top: calc(100vw * 9 / 16 + 114px); }
   }
   body.playing.chrome-idle:not(.tp-on) #seatBar:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
   @media (min-aspect-ratio: 4/3), (min-aspect-ratio: 27/25) and (min-width: 700px) {
@@ -1163,7 +1165,7 @@
   <div class="mid">
     <button type="button" tabindex="-1" data-btn="MINUS">−</button>
     <button type="button" tabindex="-1" data-btn="CAPTURE">●</button>
-    <button type="button" tabindex="-1" class="tp-shake" data-action="shake" data-i18n="tpShake">흔들기</button>
+    <button type="button" tabindex="-1" class="tp-shake" data-action="shake" data-i18n-aria="tpShake" aria-label="흔들기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 8.5c-1.3 2.3-1.3 4.7 0 7M20 8.5c1.3 2.3 1.3 4.7 0 7"/></svg></button>
     <button type="button" tabindex="-1" data-btn="HOME">⌂</button>
     <button type="button" tabindex="-1" data-btn="PLUS">+</button>
   </div>
