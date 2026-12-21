@@ -5,7 +5,7 @@ from pathlib import Path
 REPO = Path(sys.argv[1])
 GH = "https://github.com/seungwook0417/switch2-remote"
 WIKI = GH + "/wiki"
-REL = GH + "/releases/tag/v0.6.1"
+REL = GH + "/releases/tag/v0.7.0"
 
 KEYS = [  # code, key label, target, en, ko
     ("KeyW", "W", "LS up", "Left stick up", "왼쪽 스틱 위"),
@@ -69,7 +69,7 @@ T = {
   nav=[("#install", "Install"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub")],
   h1="One Switch 2, played from anywhere",
   lead="A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
-  cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.6.1", REL),
+  cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.7.0", REL),
   meta="Open source (MIT) · English and Korean UI · x86-64 Linux host with Docker",
   demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
   hero="", scene_alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone's on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.",
@@ -108,11 +108,11 @@ T = {
   inst_h="Running in four steps",
   inst_intro='Everything below is on one x86-64 Linux host with Docker Compose. The <a href="' + WIKI + '/Installation">Installation guide</a> has every detail.',
   steps=[("1. Connect the hardware", "Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel iGPU encodes in hardware.", "", "fig-hardware"),
-         ("2. Get two files", "The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.6.1. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/.env.example", "fig-install-steps"),
+         ("2. Get two files", "The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.7.0. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.",
+          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/.env.example", "fig-install-steps"),
          ("3. Start and pair", "On the Switch 2, open System Settings → Controllers and Accessories → Change Grip/Order. The server shows up as a Pro Controller; press A to close the screen. Later restarts reconnect by themselves.", "docker compose up -d", "fig-pairing"),
          ("4. Open the page", "Open http://&lt;server-ip&gt;:8080 and press Start. Gamepads, screen wake lock, and tilt need HTTPS; with Tailscale that is one command.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
-  feat_h="What's in v0.6.1",
+  feat_h="What's in v0.7.0",
   feats=[("Play the way you like", ["On-screen controller with multi-touch, size and opacity settings", "Gamepads in Chrome, Edge, and Safari, including DualSense on iPad", "Keyboard with button remapping for keys and gamepads", "Rumble on gamepads and phones; shake and tilt control"],
           [("button-remap.webp", 1600, 720, "Button remapping screen: a grid of Switch buttons with their current keys")]),
          ("A picture that keeps up", ["1080p60 H.264 with Opus audio over WebRTC", "Four quality presets, and auto quality that steps down when packets drop", "Selectable receive buffer and low-latency encoding", "Stats overlay with delay, loss, and bitrate"],
@@ -134,7 +134,7 @@ T = {
        ("Is it safe to put on the internet?", "There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token."),
        ("Which gamepads work?", "Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge."),
        ("Is this a Nintendo product?", "No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.")],
-  foot=[(WIKI, "Wiki"), (WIKI + "/Installation", "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, "Release v0.6.1"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
+  foot=[(WIKI, "Wiki"), (WIKI + "/Installation", "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, "Release v0.7.0"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
   tm="Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.",
  ),
 }
@@ -146,7 +146,7 @@ T["ko"] = dict(
   nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub")],
   h1="Switch 2 한&nbsp;대를 어디서나",
   lead="독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
-  cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.6.1 받기", REL),
+  cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.7.0 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 리눅스 호스트",
   demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
   hero=".ko", scene_alt="독에 꽂힌 Switch 2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.",
@@ -185,11 +185,11 @@ T["ko"] = dict(
   inst_h="네 단계면 됩니다",
   inst_intro='모두 Docker Compose가 있는 x86-64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + WIKI + '/Installation-ko">설치 안내</a>에 있습니다.',
   steps=[("1. 장비 연결", "독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel 내장 GPU가 있으면 하드웨어로 인코딩합니다.", "", "fig-hardware"),
-         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.6.1로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/.env.example", "fig-install-steps"),
+         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.7.0로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
+          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/.env.example", "fig-install-steps"),
          ("3. 실행하고 페어링", "Switch 2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.", "docker compose up -d", "fig-pairing"),
          ("4. 페이지 열기", "http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
-  feat_h="v0.6.1에 들어 있는 것",
+  feat_h="v0.7.0에 들어 있는 것",
   feats=[("원하는 방식으로", ["멀티 터치 화면 컨트롤러, 크기·투명도 조절", "Chrome·Edge·Safari의 패드, iPad의 DualSense 포함", "키보드, 그리고 키·패드 버튼 재지정", "패드와 폰 진동, 흔들기와 기울여 조작"],
           [("button-remap.ko.webp", 1600, 720, "버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자")]),
          ("끊기지 않는 화면", ["WebRTC로 1080p60 H.264와 Opus 소리", "화질 프리셋 넷, 패킷이 빠지면 한 단계 내리는 자동 화질", "수신 버퍼 선택과 저지연 인코딩", "지연·손실·비트레이트를 보여 주는 통계 오버레이"],
@@ -211,7 +211,7 @@ T["ko"] = dict(
        ("인터넷에 열어 둬도 되나요?", "기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다."),
        ("어떤 패드가 되나요?", "HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다."),
        ("닌텐도 제품인가요?", "아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.")],
-  foot=[(WIKI + "/Home-ko", "위키"), (WIKI + "/Installation-ko", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, "릴리즈 v0.6.1"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
+  foot=[(WIKI + "/Home-ko", "위키"), (WIKI + "/Installation-ko", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, "릴리즈 v0.7.0"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
   tm="Nintendo Switch, Joy-Con, Pro Controller는 닌텐도의 상표입니다. 이 프로젝트는 닌텐도와 제휴하거나 닌텐도의 보증·후원을 받지 않았습니다.",
 )
 
