@@ -1,6 +1,8 @@
 """화면 컨트롤러 버튼 배치 편집: 끌어 옮기기 · 숨기기 · 되돌리기, 가로·세로 따로 저장, 편집 중 입력 차단."""
 import json
 
+import pytest
+
 from test_web import FAKE_NET, INIT, _open, base, browser  # noqa: F401 (base · browser 는 픽스처)
 
 A, B = '#tp [data-btn="A"]', '#tp [data-btn="B"]'
@@ -125,3 +127,23 @@ def test_broken_saved_layout_falls_back_to_default(browser, base):
     got = page.evaluate("['A', 'B', 'X'].map((n) => document.querySelector(`#tp [data-btn=\"${n}\"]`).style.translate)")
     ctx.close()
     assert got == ["", "", "844px -390px"]  # 틀린 항목은 버리고, 범위를 넘는 값은 화면 한 장 안으로
+
+
+# 기본 배치(847x684 = 폴드8 펼침 실측, DPR 2.36): 화면 컨트롤러 버튼·도구 버튼끼리 겹치지 않고 화면 안에 (폴드 펼침·폰 가로·세로·태블릿, 자리 링크는 HOME·캡처 없음)
+NO_OVERLAP = """() => { const r = [...document.querySelectorAll('#tp button, #tp .stick, #tp .dpad, #topActions button')]
+  .filter((e) => e.checkVisibility()).map((e) => [e.dataset.btn || e.dataset.action || e.id || e.className, e.getBoundingClientRect()]);
+  const bad = r.filter(([, b]) => b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight).map(([n]) => n);
+  r.forEach(([n, a], i) => r.slice(i + 1).forEach(([m, b]) => {
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) bad.push(n + '/' + m); }));
+  return [r.length, bad]; }"""
+
+
+@pytest.mark.parametrize("size,role", [((847, 684), "admin"), ((847, 684), "seat"), ((1000, 808), "admin"), ((915, 412), "admin"),
+                                       ((412, 915), "admin"), ((1280, 800), "seat")])
+def test_default_layout_has_no_overlap(browser, base, size, role):
+    ctx, page = _open(browser, base, INIT + FAKE_NET + "localStorage.setItem('touchpad', 'on');",
+                      viewport={"width": size[0], "height": size[1]}, has_touch=True, is_mobile=True)
+    page.evaluate("(r) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.body.dataset.role = r; }", role)
+    count, bad = page.evaluate(NO_OVERLAP)
+    ctx.close()
+    assert count == (17 if role == "seat" else 19) and bad == []

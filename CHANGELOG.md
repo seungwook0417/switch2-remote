@@ -6,6 +6,7 @@
 - Seat links can no longer press the HOME and Capture Buttons; only the admin can. The server drops those two buttons from a seat link's input over WebSocket and DataChannel and passes the rest, and the on-screen controller hides them on a seat link. Installs without `TOKEN` and Moonlight are unchanged
 
 ### Fixed
+- On-screen controller on a near-square screen (Galaxy Fold inner display): the controller, full screen, and settings buttons no longer stack up into the top-center row; they now sit in one row between the D-pad and ABXY, level with them. The D-pad arms now have the same size, gap, border, and rounded corners as ABXY, so the left side (stick + D-pad) mirrors the right side (ABXY + stick) on every screen. The **Shake** button is now a round icon button (a vibrating phone) like the other top-center buttons. Saved button layouts still apply
 - `nxbt` no longer crashes with "Too many open files" after hours of retrying a sleeping Switch. Each retry recreates the controller, and `nxbt` kept about 4 file descriptors of every removed controller open, so after about 130 retries (10 hours) the server died and the controller disconnected. Removed controllers now release them
 
 ### Added

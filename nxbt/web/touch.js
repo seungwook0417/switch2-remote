@@ -247,7 +247,7 @@ applyTouchOpacity(readTouchInt('tpOpacity', 20, 100, 60), false);
 // 저장은 이 기기의 localStorage, 가로·세로 따로. 옮긴 거리는 화면 폭·높이에 대한 비율이라 화면 크기가 바뀌어도 같은 자리.
 const tpItems = [...tp.querySelectorAll('[data-btn], [data-action], [data-stick], .dpad')];
 const tpItemKey = (el) => el.dataset.btn || el.dataset.action || (el.dataset.stick ? `stick-${el.dataset.stick}` : 'dpad');
-const tpItemName = (el) => (el.dataset.stick ? t(el.dataset.stick === 'l' ? 'kbdLStick' : 'kbdRStick') : el.matches('.dpad') ? t('kbdDpad') : el.dataset.btn || el.textContent);
+const tpItemName = (el) => (el.dataset.stick ? t(el.dataset.stick === 'l' ? 'kbdLStick' : 'kbdRStick') : el.matches('.dpad') ? t('kbdDpad') : el.dataset.btn || t('tpShake')); // 이름 없는 건 흔들기(아이콘)뿐
 const tpPortrait = matchMedia('(orientation: portrait)');
 const tpLayoutKey = () => `tpLayout:${tpPortrait.matches ? 'portrait' : 'landscape'}`;
 const tpEditBar = document.getElementById('tpEditBar');
