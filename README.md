@@ -90,7 +90,7 @@ Prebuilt images are published to the GitHub Container Registry (x86-64 and arm64
 1. **Download two files** into an empty folder: the compose file and the settings file.
 
    ```sh
-   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.6.1/.env.example
+   curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.7.0/.env.example
    ```
 
 2. **Edit `.env`** if you need to. Every line is commented out and explained, so the defaults work as they are. The usual changes:
@@ -111,7 +111,7 @@ Then, the first time only:
 
 If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and the GPU: `docker compose down && docker compose run --rm nxbt check`.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.6.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
+To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.7.0`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
 Every step with pictures: [Installation on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/Installation#install-with-the-prebuilt-images).
 
