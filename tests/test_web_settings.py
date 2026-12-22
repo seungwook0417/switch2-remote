@@ -183,7 +183,11 @@ def test_one_seat_install_has_one_plain_page(browser, base):
     _go(page, "pageSeats")
     assert page.inner_text("#settingsTitle") == "스위치 연결"
     assert page.evaluate(SEEN, "#pageSeats :is(select, input, button, summary)") == ["", "mode", "pairBtn", "wakeRegBtn", "wakeHelpBtn"]
-    assert page.evaluate(SEEN, "#padCol, .slot-subhead, .slot-tag, #slotTypes") == [] and page.errors == []
+    assert page.evaluate(SEEN, "#padCol, .slot-subhead, .slot-tag, #slotTypes") == []
+    page.evaluate(STATUS, {**page.st, "slots": [{**SLOT, "pairing": True}]})
+    assert page.get_attribute("#seatLines button", "aria-label") == "페어링 취소"  # 글자는 "취소" 뿐이라 이름에 무엇인지 넣음
+    page.evaluate(STATUS, {**page.st, "slots": [REFUSED]})
+    assert page.evaluate(SEEN, "#pageSeats button") == ["pairBtn", "wakeRegBtn", "wakeHelpBtn"] and page.errors == []  # 다시 페어링은 하나만
     ctx.close()
 
 
@@ -216,6 +220,19 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
     page.click("#modeDlg [value=cancel]")
     page.click("#seatLines li:nth-child(2) button")
     assert _sent(page) == [{"pair": False, "s": 1}] and page.errors == []
+    ctx.close()
+
+
+def test_focus_stays_when_the_reconnect_button_goes_away(browser, base):
+    """서버가 먼저 다시 이으면 다시 연결 버튼이 사라짐: 거기 있던 초점은 창의 머리줄로 감 (키보드 · 화면 읽기)."""
+    ctx, page = _settings(browser, base)
+    for path, button, want in (("", "#reconnectBtn", "settingsClose"), ("pageSeats", "#seatLines li:nth-child(3) button", "settingsBack")):
+        page.evaluate(STATUS, page.st)
+        _go(page, path)
+        page.focus(button)
+        page.evaluate(STATUS, {**page.st, "slots": [UP] * 4})
+        assert not page.is_visible(button) and page.evaluate("document.activeElement.id") == want, path
+    assert page.errors == []
     ctx.close()
 
 

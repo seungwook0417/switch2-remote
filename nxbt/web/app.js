@@ -583,7 +583,7 @@ function slotStateKind(info) {
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
 const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
-const isRefused = (info) => info.fail?.why === 'refused'; // 다시 연결로는 안 되고 다시 페어링해야 함
+const isRefused = (info) => !info.pairing && info.fail?.why === 'refused'; // 다시 연결로는 안 되고 다시 페어링해야 함
 // USB 자리에는 다시 연결도 페어링도 없음
 const lostSeats = () => [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && slotStateKind(slotsInfo[i]) === 'disconnected');
 // 설정 → 이 이름: 깨우기 등록 · 다시 페어링이 있는 화면
@@ -1414,7 +1414,9 @@ reconnectBtn.addEventListener('click', () => sendReconnect(...fixableSeats()));
 
 // 자리마다 한 줄(이름 · 종류 · 상태 · 고치는 버튼 하나)과, 같은 상태를 줄인 첫 화면의 글자 · 버튼. 줄은 새로 만들지 않고 글자만 고침(초점이 남게)
 function renderSeatLines() {
+  const focused = document.activeElement; // 숨긴 뒤에는 브라우저가 이미 초점을 떼어 놓음
   const multi = isMultiSlot();
+  const slot = (i) => (multi ? slotName(i) : '');
   while (seatLines.children.length > slotsInfo.length) seatLines.lastChild.remove();
   slotsInfo.forEach((info, i) => {
     if (!seatLines.children[i]) {
@@ -1436,19 +1438,18 @@ function renderSeatLines() {
     const why = info.fail && t(`fail_${info.fail.why}`).split(' (')[0]; // 괄호 설명을 뺀 짧은 이유
     badge.textContent = why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`);
     const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : isRefused(info) ? ['repair', 'slotRepairAria'] : ['reconnect', 'slotReconnect'];
-    btn.hidden = kind === 'connected' || info.mode === 'usb';
+    btn.hidden = kind === 'connected' || info.mode === 'usb' || (!multi && isRefused(info)); // 자리가 하나면 다시 페어링은 바로 아래에 늘 있음
     btn.disabled = info.state === 'initializing';
     btn.textContent = t(key);
-    if (multi) btn.setAttribute('aria-label', t(aria, { slot: slotName(i) }));
-    else btn.removeAttribute('aria-label');
+    btn.setAttribute('aria-label', t(aria, { slot: slot(i) }).trim());
   });
   const lost = lostSeats(), fix = fixableSeats();
-  const slot = (i) => (multi ? slotName(i) : '');
   seatsSum.classList.toggle('bad', lost.length > 0);
   seatsSum.textContent = !lost.length ? t('sumSeats') : lost.length > 1 ? t('seatsLost', { n: lost.length })
     : t(isRefused(slotsInfo[lost[0]]) ? 'seatRefused' : 'seatLost', { slot: slot(lost[0]) }).trim();
   reconnectBtn.hidden = !fix.length;
   reconnectBtn.textContent = fix.length > 1 ? t('slotsReconnect', { n: fix.length }) : multi && fix.length ? t('slotReconnect', { slot: slot(fix[0]) }) : t('reconnectNow');
+  if (focused?.hidden) (settingsBack.offsetParent ? settingsBack : settingsClose).focus(); // 초점이 있던 버튼이 저절로 사라지면 머리줄로
 }
 
 // 스위치 깨우기: 서버가 절전(재접속 주소는 있는데 연결 안 됨)으로 보고 깨우기가 등록돼 있으면 버튼을 화면 가운데에 보임
