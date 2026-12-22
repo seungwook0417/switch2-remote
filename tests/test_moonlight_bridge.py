@@ -62,7 +62,7 @@ class FakeWs:
         self.sent.append(json.loads(s))
 
 
-def make_bridge(inputs, devs, seats=1, follow=False):
+def make_bridge(inputs, devs, seats=1, follow=True):
     """inputs: [(경로, 이름, uniq)] (테스트가 바꿔 가며 붙이고 뺌), devs: 경로 → (FakeDev, absinfo, 눌린 키)."""
     br = B.Bridge("ws://x", lambda: list(inputs), lambda path: devs[path], follow=follow)
     br.ws, br.devs = FakeWs(), devs
@@ -537,69 +537,352 @@ def test_combo_skips_or_swaps_with_our_other_pad():
     asyncio.run(run())
 
 
-def test_turn_target_rules():
-    T = B.turn_target
-    assert T(0, 10, 5, {1: (9.8, 10)}) == 1                    # 쉬는 중 + 다른 자리 하나만 울림
-    assert T(0, 10, 0.2, {1: (9.8, 10)}) is None               # 조작 중
-    assert T(0, 10, 5, {1: (9.95, 10)}) is None                # 아직 확인 시간 전(내 자리도 곧 울릴 수 있음)
-    assert T(0, 10, 5, {0: (9.8, 10), 1: (9.8, 10)}) is None   # 내 자리도 울림: 모두에게 가는 연출
-    assert T(0, 10, 5, {1: (9.8, 10), 2: (9.8, 10)}) is None   # 두 자리가 같이 울림
-    assert T(1, 10, 5, {1: (9.8, 10)}) is None                 # 이미 그 자리
-    assert T(0, 10, 5, {0: (1, 9), 1: (9.8, 10)}) == 1         # 내 자리 진동은 한참 전에 끝남
-    assert T(0, 10, 5, {1: (5, 9)}) is None                    # 다른 자리 진동도 이미 끝남
-    assert T(0, 10, 5, {0: (9.8, 9.9), 1: (9.8, 10)}) is None  # 같이 울리다 내 자리가 먼저 멈춤
+# 스위치 실기에서 받은 진동 [ms, 자리, 세기]: 인생게임(4인), 요트 · 만칼라(게임전집51, 2인).
+# start: 패드가 앉아 있던 자리, turns: 차례가 온 [ms, 자리], press: 누른 [ms, 자리]
+TURN_RUNS = json.loads(Path(__file__).with_name("turn_rumble.json").read_text(encoding="utf-8"))
 
 
-def test_turn_follow_moves_the_only_idle_pad():
+def check_turn_rules(signal):
+    """차례 판단 규칙. 브라우저(test_web_seats)도 같은 표로 봄. signal([[ms, 자리, 세기]], [[자리, 조작한 ms]], 지금 ms) → 자리 | None."""
+    def T(*spans, used=()):  # (자리, 시작, 끝, 세기): 서버처럼 떨리는 동안 되풀이하고 끝에 0
+        return signal(sorted([t, s, v if t < end else 0] for s, start, end, v in spans for t in (*range(start, end, 50), end)), list(used), 10000)
+
+    assert T((1, 9800, 10000, .1)) == 1                           # 다른 자리 하나만 울림
+    assert T((1, 9900, 10000, .1)) is None                        # 아직 지켜보는 중(다른 자리도 곧 울릴 수 있음)
+    assert T((1, 9000, 9400, .1)) is None                         # 이미 끝난 진동
+    assert T((0, 9800, 10000, .1), (1, 9800, 10000, .1)) is None  # 두 자리가 같이 울림: 모두에게 가는 연출
+    assert T((0, 9800, 9900, .1), (1, 9800, 10000, .1)) is None   # 같이 울리다 한 자리가 먼저 멈춤
+    assert T((0, 1000, 9000, .1), (1, 9800, 10000, .1)) == 1      # 다른 자리 진동은 한참 전에 끝남
+    assert T((1, 9800, 10000, .02)) is None                       # 앞 진동의 꼬리
+    assert T((1, 9700, 9850, .9)) is None                         # 짧고 셈
+    assert T((1, 9700, 9950, .9)) == 1                            # 세고 김
+    assert T((1, 9500, 9600, .9), (1, 9700, 9850, .9)) == 1       # 잠깐 끊긴 것은 이어서 셈
+    assert T((1, 8900, 9100, .9), (1, 9700, 9850, .9)) is None    # 오래 끊긴 것은 따로 셈
+    assert T((1, 9700, 9950, .9), used=[[1, 8000]]) is None       # 방금 조작한 자리가 울림: 그 조작에 대한 반응
+    assert T((1, 9700, 9950, .9), used=[[1, 7000], [0, 9600]]) == 1
+
+
+def check_turn_replay(replay):
+    """실기 기록을 그대로 흘려 넣음. replay(기록, 손으로 옮기는 [[ms, 자리]]) → 차례 따라가기가 옮긴 [[ms, 자리]]."""
+    for name, run in TURN_RUNS.items():
+        if name == "mancala":
+            continue
+        moves = replay(run, [])
+        assert [s for _, s in moves] == [s for _, s in run["turns"]], (name, moves)
+        assert all(0 <= at - turn <= 200 for (at, _), (turn, _) in zip(moves, run["turns"])), (name, moves)
+    run = TURN_RUNS["mancala"]  # 차례 알림이 늘 상대 자리의 센 진동과 겹쳐 가려낼 수 없음: 손으로 옮긴 자리를 되돌리지만 않으면 됨
+    for late in (0, 300, 800):
+        assert replay(run, [[t + late, s] for t, s in run["turns"]]) == [], late
+
+
+def test_turn_signal_rules():
+    def signal(events, used, now):
+        rumbles = {}
+        for t, s, v in events:
+            B.note_turn_rumble(rumbles, s, v, t / 1000)
+        return B.turn_signal(rumbles, {s: t / 1000 for s, t in used}, now / 1000)
+
+    check_turn_rules(signal)
+
+
+def test_turn_follow_replays_real_games(monkeypatch):
+    clock = Ev(ms=0)
+    monkeypatch.setattr(B, "time", Ev(monotonic=lambda: clock.ms / 1000))
+
+    async def run_one(run, hands):
+        clock.ms = 0
+        br = make_bridge([], {}, seats=4)
+        p = br.pads["pad"] = pad()
+        p.num, br.owners = 0, dict.fromkeys(range(4), 0)  # 패드 하나가 네 자리를 다 맡음
+        p.seat, moves = run["start"], []
+        hands, press, rumble = list(hands), list(run["press"]), list(run["rumble"])
+        due = lambda q: [q.pop(0) for _ in range(sum(e[0] <= clock.ms for e in q))]
+        for clock.ms in range(0, rumble[-1][0] + 1500, 10):
+            for _, s in due(hands):
+                await br.move(p, s)
+            p.feed(B.EV_KEY, 0x131, any(s == p.seat for _, s in due(press)))
+            for _, s, v in due(rumble):
+                br.on_message({"rumble": [v, v], "lh": [v, v], "s": s})
+            seat = br.next_seat(p, clock.ms / 1000)
+            if seat is not None:
+                await br.move(p, seat)
+                moves.append([clock.ms, seat])
+        return moves
+
+    check_turn_replay(lambda run, hands: asyncio.run(run_one(run, hands)))
+
+
+class Couch:
+    """패드 여럿이 자리를 나눠 앉아 노는 것을 10ms 씩 돌림. 시계가 가짜라 기다리지 않음."""
+
+    def __init__(self, monkeypatch, pads=2, seats=4, follow=True):
+        self.ms, self.moves = 0, []
+        monkeypatch.setattr(B, "time", Ev(monotonic=lambda: self.ms / 1000))
+        self.br = make_bridge([], {}, seats=seats, follow=follow)
+        for i in range(pads):
+            self.plug(i)
+
+    def plug(self, i):
+        p = self.br.pads[i] = pad(name=XBOX_NAME)
+        p.num, p.seat = i, self.br.seat_for(i)
+
+    async def run(self, ms):
+        for _ in range(0, ms, 10):
+            self.ms += 10
+            for i, p in self.br.pads.items():
+                seat = self.br.next_seat(p, self.ms / 1000)
+                if seat is not None:
+                    await self.br.move(p, seat)
+                    self.moves.append((i, seat))
+                await self.br.send(p)
+
+    async def keys(self, i, *names):
+        self.br.pads[i].keys = set(names)
+        await self.run(50)
+
+    async def tap(self, i, *names):
+        await self.keys(i, *names)
+        await self.keys(i)
+
+    async def go(self, i, *shoulders, hold=()):
+        """− 를 누른 채 L / R 을 차례로."""
+        for s in shoulders:
+            await self.keys(i, "MINUS", *hold)
+            await self.keys(i, "MINUS", s, *hold)
+        await self.keys(i, *hold)
+
+    def rumble(self, seat, amp):
+        self.br.on_message({"rumble": [amp, amp], "lh": [amp / 5, 0], "s": seat})  # lh(패드에 줄 세기)는 주파수에 따라 약해짐: 차례는 원래 세기로 봄
+
+    async def turn(self, seat, idle=3000):
+        """idle 만큼 쉰 뒤 그 자리만 울림(인생게임의 차례 알림처럼). 반환값: 그동안 저절로 옮긴 [(패드, 자리)]."""
+        await self.run(idle)
+        self.moves.clear()
+        for t in range(0, 400, 50):
+            self.rumble(seat, .1)
+            await self.run(50)
+        self.rumble(seat, 0)
+        await self.run(600)
+        return self.moves[:]
+
+    async def share(self):
+        """게임이 자리마다 "L + R 을 누르세요"라고 물을 때: 1P · 3P 는 A, 2P · 4P 는 B 가 가서 누름."""
+        for i, go in ((0, ""), (1, ""), (0, "R"), (1, "R")):
+            await self.go(i, *go)
+            await self.tap(i, "L", "R")
+
+    @property
+    def seats(self):
+        return [p.seat for p in self.br.pads.values()]
+
+    @property
+    def claimed(self):
+        return [m["seat"] for m in self.br.ws.sent if "seat" in m][-1]
+
+
+def test_two_pads_take_turns_for_four_players(monkeypatch):
     async def run():
-        dev = FakeDev()
-        inputs = [("/dev/input/event7", XBOX_NAME, "")]
-        devs = {"/dev/input/event7": (dev, XBOX, []), "/dev/input/event8": (FakeDev(), XBOX, [])}
-        br = make_bridge(inputs, devs, seats=3, follow=True)
-        await br.scan()
-        pad = br.pads["/dev/input/event7"]
-        br.on_message({"lh": [0.5, 0], "s": 2})  # 방금 붙은(조작한) 패드는 안 넘어감
-        await asyncio.sleep(B.KEEPALIVE_SEC * 2.5)
-        assert pad.seat == 0
-        pad.active_at -= 10
-        br.on_message({"lh": [0.5, 0], "s": 2})
-        await asyncio.sleep(B.KEEPALIVE_SEC * 1.5)
-        assert pad.seat == 2 and br.ws.sent[-1]["s"] == 2 and {"seat": [2]} in br.ws.sent
-        br.on_message({"lh": [0.5, 0], "s": 2})  # 옮긴 자리의 진동은 이 패드로 옴
-        await asyncio.sleep(0.05)
-        assert dev.calls[-1] == ("write", B.EV_FF, 7, 1)
+        c = Couch(monkeypatch)
+        await c.share()
+        assert c.br.owners == {0: 0, 1: 1, 2: 0, 3: 1} and c.seats == [2, 3] and c.claimed == [0, 1, 2, 3]
+        # 차례가 오면 맡은 패드만 감. 이미 앉아 있으면 그대로
+        assert [await c.turn(s) for s in (0, 1, 2, 3, 0)] == [[(0, 0)], [(1, 1)], [(0, 2)], [(1, 3)], [(0, 0)]]
+        assert await c.turn(1, idle=0) == [(1, 1)]
+        await c.tap(1, "A")
+        assert await c.turn(3, idle=0) == [], "조작한 지 1초가 안 된 패드는 안 넘어감"
+        assert c.claimed == [0, 1, 2, 3]
+        taken = [slot(claimers=2 if s == 2 else 1, you=True) for s in range(4)]
+        c.br.on_message({"slots": taken})  # 3P 를 다른 접속도 쓰는 동안은 안 가고, 나가면 감
+        assert await c.turn(2) == []
+        c.br.on_message({"slots": [slot(claimers=1, you=True)] * 4})
+        assert await c.turn(2) == [(0, 2)]
+        await c.run(3000)
+        c.moves.clear()
+        for s in (0, 2):  # 옮긴 지 1초가 안 되면 또 옮기지 않음
+            c.rumble(s, .1)
+            await c.run(200)
+            c.rumble(s, 0)
+            await c.run(200)
+        assert c.moves == [(0, 0)]
 
-        br.on_message({"slots": [slot(claimers=1), slot(), slot(claimers=1, you=True)]})  # 자리 1 은 브라우저가 맡음
-        br.rumbles.clear()
-        pad.active_at -= 10
-        br.on_message({"lh": [0.5, 0], "s": 0})
-        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
-        assert pad.seat == 2, "다른 접속이 맡은 자리로는 안 넘어감"
-        br.on_message({"slots": [slot(), slot(), slot()]})
+    asyncio.run(run())
 
-        inputs.append(("/dev/input/event8", XBOX_NAME, ""))  # 패드가 둘이면 각자 자리: 따라가지 않음
+
+def test_two_players_are_never_moved(monkeypatch):
+    """1P 와 2P 에서만 누르면 맡은 자리가 하나씩이라 실기 기록 8개 어느 것에도 안 옮겨 감."""
+    async def run():
+        for name, rec in TURN_RUNS.items():
+            c = Couch(monkeypatch)
+            await c.tap(0, "A")
+            await c.tap(1, "A")
+            assert c.claimed == [0, 1]
+            await c.run(3000)
+            c.moves.clear()
+            start, press = c.ms, [t for t, _ in rec["press"]]
+            for t, s, v in rec["rumble"]:
+                await c.run(start + t - c.ms)
+                c.rumble(s, v)
+                for p, seat in ((0, 0), (1, 1)):
+                    c.br.pads[p].keys = {"A"} if [seat for at, x in rec["press"] if x == seat and 0 <= t - at < 80] else set()
+            await c.run(1000)
+            assert c.moves == [] and c.seats == [0, 1] and c.br.owners == {0: 0, 1: 1}, name
+
+    asyncio.run(run())
+
+
+def test_only_the_pad_that_pressed_last_owns_a_seat(monkeypatch):
+    async def run():
+        c = Couch(monkeypatch)
+        await c.tap(0, "A")
+        await c.tap(1, "A")
+        await c.go(1, "R")  # B 가 3P 로 비켜 있는 동안
+        await c.go(0, "R")
+        assert c.seats == [1, 2]
+        c.br.pads[0].abs[B.ABS_X] = 32767  # 스틱만 기울였거나, 다른 데서 누르던 버튼을 누른 채 지나감
+        await c.run(100)
+        c.br.pads[0].abs[B.ABS_X] = 0
+        await c.go(0, "L")
+        await c.keys(0, "ZR")
+        await c.go(0, "R", hold=("ZR",))
+        await c.go(0, "L", hold=("ZR",))
+        await c.keys(0)
+        assert c.br.owners == {0: 0, 1: 1} and c.seats == [0, 2], "지나가기만 한 자리는 맡지 않음"
+        await c.go(0, "R")
+        await c.tap(0, "A")
+        await c.go(0, "L")
+        assert c.br.owners == {0: 0, 1: 0} and await c.turn(1) == [(0, 1)], "마지막에 누른 패드가 이김"
+        c.plug(2)  # 셋째 패드도 같음
+        c.br.pads[2].seat = 3
+        await c.tap(2, "A")
+        await c.go(0, "L")
+        await c.go(2, "L")  # 3P 에는 B 가 있으므로 2P 로
+        await c.tap(2, "A")
+        await c.go(2, "R")
+        assert c.br.owners == {0: 0, 1: 2, 3: 2} and await c.turn(1) == [(2, 1)]
+
+    asyncio.run(run())
+
+
+def test_turn_follow_leaves_swapped_pads_where_they_are(monkeypatch):
+    async def run():
+        c = Couch(monkeypatch, seats=2)
+        await c.tap(0, "A")
+        await c.tap(1, "A")
+        await c.go(0, "R")
+        assert c.seats == [1, 0] and [await c.turn(s) for s in (0, 1)] == [[], []]
+
+    asyncio.run(run())
+
+
+def test_one_pad_follows_only_the_seats_it_pressed_on(monkeypatch):
+    async def run():
+        for follow, want in ((True, [(0, 0)]), (False, [])):
+            c = Couch(monkeypatch, pads=1, seats=3, follow=follow)
+            await c.tap(0, "A")
+            assert await c.turn(1) == []
+            await c.go(0, "R")
+            await c.tap(0, "A")
+            assert await c.turn(2) == [] and await c.turn(0) == want
+        await c.go(0, "L")
+        assert c.seats == [0], "꺼도 단축키는 됨"
+
+    asyncio.run(run())
+
+
+def test_owned_seats_are_forgotten_after_everyone_leaves(monkeypatch):
+    clock = Ev(sec=1000)
+    monkeypatch.setattr(B, "time", Ev(monotonic=lambda: clock.sec))
+
+    async def run():
+        both = [(f"/dev/input/event{n}", XBOX_NAME, "") for n in (7, 8)]
+        inputs = both[:]
+        br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}, seats=4)
+
+        async def plug(*ins):
+            inputs[:] = ins
+            await br.scan()
+
         await br.scan()
-        br.rumbles.clear()
-        for p in br.pads.values():
-            p.active_at -= 10
-        br.on_message({"lh": [0.5, 0], "s": 1})
-        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
-        assert sorted(p.seat for p in br.pads.values()) == [1, 2]
+        own = {0: 0, 1: 1, 2: 0, 3: 1}
+        br.owners = dict(own)
+        await plug(both[1])  # A 만 빠졌다 붙음
+        assert br.claimed == [1, 3]
+        clock.sec += 700
+        await plug(*both)
+        assert br.owners == own and br.claimed == [0, 1, 2, 3]
+        for away, want in ((599, own), (600, {})):  # 둘 다 빠짐
+            await plug()
+            clock.sec += away
+            await plug(both[0])
+            await plug(*both)
+            assert br.owners == want
+        assert br.claimed == [0, 1]
+        br.owners = {0: 0, 2: 0}
+        br.on_message({"slots": [slot()] * 3})  # 자리 수가 바뀜
+        await br.scan()
+        assert br.owners == {} and br.claimed == [0, 1]
+        await plug()
+
+    asyncio.run(run())
+
+
+def test_moved_pads_buzz_their_new_seat_number(monkeypatch):
+    """옮겨 앉은 자리 번호만큼 떨고, 그동안 온 게임 진동은 끝난 뒤에 이어 줌."""
+    monkeypatch.setattr(B, "BUZZ_SEC", 0.02)
+    monkeypatch.setattr(B, "BUZZ_GAP_SEC", 0.02)
+    monkeypatch.setattr(B, "BUZZ_PAUSE_SEC", 0.1)
+    pulse = [("upload", B.BUZZ), ("write", B.EV_FF, 7, 1), ("erase", 7)]
+
+    async def calls(pad, n, each=lambda: None):
+        """진동 명령이 n 개가 될 때까지 기다린 뒤(바쁜 PC), 더 오는 것이 없는지 0.3초 더 봄."""
+        more = 30
+        for _ in range(300):
+            each()
+            await asyncio.sleep(0.01)
+            more -= len(pad.dev.calls) >= n
+            if more == 0:
+                break
+        return pad.dev.calls
+
+    async def run():
+        inputs = [(f"/dev/input/event{n}", XBOX_NAME, "") for n in (7, 8)]
+        devs = {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}
+        br = make_bridge(inputs, devs, seats=3)
+        await br.scan()
+        await asyncio.sleep(0.1)
+        a, b = br.pads.values()
+        assert a.dev.calls == b.dev.calls == [], "처음 붙을 때는 떨지 않음"
+        await br.move(a, 2)
+        game = await calls(a, 11, lambda: br.on_message({"lh": [1, .5], "s": 2}))
+        assert game == pulse * 3 + [("upload", (65535, 32767)), ("write", B.EV_FF, 7, 1)] and b.dev.calls == []
+        a.dev.calls.clear()
+        await br.move(a, 1)  # 맞바꾸면 둘 다
+        assert await calls(a, 7) == [("erase", 7)] + pulse * 2 and await calls(b, 9) == pulse * 3
+        a.dev.calls.clear()
+        await br.move(a, 2)
+        while not a.dev.calls:
+            await asyncio.sleep(0)
+        await br.move(a, 1)  # 알리는 중에 또 옮김: 쉬었다가 새 번호만
+        clock = asyncio.get_running_loop().time
+        since = clock()
+        while len(a.dev.calls) < 4:
+            await asyncio.sleep(0.005)
+        assert clock() - since >= B.BUZZ_PAUSE_SEC
+        assert await calls(a, 9) == pulse * 3
         for p in list(br.pads):
             await br.detach(p)
 
     asyncio.run(run())
 
 
-def test_turn_follow_is_off_by_default():
+def test_swap_while_a_move_is_being_sent_buzzes_the_final_seat(monkeypatch):
+    """보내기가 밀린 사이 다른 패드가 맞바꿔 가면, 떨리는 번호도 마지막에 앉은 자리."""
     async def run():
-        br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (FakeDev(), XBOX, [])}, seats=2)
-        await br.scan()
-        br.pads["/dev/input/event7"].active_at -= 10
-        br.on_message({"lh": [0.5, 0], "s": 1})
-        await asyncio.sleep(B.KEEPALIVE_SEC * 3.5)
-        assert br.pads["/dev/input/event7"].seat == 0
-        await br.detach("/dev/input/event7")
+        br = Couch(monkeypatch, seats=3).br
+        a, b = br.pads.values()
+        br.ws.send_str = lambda _: asyncio.sleep(0)
+        await asyncio.gather(br.move(a, 2), br.move(b, 2))
+        assert [(p.seat, p.buzz) for p in (a, b)] == [(1, 2), (2, 3)]
 
     asyncio.run(run())
 
@@ -644,8 +927,8 @@ def test_button_held_when_the_pad_appears_is_sent_at_once():
 
 
 def test_turn_follow_setting():
-    assert [B.follow_on({"TURN_FOLLOW": v}) for v in ("1", "true", "ON", "", "0", "off", "false")] == [True] * 3 + [False] * 4
-    assert not B.follow_on({})
+    assert [B.follow_on({"TURN_FOLLOW": v}) for v in ("1", "true", "", "0", "off", "False", "no")] == [True] * 3 + [False] * 4
+    assert B.follow_on({})
 
 
 def test_pad_waits_for_nxbt_seats():

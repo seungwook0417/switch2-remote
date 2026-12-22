@@ -177,6 +177,10 @@
   .seat-pick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #bbb; }
   .seat-pick-free { color: #8fe3b0; font-size: 11px; }
   .seat-dlg-foot { display: flex; flex-direction: column; gap: 6px; }
+  .seat-dlg-foot[hidden] { display: none; }
+  .pad-seat-ask { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: #fff; text-wrap: pretty; }
+  .pad-seat-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .pad-seat-list .action-btn.on { background: rgb(68 170 255 / .24); border-color: #4af; }
   .link-btn { min-block-size: 44px; min-inline-size: 44px; padding: 8px 10px; align-self: flex-start;
               display: inline-flex; align-items: center; justify-content: center; gap: 6px;
               border: 0; border-radius: 8px; background: transparent; color: #7ac4ff;
@@ -602,6 +606,7 @@
     <div class="col" id="padCol" hidden>
       <h2 class="slot-subhead" data-i18n="slotSourcesHeading">이 기기의 패드</h2>
       <div id="slotSources" class="slot-sources"></div>
+      <button id="padSeatBtn" type="button" class="action-btn" aria-haspopup="dialog" data-i18n="padSeatTitle">패드로 자리 정하기</button>
       <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − / Select 누른 채 L / R · 키보드: [ / ]</p>
       <button id="settingsSeatHelpBtn" type="button" class="link-btn">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
@@ -611,7 +616,7 @@
         <span data-i18n="turnFollow">차례 따라가기</span>
         <input id="turnFollowOpt" type="checkbox" switch aria-describedby="turnFollowHint">
       </label>
-      <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 맡을 때 켜세요. 패드를 쉬는 동안 다른 자리 하나만 울리면 그 자리로 넘어갑니다.</p>
+      <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 할 때 켜세요. 패드를 쉬는 동안 맡은 자리가 울리면 그 자리로 넘어갑니다. 패드 여럿이 자리를 나눠 맡으면 저절로 켜집니다.</p>
       <details class="keymap-wrap">
         <summary data-i18n="foldDefaultSeat">기본 자리 · 초기화</summary>
         <div class="field">
@@ -841,6 +846,7 @@
       <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
       <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>
       <ul id="mlList" class="diag-list" aria-labelledby="mlPairedLabel"></ul>
+      <p class="slot-hint" data-i18n="mlSeatHint">패드 2개로 3~4명이 하려면 Create(View, −) + R1(RB, R) 로 3P 에 가서 버튼을 한 번 누르세요. 그 패드가 3P 도 맡고, 차례가 오면 저절로 넘어갑니다.</p>
       <button type="button" class="action-btn nav-row" data-page="pageMlMap">
         <span data-i18n="mlMapLabel">Moonlight 버튼 재지정</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
@@ -885,6 +891,21 @@
       <button id="seatDlgHelpBtn" type="button" class="link-btn" data-i18n="seatPickerHelp">패드로 자리 바꾸는 방법</button>
     </div>
   </form>
+</dialog>
+<dialog id="padSeatDlg" aria-labelledby="padSeatTitle" aria-describedby="padSeatAsk">
+  <div class="dlg-head">
+    <h1 id="padSeatTitle">패드로 자리 정하기</h1>
+    <button id="padSeatClose" type="button" class="dlg-close" data-i18n-aria="close" aria-label="닫기">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <p id="padSeatAsk" class="pad-seat-ask" role="status"></p>
+  <div id="padSeatList" class="pad-seat-list"></div>
+  <p class="seat-dlg-desc" data-i18n="padSeatDesc">누르고 있는 패드가 밝게 보입니다. 목록에서 패드를 골라도 됩니다.</p>
+  <div id="padSeatFoot" class="seat-dlg-foot">
+    <button id="padSeatSkip" type="button" class="action-btn" data-i18n="padSeatSkip">이 자리는 비워 두기</button>
+    <button id="padSeatDone" type="button" class="action-btn" data-i18n="padSeatDone">여기까지만 정하기</button>
+  </div>
 </dialog>
 <dialog id="wakeHelpDlg" closedby="any" aria-labelledby="wakeHelpTitle">
   <div class="dlg-head">
@@ -1096,8 +1117,9 @@
       <li data-i18n="seatHelpAuto1">패드는 붙는 순서대로 1P · 2P · 3P 를 받고, 다시 연결해도 같은 자리로 돌아옵니다.</li>
       <li data-i18n="seatHelpAuto2">진동은 그 자리의 패드만 울립니다. 자기 차례를 손으로 알 수 있어요.</li>
       <li data-i18n="seatHelpAuto3">패드 하나로 여러 자리를 하려면 설정 → 자리 · 스위치 연결 → 차례 따라가기를 켜세요.</li>
+      <li data-i18n="seatHelpAuto6">패드 2개로 3~4명이 하려면 Create + R1 로 3P 에 가서 버튼을 한 번 누르세요. 그 패드가 3P 도 맡고, 차례가 오면 저절로 넘어갑니다. Moonlight 앱에서도 같습니다.</li>
       <li data-i18n="seatHelpAuto4">자리는 서버의 블루투스 어댑터 수만큼입니다. iPad Safari 는 패드 진동이 없으니 Moonlight 앱을 쓰세요.</li>
-      <li data-i18n="seatHelpAuto5">단축키는 누른 패드의 자리만 바꿉니다. 빈 자리로 옮기고, 빈 자리가 없으면 이 기기의 다른 패드와 맞바꿉니다.</li>
+      <li data-i18n="seatHelpAuto5">단축키는 누른 패드의 자리만 바꿉니다. 빈 자리로 옮기고, 빈 자리가 없으면 이 기기의 다른 패드와 맞바꿉니다. 자리를 둘 이상 맡은 패드는 그 사이만 오갑니다. 더 맡기려면 위쪽에서 자리를 누르세요.</li>
     </ul>
   </section>
   <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>

@@ -34,8 +34,13 @@ COMBO = {"MINUS", "LS", "L", "R"}  # −(선택 버튼)를 누른 채 L / R: 자
 SELECT_HOLD_SEC = 0.8   # 조합인지 알 수 없어 미룬 − 를, 이만큼 누르고 있으면 그때부터 누른 것으로 보냄
 SELECT_TAP_SEC = 0.08   # 그전에 떼면 이만큼 − 를 누른 것으로 보냄
 STICK_IDLE = 20         # 이보다 작은 스틱 기울기(-100..100)는 조작으로 안 봄
-# 차례 따라가기: 이만큼 쉰 패드만, 다른 자리가 이만큼 울린 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
+# 차례 따라가기(브라우저 app.js 와 같은 값): 이만큼 쉰 패드만, 다른 자리가 울리기 시작하고 이만큼 지켜본 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
 TURN_IDLE_SEC, TURN_CONFIRM_SEC, TURN_QUIET_SEC = 1.0, 0.15, 0.5
+# 차례 알림은 약함(인생게임 0.1, 게임전집51 0.06). 그보다 세면 이만큼 떨려야 차례로 봄(짧고 센 것은 연출). 0.02 는 앞 진동의 꼬리
+TURN_FEEL, TURN_WEAK, TURN_STRONG_SEC = 0.03, 0.12, 0.2
+TURN_REPLY_SEC = 2.0    # 조작한 자리가 이 안에 울리기 시작하면 차례가 아니라 그 조작에 대한 반응
+SEAT_FORGET_SEC = 600   # 패드가 모두 빠지고 이만큼 지나면 맡은 자리를 잊음
+BUZZ, BUZZ_SEC, BUZZ_GAP_SEC, BUZZ_PAUSE_SEC = (45875, 45875), 0.09, 0.13, 0.3  # 자리를 옮기면 새 자리 번호만큼 떪(브라우저와 같은 세기와 길이)
 
 
 def log(*a):
@@ -63,14 +68,28 @@ def parse_maps(raw):
     return out
 
 
-def turn_target(cur, now, idle, rumbles):
-    """차례 따라가기로 넘어갈 자리(없으면 None). rumbles: {자리: (울리기 시작한 때, 마지막으로 울린 때)}.
-    그 자리가 울리기 직전(TURN_CONFIRM_SEC)부터 다른 자리(내 자리 포함)도 울렸으면 차례 알림이 아니라 모두에게 가는 연출로 보고 넘어가지 않음."""
-    if idle < TURN_IDLE_SEC:
-        return None
-    for s, (since, last) in rumbles.items():
-        if (s != cur and now - last <= TURN_QUIET_SEC and now - since >= TURN_CONFIRM_SEC
-                and all(o == s or o_last < since - TURN_CONFIRM_SEC for o, (_, o_last) in rumbles.items())):
+def note_turn_rumble(rumbles, s, amp, now):
+    """자리의 진동을 이어진 묶음(끊김이 TURN_QUIET_SEC 이하)으로 모음. sum: 떨린 시간의 합, max: 가장 센 값."""
+    b = rumbles.get(s)
+    if b and b["on"]:
+        b["sum"] += now - b["at"]
+    on = amp >= TURN_FEEL
+    if on and not (b and now - b["last"] <= TURN_QUIET_SEC):
+        b = rumbles[s] = {"since": now, "sum": 0.0, "max": 0.0}
+    if b:
+        b.update(on=on, at=now)
+        if on:
+            b.update(last=now, max=max(b["max"], amp))
+
+
+def turn_signal(rumbles, used_at, now):
+    """차례가 온 자리(없으면 None). used_at: {자리: 우리가 마지막으로 조작한 때}.
+    울리기 직전(TURN_CONFIRM_SEC)부터 다른 자리도 울렸으면 차례 알림이 아니라 모두에게 가는 연출로 봄."""
+    for s, b in rumbles.items():
+        if (now - b["last"] <= TURN_QUIET_SEC and now - b["since"] >= TURN_CONFIRM_SEC
+                and (b["max"] <= TURN_WEAK or b["sum"] >= TURN_STRONG_SEC)
+                and b["since"] - used_at.get(s, float("-inf")) >= TURN_REPLY_SEC
+                and all(o == s or x["last"] < b["since"] - TURN_CONFIRM_SEC for o, x in rumbles.items())):
             return s
     return None
 
@@ -97,12 +116,13 @@ class Pad:
         self.key = None           # 번호를 적어 둘 때 쓰는 장치 이름
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
         self.prev = set()         # 직전에 눌려 있던 버튼
-        self.active_at = time.monotonic()           # 마지막으로 조작한 때
+        self.sent = set()         # 직전에 스위치로 보낸 버튼
         self.task = self.motion_task = None
         self.motion_path = None   # 짝인 모션 장치
         self.motion_val, self.motion_res = {}, {}
         self.want = self.have = (0, 0)  # 진동 (strong, weak) 0..65535
         self.fx = None
+        self.buzz = 0             # 떨림으로 알릴 자리 번호(없으면 0)
         self.rumble_at = 0.0
         self.dirty = asyncio.Event()
         self.rumble_evt = asyncio.Event()
@@ -188,9 +208,9 @@ class Pad:
         self.rumble_at = time.monotonic() if now is None else now
         self.rumble_evt.set()
 
-    def apply_rumble(self):
+    def apply_rumble(self, want=None):
         """장치 호출이 막힐 수 있어 스레드에서 부름(uinput FF 업로드는 Wolf 의 응답을 기다림)."""
-        want = self.want
+        want = want or self.want
         if want == self.have:
             return
         self.have = None  # 중간에 실패하면 다음 요청 때 다시 함
@@ -219,14 +239,17 @@ def load_nums(path, boot):
 
 
 class Bridge:
-    def __init__(self, url, list_inputs, open_dev, follow=False, state=None, dev_id=None, boot=""):
+    def __init__(self, url, list_inputs, open_dev, follow=True, state=None, dev_id=None, boot=""):
         self.url = url
         # 브리지가 다시 떠도 패드가 같은 번호(자리)로 돌아오게 적어 둠. 장치는 커널 이름(inputN)으로 가림:
         # 부팅 안에서 다시 쓰이지 않으므로 Wolf 가 패드를 새로 만들면 옛 기록과 맞지 않음. 주소(uniq)는 적지 않음
         self.state, self.dev_id, self.boot = state, dev_id or (lambda path: path), boot
         self.saved = load_nums(state, boot) if state else {}
-        self.follow = follow            # 차례 따라가기(패드가 하나일 때만 동작)
-        self.rumbles = {}               # 자리 → (울리기 시작한 때, 마지막으로 울린 때)
+        self.follow = follow            # 차례 따라가기
+        self.owners = {}                # 자리 → 그 자리에서 마지막으로 버튼을 누른 컨트롤러 번호: 그 자리가 울리면 이 패드만 감
+        self.gone_at = 0.0              # 마지막으로 패드가 빠진 때
+        self.rumbles = {}               # 자리 → 이어진 진동(note_turn_rumble)
+        self.used_at = {}               # 자리 → 우리 패드가 마지막으로 조작하거나 옮겨 온 때
         self.list_inputs = list_inputs  # () → [(경로, 이름, uniq)]
         self.open_dev = open_dev        # 경로 → (장치, {ABS 코드: (최소, 최대, 해상도, 지금 값)}, 눌린 키 코드들)
         self.pads = {}                  # 경로 → Pad
@@ -276,6 +299,8 @@ class Bridge:
             used = {p.num for p in self.pads.values()}
             pad.key, num = new[path], self.saved.get(new[path])
             pad.num = num if num is not None and num not in used else min(set(range(len(self.pads) + 1)) - used)
+            if not self.pads and time.monotonic() - self.gone_at >= SEAT_FORGET_SEC:
+                self.owners.clear()
             self.pads[path] = pad
             changed = True
             pad.dirty.set()  # Wolf 는 첫 입력 때 패드를 만듦: 이미 눌린 버튼을 유지 전송을 기다리지 않고 바로 보냄
@@ -285,6 +310,7 @@ class Bridge:
             self.save_nums()
         if len(self.slots) != self.seat_count:  # nxbt 가 자리 수를 바꿔 다시 뜸: 컨트롤러 번호 순서대로 다시 앉힘
             self.seat_count = len(self.slots)
+            self.owners.clear()
             for pad in self.pads.values():
                 pad.seat = None
         for path, pad in self.pads.items():
@@ -326,6 +352,7 @@ class Bridge:
 
     async def detach(self, path):
         pad = self.pads.pop(path)
+        self.gone_at = time.monotonic()
         for task in (pad.task, pad.motion_task):
             if task:
                 task.cancel()
@@ -342,26 +369,29 @@ class Bridge:
         keys, n = pad.keys, len(self.slots)
         snap = pad.snapshot()
         if keys or snap["b"] or any(abs(v) > STICK_IDLE for v in snap["l"] + snap["r"]):
-            pad.active_at = now
+            self.used_at[pad.seat] = now
         if pad.seat is None or n < 2:
             pad.sel, pad.tap, pad.prev = "", False, set(keys)  # 옮길 자리가 없으면 조합도 없으므로 − 를 미루지 않음
             return None
         step = pad.combo_step(now)
-        if step:  # 빈 자리 → 우리 다른 패드의 자리(move 가 그 패드와 맞바꿈) → 다른 접속이 맡은 자리
-            ours = {p.seat for p in self.pads.values() if p is not pad}
+        ours = {p.seat for p in self.pads.values() if p is not pad}
+        if step:  # 가는 방향으로 가까운 빈 자리 → 우리 다른 패드의 자리(move 가 그 패드와 맞바꿈) → 다른 접속이 맡은 자리
             order = [(pad.seat + step * i) % n for i in range(1, n)]
             return min(order, key=lambda s: 1 if s in ours else 2 * self.taken(s))
-        if self.follow and len(self.pads) == 1:
-            seat = turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
-            if seat is not None and seat < n and not self.taken(seat):  # 다른 접속이 맡은 자리로는 안 넘어감
+        if self.follow and now - self.used_at.get(pad.seat, float("-inf")) >= TURN_IDLE_SEC:
+            seat = turn_signal(self.rumbles, self.used_at, now)
+            # 이 패드가 맡은 자리로만. 우리 다른 패드가 앉아 있거나 다른 접속이 쓰는 자리로는 안 넘어감
+            if (seat not in (None, pad.seat) and seat < n and self.owners.get(seat) == pad.num
+                    and seat not in ours and not self.taken(seat)):
                 return seat
         return None
 
     async def move(self, pad, seat):
-        old, pad.seat = pad.seat, seat  # 기다리는 동안 scan 이 옛 자리를 보지 않게 먼저 바꿈
+        old, pad.seat, pad.buzz = pad.seat, seat, seat + 1  # 기다리는 동안 scan 이나 다른 패드의 맞바꿈이 옛 값을 보지 않게 먼저 바꿈
+        self.used_at[seat] = time.monotonic()  # 방금 온 자리를 차례 따라가기가 바로 되돌리지 않게
         for other in self.pads.values():
             if other is not pad and other.seat == seat:  # 그 자리에 있던 우리 다른 패드와 맞바꿈
-                other.seat = old
+                other.seat, other.buzz = old, old + 1
                 other.set_rumble(0, 0)
                 other.dirty.set()
                 log(f"자리 {old + 1}: {other.name} (맞바꿈)")
@@ -420,6 +450,15 @@ class Bridge:
         while True:
             await pad.rumble_evt.wait()
             pad.rumble_evt.clear()
+            while pad.buzz:  # 번호를 알리는 동안 게임 진동은 넘기지 않음
+                times, pad.buzz = pad.buzz, 0
+                for _ in range(times):
+                    for want, sec in ((BUZZ, BUZZ_SEC), ((0, 0), BUZZ_GAP_SEC)):
+                        await asyncio.to_thread(pad.apply_rumble, want)
+                        await asyncio.sleep(sec)
+                    if pad.buzz:  # 그사이 또 옮김: 이어서 떨면 횟수를 잘못 세므로 쉬었다가 새 번호만
+                        await asyncio.sleep(BUZZ_PAUSE_SEC)
+                        break
             await asyncio.to_thread(pad.apply_rumble)
 
     # --- nxbt ---
@@ -427,7 +466,12 @@ class Bridge:
         if self.ws is None or pad.seat is None:
             return
         self.seq += 1
-        await self._send(pad.message(self.seq))
+        msg = pad.message(self.seq)
+        new, pad.sent = set(msg["b"]) - pad.sent, set(msg["b"])
+        await self._send(msg)
+        if new:  # 버튼을 누른 채 지나가기만 한 자리는 맡지 않음
+            self.owners[msg["s"]] = pad.num
+            await self.claim()
 
     async def _send(self, msg):
         try:
@@ -436,8 +480,9 @@ class Bridge:
             pass
 
     async def claim(self):
-        """맡은 자리를 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
-        seats = sorted({p.seat for p in self.pads.values() if p.seat is not None})
+        """앉은 자리와 맡은 자리를 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
+        nums = {p.num for p in self.pads.values()}
+        seats = sorted({p.seat for p in self.pads.values() if p.seat is not None} | {s for s, num in self.owners.items() if num in nums})
         if self.ws is not None and seats != self.claimed:
             self.claimed = seats
             await self._send({"seat": seats})
@@ -453,10 +498,7 @@ class Bridge:
                 pad.remap = self.maps.get(pad.num, {})
         if "lh" in data:
             lo, hi = data["lh"]
-            if lo or hi:
-                now, s = time.monotonic(), data.get("s", 0)
-                since, last = self.rumbles.get(s, (now, 0))
-                self.rumbles[s] = (since if now - last <= TURN_QUIET_SEC else now, now)
+            note_turn_rumble(self.rumbles, data.get("s", 0), max(data.get("rumble") or (lo, hi)), time.monotonic())
             for pad in self.pads.values():
                 if pad.seat == data.get("s", 0):
                     pad.set_rumble(lo, hi)
@@ -538,7 +580,7 @@ def boot_id():
 
 
 def follow_on(env):
-    return env.get("TURN_FOLLOW", "").strip().lower() in ("1", "true", "yes", "on")
+    return env.get("TURN_FOLLOW", "").strip().lower() not in ("0", "false", "no", "off")
 
 
 def nxbt_url(env):

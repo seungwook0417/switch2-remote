@@ -82,18 +82,19 @@ def test_bridge_follows_the_turn_on_the_real_server(tmp_path):
     srv.start()
 
     async def run():
-        br, _, (dev,) = _bridge(srv, 1, follow=True)
+        br, _, (dev,) = _bridge(srv, 1)
         task = asyncio.create_task(br.run())
         try:
             await _until(lambda: [p.seat for p in br.pads.values()] == [0])
+            br.owners = {0: 0, 2: 0}  # 1P 와 3P 에서 누른 적이 있음
             pad = next(iter(br.pads.values()))
-            pad.active_at -= 10
+            br.used_at.clear()
             await asyncio.to_thread(srv.rumble, [0, 1, 2])  # 모든 자리가 같이 울림: 안 넘어감
             assert pad.seat == 0
             await asyncio.sleep(B.TURN_QUIET_SEC + 0.1)
-            pad.active_at -= 10
+            br.used_at.clear()
             await asyncio.to_thread(srv.rumble, [2])  # 차례 진동: 넘어가고, 누르면 그 자리로 감
-            assert pad.seat == 2
+            await _until(lambda: pad.seat == 2)
             dev.put((B.EV_KEY, A, 1))
             await _until(lambda: srv.pressed() == [False, False, True])
         finally:
