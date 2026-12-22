@@ -5,6 +5,7 @@ import random
 import shutil
 import subprocess
 import threading
+import time
 import types
 
 import pytest
@@ -128,6 +129,7 @@ def _run_pump(monkeypatch, steps):
     async def advance(sec):
         await advance_one(sec)
         while any(s.recreating for s in server.slots):
+            time.sleep(0.0005)  # _pump_clock 의 설명 참고
             await asyncio.sleep(0)
 
     async def _run():

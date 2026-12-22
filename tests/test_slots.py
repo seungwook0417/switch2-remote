@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import types
 
 
@@ -1028,6 +1029,8 @@ def _pump_clock(slot, start=1000.0):
 
         async def _wait():
             while ticks[0] < seen + 2 or slot.recreating:
+                if slot.recreating:
+                    time.sleep(0.0005)  # 재생성 스레드가 돌게 GIL 을 놓음: 쉬지 않고 돌면 CPU 에 따라 0.6ms 짜리 일이 수백 ms 걸림
                 await asyncio.sleep(0)
 
         await asyncio.wait_for(_wait(), 10)
