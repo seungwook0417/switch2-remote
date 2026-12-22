@@ -25,7 +25,7 @@ import statistics
 import sys
 from urllib.parse import urlsplit
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Error, async_playwright
 
 LTE = dict(rtt=70, jitter=20, loss=0.5, type="cellular4g")
 # 이름: (한국어, 영어, [(초, 조건), …]). rtt(왕복) · jitter(한 방향에 더해지는 지연의 최댓값) ms, loss 는 방향마다 %, down · up 은 Mbps
@@ -237,6 +237,8 @@ async def measure(browser, url, key, web, warm=False):
             marks.append(await page.evaluate(f"{close}; performance.now()"))
             await asyncio.sleep(sec)
         data = await page.evaluate("({ ...window.__m, end: performance.now() })")
+    except Error as e:  # 오류 글에 토큰(?k=)이 붙은 주소가 들어 있음. 출력은 이슈에 붙여 넣기도 하므로 주소부터 잘라 냄
+        raise RuntimeError(f"{key}: {str(e).split('http')[0]}") from None
     finally:
         wobble.cancel()
         await ctx.close()
