@@ -12,6 +12,7 @@ from test_slots import FakeNxbt, _pump_clock, _setup_env, server
 SWITCH = "11:22:33:44:55:66"
 SILENT = {"why": "silent", "errno": "EHOSTDOWN"}
 REFUSED = {"why": "refused", "errno": "EBADE"}
+KICKED = {"why": "kicked"}
 
 
 @pytest.fixture
@@ -61,6 +62,60 @@ def test_errno_is_sorted_into_reasons(seat, names, why, errno):
     seat.state("connecting", reconnect_errors=names)
     server.note_fail(seat.slot, "connecting")
     assert _shown() == {"why": why, "errno": errno}
+
+
+@pytest.mark.parametrize("flaps, names, want", [
+    (3, ["ECONNREFUSED"], KICKED),
+    (3, ["EHOSTDOWN", "ECONNRESET"], KICKED),
+    (3, ["EBADE"], REFUSED),  # 그사이 본체에서 등록을 지움
+    (3, ["EHOSTDOWN"], SILENT),  # 그사이 절전
+    (2, ["ECONNREFUSED"], {"why": "refused", "errno": "ECONNREFUSED"}),
+])
+def test_refusal_between_quick_disconnects_is_not_a_pairing_problem(seat, flaps, names, want):
+    seat.slot.flaps = flaps
+    seat.state("connecting", reconnect_errors=names)
+    server.note_fail(seat.slot, "connecting")
+    assert _shown() == want
+
+
+@pytest.mark.parametrize("last, want", [
+    ("ConnectionResetError: [Errno 104] Connection reset by peer", KICKED),
+    ("TimeoutError: [Errno 110] Connection timed out", None),  # 전파가 약해 끊긴 것
+])
+def test_weak_signal_is_not_a_game_that_does_not_accept(seat, last, want):
+    seat.slot.flaps = 3
+    seat.state("crashed", errors=f"Traceback (most recent call last):\n{last}\n")
+    server.note_fail(seat.slot, "crashed")
+    assert seat.slot.fail == want
+
+
+def test_reconnecting_by_hand_does_not_bring_the_pairing_hint_back(seat):
+    """게임이 받지 않는 자리에서 지금 다시 연결을 눌러도 이유는 그대로. 새로 페어링하면 처음부터."""
+    seat.slot.flaps = 9
+    for pair, want in ((False, KICKED), (True, {"why": "refused", "errno": "ECONNREFUSED"})):
+        server.recreate_slot(seat.slot, pair=pair, reason="manual")
+        seat.state("connecting", reconnect_errors=["ECONNREFUSED"])
+        server.note_fail(seat.slot, "connecting")
+        assert _shown() == want
+        assert seat.slot.flaps == (0 if pair else server.FLAP_FREE + 1), "다음 간격은 처음에 가깝게"
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_only_disconnects_by_the_switch_count_as_quick(seat, capsys, by_hand):
+    async def steps():
+        for _ in range(server.FLAP_FREE + 1):
+            seat.state("connected")
+            await seat.advance(1)
+            if by_hand:  # 서버가 끊음
+                server.recreate_slot(seat.slot, pair=False, reason="manual")
+                seat.state("reconnecting")
+            else:
+                seat.state("crashed", errors="ConnectionResetError: [Errno 104]")
+            await seat.advance(0)
+        assert seat.slot.flaps == (0 if by_hand else server.FLAP_FREE + 1)
+
+    seat.run(steps)
+    assert capsys.readouterr().out.count("붙자마자 끊기는 일이 이어짐") == (not by_hand), "자리가 하나여도 로그에 남음"
 
 
 def test_reason_stays_through_retries_and_is_logged_only_when_it_changes(seat, capsys):
@@ -116,7 +171,7 @@ def test_pairing_again_clears_the_reason(seat):
 
 def test_refused_switch_is_not_counted_as_asleep(seat):
     seat.state("connecting")
-    for fail, asleep in ((None, True), (SILENT, True), ({"why": "other", "errno": "EIO"}, True), (REFUSED, False)):
+    for fail, asleep in ((None, True), (SILENT, True), ({"why": "other", "errno": "EIO"}, True), (REFUSED, False), (KICKED, False)):
         seat.slot.fail = fail
         assert server.wake_status()["asleep"] is asleep, fail
 
@@ -132,6 +187,7 @@ def test_disconnect_by_the_switch_is_one_log_line(seat, capsys, last, one_line):
     trace = f'Traceback (most recent call last):\n  File "server.py", line 125, in mainloop\n{last}\n'
 
     async def steps():
+        await seat.advance(0)  # 붙어 있다가
         seat.state("crashed", errors=trace)
         await seat.advance(0)
         assert len(seat.fake.created) == 2

@@ -60,6 +60,9 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # 보내다가 끊긴 것도 받다가 끊긴 것처럼 crashed 로 넘겨 server.py 가 그 자리만 재생성: save_connection() 은 락을 쥔 채 스위치의 응답과 접속을 끝없이 기다림
  && sed -i '/^ *# Attempt to reconnect to the Switch$/d; s/^\( *\)itr, ctrl = self\.save_connection(e)$/\1raise/' $f \
  && ! grep -q 'self\.save_connection(' $f \
+ # 끊긴 이유(errors)를 쓴 다음에 crashed 로: 원래 순서면 server.py 가 그 사이에 읽어 이유 대신 처음 값(False)을 로그에 남김
+ && sed -i -e '/^ *self\.state\["state"\] = "crashed"$/{h;d}' -e '/^ *self\.state\["errors"\] = traceback\.format_exc()$/G' $f \
+ && grep -A1 'self\.state\["errors"\] = traceback\.format_exc()$' $f | grep -q 'self\.state\["state"\] = "crashed"$' \
  # 재접속은 자기 어댑터로: 묶지 않으면 커널이 아무 어댑터나 골라 스위치가 답하지 않음 (EHOSTDOWN)
  && sed -i 's/^\( *\)test_ctrl\.connect(.*$/\1test_ctrl.bind((self.bt.address, 0))\n\1test_itr.bind((self.bt.address, 0))\n&/' $f \
  && [ "$(grep -c 'test_itr\.bind((self\.bt\.address, 0))' $f)" = 2 ] \
@@ -90,12 +93,17 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && grep -q 'self\._sdp\.register_sdp()' $f && grep -q 'server = lambda: ControllerServer(' $f && grep -q '^def _run_controller(' $f \
  && grep -q 'target=_run_controller, args=(server, self\.lock, ' $f && python -m py_compile $f \
  # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 어댑터의 접속 대기 포트를 동시에 쓰지 않게)
+ # 막 시작한 프로세스가 받은 종료 신호는 라이브러리 안에서 삼켜질 수 있어 1초 안에 안 끝나면 한 번 더 보냄: 살아남으면 포트를 계속 쥐어 그 자리는 다시 페어링할 수 없음
  && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
- && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \
+ && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(1)\n        self._children[index].terminate()\n        self._children[index].join(5)/' $f \
  # 제거한 자리의 Process(sentinel·상태 프록시 소켓)와 명령 Queue(파이프 2개)를 닫음: 안 닫으면 재생성마다 FD 가 4개씩 쌓여 EMFILE 로 죽음
  # 5초 안에 안 끝난 프로세스는 close() 가 ValueError 를 내므로 그대로 둠 (shutdown 때 다시 terminate)
  && sed -i 's/^        self\._children\[index\]\.join(5)$/&\n        if self._children[index].exitcode is not None: self._children.pop(index).close()\n        self._controller_queues.pop(index).close()/' $f \
  && grep -q '_children\[index\]\.join(5)' $f && grep -q '_controller_queues\.pop(index)\.close()' $f && python -m py_compile $f \
+ # 옆으로 잡은 조이콘의 SL · SR 이 반대쪽 조이콘의 버튼으로 나가 게임이 무시함: 버튼을 비교하는 곳에서 JCL 과 JCR 을 서로 바꿈 (기본값 사전은 그대로)
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/input.py \
+ && sed -i -E 's/"JCL_(S[LR]"(\]:|:$))/"JCX_\1/; s/"JCR_(S[LR]"(\]:|:$))/"JCL_\1/; s/"JCX_/"JCR_/' $f \
+ && [ "$(grep -A1 '"JCR_S[LR]"\(\]:\|:\)$' $f | grep -c ' upper\[')" = 4 ] && [ "$(grep -A1 '"JCL_S[LR]"\(\]:\|:\)$' $f | grep -c ' lower\[')" = 4 ] && python -m py_compile $f \
  # protocol.py 패치:
  # - 진동 켜기(0x48) ACK 0x82 → 0x80 (joycontrol 준수)
  # - 플레이어 번호는 켜진 등의 개수로: 옆으로 잡은 조이콘 R 은 등이 거꾸로 와서(1번 = 0x08) 번호를 모르고 접속 대기가 끝나지 않음

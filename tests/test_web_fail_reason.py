@@ -7,6 +7,7 @@ SLOT = {"state": "connecting", "mode": "pro", "users": 0, "pairing": False, "cla
 UP = {**SLOT, "state": "connected"}
 SILENT, REFUSED, OTHER = ({**SLOT, "fail": {"why": why, "errno": errno}}
                           for why, errno in (("silent", "EHOSTDOWN"), ("refused", "EBADE"), ("other", "EHOSTUNREACH")))
+KICKED = {**SLOT, "fail": {"why": "kicked"}}
 LINE = "document.getElementById('status').textContent"
 TOAST = "document.getElementById('slotToast').textContent"
 
@@ -23,16 +24,17 @@ def _page(browser, base, lang="en-US", size=(844, 390)):
     return ctx, page
 
 
-@pytest.mark.parametrize("lang, silent, refused, repair, other", [
-    ("en-US", "No answer (asleep or off)", "Refused (pairing problem)", "Refused (re-pair in Settings)", "Failed (EHOSTUNREACH)"),
-    ("ko-KR", "응답 없음 (절전·꺼짐)", "연결 거절 (페어링 문제)", "연결 거절 (설정에서 다시 페어링)", "연결 실패 (EHOSTUNREACH)"),
+@pytest.mark.parametrize("lang, silent, refused, repair, kicked, other", [
+    ("en-US", "No answer (asleep or off)", "Refused (pairing problem)", "Refused (re-pair in Settings)",
+     "Not accepted (player count or controller type)", "Failed (EHOSTUNREACH)"),
+    ("ko-KR", "응답 없음 (절전·꺼짐)", "연결 거절 (페어링 문제)", "연결 거절 (설정에서 다시 페어링)", "게임이 받지 않음 (인원·컨트롤러 종류)", "연결 실패 (EHOSTUNREACH)"),
 ])
-def test_reason_text_and_wake_button_by_role(browser, base, lang, silent, refused, repair, other):
+def test_reason_text_and_wake_button_by_role(browser, base, lang, silent, refused, repair, kicked, other):
     """응답 없음이면 관리자에게 깨우기 버튼, 거절이면 관리자에게만 다시 페어링 안내. 링크로 들어온 사람은 이유만."""
     ctx, page = _page(browser, base, lang)
     for role in ("admin", "seat", "watch"):
-        for slot, text in ((SILENT, silent), (REFUSED, repair if role == "admin" else refused), (OTHER, other)):
-            asleep = slot is not REFUSED
+        for slot, text in ((SILENT, silent), (REFUSED, repair if role == "admin" else refused), (KICKED, kicked), (OTHER, other)):
+            asleep = slot not in (REFUSED, KICKED)
             _show(page, slot, role=role, asleep=asleep)
             assert f": {text} · " in page.evaluate(LINE), (role, page.evaluate(LINE))
             assert page.is_visible("#wakeBtn") is (role == "admin" and asleep)
@@ -96,7 +98,7 @@ def test_wake_result_message(browser, base):
 
 
 def test_diagnostics_show_reason_and_hint(browser, base):
-    slots = [{k: s[k] for k in ("state", "mode", "pairing", "fail")} for s in (SILENT, REFUSED, OTHER, UP)]
+    slots = [{k: s[k] for k in ("state", "mode", "pairing", "fail")} for s in (SILENT, REFUSED, OTHER, UP, KICKED)]
     ctx, page, _ = _open_diag(browser, base, {**DIAG_OK, "slots": slots})
     page.click('[data-page="pageDiag"]')
     rows = {k: (level, val) for k, level, val in page.evaluate(DIAG_ROWS)}
@@ -106,21 +108,22 @@ def test_diagnostics_show_reason_and_hint(browser, base):
     assert rows["slot1"] == ("warn", "연결 거절 (페어링 문제) · Pro") and "다시 페어링" in hints["slot1"]
     assert rows["slot2"] == ("warn", "연결 실패 (EHOSTUNREACH) · Pro") and "docker compose logs nxbt" in hints["slot2"]
     assert rows["slot3"][0] == "ok" and "slot3" not in hints
+    assert rows["slot4"] == ("warn", "게임이 받지 않음 (인원·컨트롤러 종류) · Pro") and "컨트롤러 종류를 조이콘" in hints["slot4"] and "페어링" not in hints["slot4"]
 
 
 def test_seat_cards_show_the_reason(browser, base):
     """자리 고르기 창과 설정의 자리 카드 뱃지: 이유를 보이고, 폰 폭에서 카드 밖으로 넘치지 않음. 자리마다 한 줄인 목록에는 짧은 이유."""
     ctx, page = _page(browser, base, size=(390, 844))
-    _show(page, SILENT, REFUSED, UP)
+    _show(page, SILENT, REFUSED, UP, KICKED)
     look = """(sel) => [...document.querySelectorAll(sel)].map((b) => [b.className, b.textContent,
       b.checkVisibility() && b.getBoundingClientRect().right <= b.closest('.slot-card, .seat-pick-card').getBoundingClientRect().right])"""
     want = [["slot-badge disconnected", "No answer (asleep or off)", True], ["slot-badge disconnected", "Refused (re-pair in Settings)", True],
-            ["slot-badge connected", "Connected", True]]
+            ["slot-badge connected", "Connected", True], ["slot-badge disconnected", "Not accepted (player count or controller type)", True]]
     assert page.evaluate(look, "#seatPickGrid .slot-badge") == want
     page.click("#seatPickGrid .seat-pick-card:nth-child(3)")
     page.click("#settingsBtn")
     page.click('[data-page="pageSeats"]')
-    assert page.evaluate("[...document.querySelectorAll('#seatLines .slot-badge')].map((b) => b.textContent)") == ["No answer", "Refused", "Connected"]
+    assert page.evaluate("[...document.querySelectorAll('#seatLines .slot-badge')].map((b) => b.textContent)") == ["No answer", "Refused", "Connected", "Not accepted"]
     page.click("#slotTypes summary")
     assert page.evaluate(look, "#slotCards .slot-badge") == want
     ctx.close()
