@@ -667,6 +667,8 @@ def _autoq_devices(user, now):
             continue
         # 끊긴 기기: 다시 붙을 때 이어 가도록 낮춘 단계를 남겨 둠. 끊긴 동안은 좋았던 시간으로 치지 않음
         st["good_since"] = None
+        if now - st["net"][2] >= NET_REPORT_TTL:  # 잠깐 끊긴 것이 아니면 나빴던 시간도 다시 붙은 뒤부터 새로 잼
+            st["bad_since"] = None
         if now - st["seen"] >= AUTOQ_UP_MAX_SEC or (st["lvl"] <= user and AUTOQ_START.items() <= st.items()):  # 오래됨 · 남길 것이 없음
             del dev_autoq[dev]
 

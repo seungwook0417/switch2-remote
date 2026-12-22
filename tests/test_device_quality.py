@@ -168,6 +168,9 @@ def test_lowered_quality_survives_reconnects(env):
         await phone.drop()
         await env.run(15)  # 끊긴 동안은 내리지도 않음
         assert (await phone.connect())["qualityNow"] == "1080p60"
+        await phone.send({"net": {"loss": 0.05, "rtt": 30}})  # 붙자마자 온 나쁜 보고 하나로 내려가지도 않음: 15초는 새로 잼
+        await env.run(1)
+        assert phone.now == "1080p60"
         await env.run(45, {phone: LOSSY})
         assert phone.now == "720p60"
         for gone in (3, 100):  # 끊긴 동안은 좋았던 시간으로 치지 않으므로 다시 붙자마자 올라가지도 않음
