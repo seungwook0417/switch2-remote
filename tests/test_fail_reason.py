@@ -124,6 +124,7 @@ def test_refused_switch_is_not_counted_as_asleep(seat):
 @pytest.mark.parametrize("last, one_line", [
     ("ConnectionResetError: [Errno 104] Connection reset by peer", True),
     ("TimeoutError: [Errno 110] Connection timed out", True),
+    ("OSError: [Errno 107] Transport endpoint is not connected", True),
     ("KeyError: 'direct_input'", False),
 ])
 def test_disconnect_by_the_switch_is_one_log_line(seat, capsys, last, one_line):
