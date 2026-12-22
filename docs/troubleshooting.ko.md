@@ -23,6 +23,7 @@
 | 진단에 "영상 송출: 알 수 없음" 표시 | `mediamtx` API가 꺼져 있음(진단 화면이 생기기 전의 compose 파일) | `compose.yml`을 최신으로 맞추고(`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) `docker compose up -d` 실행 |
 | 서비스 실행 중 `nxbt check` 실패 | 블루투스 어댑터와 캡처 장치를 독점 사용함 | `docker compose down`으로 중지한 뒤 `docker compose run --rm nxbt check` 실행 |
 | 리눅스 PC의 다른 블루투스 기기가 끊김 | `nxbt`가 자체 `bluetoothd`를 띄워 `hci0`을 독점함 | 정상 동작. 전용 호스트나 별도 블루투스 어댑터 사용 권장 |
+| 진단의 [USB 자리](pico-usb.ko.md)에 "USB 포트를 열지 못함" 표시 | USB-UART 어댑터가 빠졌거나 `PICO_SERIAL`이 어댑터와 맞지 않음 | 서버에서 `ls /dev/serial/by-id/`를 실행해 `PICO_SERIAL`과 비교. 이유는 `docker compose logs nxbt`에 나옴(`Pico USB`). 어댑터를 다시 꽂은 뒤에는 몇 초 기다리면 되고 재시작할 필요 없음 |
 | Moonlight: 서버가 안 보임, 페어링이 안 되거나 오류 400, 화면이 검음, 패드가 안 먹음 | 경우마다 원인이 다름 | [Moonlight로 연결: 안 될 때](configuration.ko.md#안-될-때) 참고 |
 
 주의 사항:

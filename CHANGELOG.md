@@ -4,6 +4,7 @@
 
 ### Added
 - The page now says why a seat cannot reconnect to the Switch, instead of only "Connecting": **No answer (asleep or off)**, or **Refused (pairing problem)**. Any other error shows its Linux name. The text stays the same while the server keeps retrying. After a refusal the admin is asked to re-pair and **Wake Switch** is not shown, because that Switch is awake. Watch and seat links show only the reason. Diagnostics and the log bundle include the reason, and the `nxbt` log gets one line each time it changes, never the address
+- Experimental, off by default: USB seats through one Raspberry Pi Pico 2 W. 1P stays on Bluetooth, and the Pico in the dock adds the seats after it as wired USB gamepads, so they need no Bluetooth adapter each. Set `PICO_SERIAL` to the USB-UART adapter wired to the Pico and `PICO_SLOTS` to the number of seats (default 3). The Pico runs the s2pipe v0.1.6 firmware, which you download and flash yourself. USB seats have no rumble or motion, and the page can only tell that the serial port is open, not that the Switch sees the gamepad. The adapter can be unplugged and plugged in again without a restart; for that, the new compose file mounts the host's `/dev` read-only into `nxbt`, which was already a privileged container. Not tested on a real Switch 2 yet. Parts, wiring, and limits: [USB seats](docs/pico-usb.md)
 
 ### Changed
 - When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback

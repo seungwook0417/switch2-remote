@@ -21,7 +21,9 @@ compose 파일 옆 `.env` 파일에 넣습니다. [`.env.example`](../.env.examp
 | `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (없음) | `ICE_URL`이 TURN 서버일 때의 사용자 이름과 비밀번호 |
 | `PUBLIC_HOST` | `mediamtx` | (없음) | `8189/udp`를 호스트로 포트포워딩할 때 공유기의 공인 IP 주소나 DNS 이름 |
 | `PAIR` | `nxbt` | (없음) | `1`로 설정하면 저장된 Switch 주소를 무시하고 페어링 대기 |
-| `SLOTS` | `nxbt` | `4` | 최대 자리 수 (블루투스 어댑터당 1자리) |
+| `SLOTS` | `nxbt` | `4` | 블루투스 자리의 최대 수 (어댑터당 1자리) |
+| `PICO_SERIAL` | `nxbt` | (없음) | 실험 기능: Raspberry Pi Pico 2 W에 이은 USB-UART 어댑터의 직렬 포트. 예: `/dev/serial/by-id/usb-...`. 블루투스 자리 뒤에 USB 자리를 더함. 없으면 꺼짐. [USB 자리](pico-usb.ko.md) 참고 |
+| `PICO_SLOTS` | `nxbt` | `3` | USB 자리 수. `PICO_SERIAL`을 정했을 때만 씀. 블루투스 자리와 합쳐 최대 8 |
 | `TURN_FOLLOW` | `moonlight-bridge` | (없음) | `1`로 두면 쉬고 있는 Moonlight 패드 하나가 울리는 자리로 넘어감. [자리](#4-자리) 참고 |
 | `COMPOSE_PROFILES` | Docker Compose | (없음) | `moonlight`로 두면 `wolf`와 `moonlight-bridge`도 함께 시작. [Moonlight로 연결](#moonlight로-연결-선택) 참고 |
 

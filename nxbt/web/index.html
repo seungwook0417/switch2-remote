@@ -108,10 +108,12 @@
   .seat-btn.connected .seat-dot, .seat-pick-card.connected .seat-dot { background: #3ddc84; }
   .seat-btn.waiting .seat-dot, .seat-pick-card.waiting .seat-dot { background: #f2cf66; }
   .seat-btn.disconnected .seat-dot, .seat-pick-card.disconnected .seat-dot { background: #888; }
+  .seat-btn.usb .seat-dot, .seat-pick-card.usb .seat-dot { background: #7ac4ff; }
   .seat-num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .seat-mode { font-size: 10px; color: #aaa; font-weight: 500; }
   .seat-btn[aria-checked="true"] .seat-mode { color: #d8ecff; }
   .seat-others { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  body.multi-slot #seatBar:has(.seat-btn:nth-child(5)) { overflow-x: auto; } /* 자리가 많으면 가로 폰에서 끝 자리가 오른쪽 위 버튼 밑에 깔림: 바 안에서 넘김 */
   body.multi-slot #hud { max-width: max(120px, calc(50vw - var(--seat-bar-half, 145px) - 20px - env(safe-area-inset-left, 0px))); }
   body.multi-slot #slotToast { top: calc(var(--seat-bar-bottom, 60px) + 8px); }
   @media (max-width: 640px) {

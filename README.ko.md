@@ -80,6 +80,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 | 필수 | Docker Compose가 도는 리눅스 PC | Switch 옆에 상시 가동하는 x86-64 또는 arm64 기기(arm64는 실제 기기에서 검증하지 않았고 Moonlight를 쓸 수 없음). 검증: Ubuntu, Intel i7-10700 |
 | 권장 | H.264 인코딩이 되는 GPU | Intel 내장 GPU(검증), AMD, NVIDIA. 없으면 CPU로 인코딩(x264). [영상 인코더](docs/configuration.ko.md#영상-인코더) |
 | 권장 | HTTPS | 브라우저에서 물리 게임패드, 화면 꺼짐 방지, 기울여 조작을 쓰려면 필요. [원격 접속](#원격-접속) 참고 |
+| 선택 | Raspberry Pi Pico 2 W + USB-UART 어댑터 | 실험 기능, 실제 Switch 2에서는 아직 확인하지 않음: 자리마다 블루투스 어댑터를 두는 대신 2P부터를 USB로 추가합니다. [USB 자리](docs/pico-usb.ko.md) 참고 |
 
 서드파티 컨트롤러 어댑터, HDMI 더미 플러그, Sunshine을 돌리는 게임용 PC는 필요 없습니다. Moonlight는 선택이고, 그 호스트는 같은 compose 스택 안에서 돕니다.
 
@@ -131,6 +132,7 @@ docker compose up -d --build --remove-orphans
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
 - [설정](docs/configuration.ko.md)과 [`.env.example`](.env.example): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight로 연결, 접속 토큰, 친구에게 줄 링크, 영상 인코더(Intel · AMD · NVIDIA · CPU)
+- [Raspberry Pi Pico로 USB 자리 추가](docs/pico-usb.ko.md)(실험 기능): 부품, 펌웨어, 배선, 한계
 - [문제 해결](docs/troubleshooting.ko.md), [지연 재는 법](docs/latency.ko.md)
 - [구조](docs/architecture.ko.md): 서비스 구성, NXBT 패치, 파일 구조
 
@@ -262,5 +264,6 @@ flowchart LR
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause), [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): 입력 DataChannel과 웹 서버
 - [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py`는 이 프로젝트의 HD 진동 디코더를 Python으로 옮긴 것입니다
 - yuzu (GPL-2.0-or-later): `nxbt/hd_rumble.py`의 진동 주파수 감쇠는 yuzu의 SDL 드라이버를 따릅니다
+- [s2pipe](https://github.com/8borane8/s2pipe) (MIT, Copyright (c) 2026 Borane): 선택 기능인 [USB 자리](docs/pico-usb.ko.md)의 Pico 펌웨어. 따로 받아서 씁니다. `nxbt/pico_usb.py`는 그 패킷 형식을 따릅니다
 
 Nintendo Switch, Joy-Con, Pro Controller는 Nintendo의 상표입니다. 이 프로젝트는 Nintendo와 제휴·승인·후원 관계가 없습니다.

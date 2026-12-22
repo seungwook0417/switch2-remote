@@ -537,6 +537,7 @@ function makeDemoSlots(count) {
 
 function slotStateKind(info) {
   if (!info) return 'disconnected';
+  if (info.mode === 'usb' && info.state === 'open') return 'usb'; // 직렬 포트가 열린 것만 앎: 스위치가 인식했는지는 알 수 없어 '연결됨' 이 아님
   if (info.state === 'connected') return 'connected';
   if (info.fail) return 'disconnected'; // 이유를 아는 동안은 재시도로 상태가 오가도 그대로
   if (info.pairing || info.state === 'connecting' || info.state === 'initializing') return 'waiting';
@@ -1563,6 +1564,7 @@ function updateSlotCardsInPlace() {
     }
     const rc = card.querySelector('button[data-reconnect]');
     if (rc) syncReconnectBtn(rc, info);
+    card.querySelector('.slot-card-actions').hidden = info.mode === 'usb'; // USB 자리에는 페어링 · 재연결 · 종류가 없음
   }
 }
 
@@ -3545,6 +3547,7 @@ function diagRows(d) {
     if (b.blocked || !b.adapters) add('bluetooth', 'bad', t(b.blocked ? 'diagBlocked' : 'diagNone'), 'bluetooth');
     else add('bluetooth', 'ok', t('diagAdapters', { n: b.adapters }));
     d.slots.forEach((sl, i) => {
+      if (sl.mode === 'usb') return; // 아래 한 줄로
       const name = t('diag_slot', { n: i + 1 });
       const mode = t(`mode_${sl.mode}`);
       if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
@@ -3552,6 +3555,8 @@ function diagRows(d) {
       else if (sl.fail) add(`slot${i}`, 'warn', join(t(`fail_${sl.fail.why}`, sl.fail), mode), sl.fail.why === 'refused' ? 'pair' : `fail_${sl.fail.why}`, name);
       else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
     });
+    const usb = d.slots.find((sl) => sl.mode === 'usb'); // USB 자리는 모두 같은 직렬 포트를 씀
+    if (usb) add('usb', usb.state === 'open' ? 'ok' : 'bad', t(usb.state === 'open' ? 'diagUsbOpen' : 'diagUsbClosed'), 'usb');
     if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
     else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, e.backend, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));
     if (!s.api) add('stream', 'warn', t('diagUnknown'), 'mtxapi');

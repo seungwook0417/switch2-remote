@@ -23,6 +23,7 @@ Start with **Settings → Diagnostics** in the web UI. It reads the state of the
 | Diagnostics shows "Video stream: Unknown" | The `mediamtx` API is off (compose file from before this screen existed) | Update `compose.yml` (`MTX_API: "yes"`, `MTX_APIADDRESS: 127.0.0.1:9997`) and run `docker compose up -d` |
 | `nxbt check` fails while stack is running | Bluetooth adapter and capture card require exclusive access | Run `docker compose down` before `docker compose run --rm nxbt check` |
 | Other Bluetooth devices on the Linux host disconnect | `nxbt` runs its own `bluetoothd` and claims `hci0` exclusively | Expected behavior; use a dedicated host or Bluetooth adapter |
+| Diagnostics shows "USB port not open" for the [USB seats](pico-usb.md) | The USB-UART adapter is unplugged, or `PICO_SERIAL` does not match it | Compare `PICO_SERIAL` with `ls /dev/serial/by-id/` on the server. `docker compose logs nxbt` shows the reason (`Pico USB`). After plugging the adapter back in, wait a few seconds; no restart is needed |
 | Moonlight: the server is not found, pairing fails or shows error 400, the screen stays black, or the gamepad does nothing | Each case has its own cause | See [Connect with Moonlight: If it does not work](configuration.md#if-it-does-not-work) |
 
 Important caveats:

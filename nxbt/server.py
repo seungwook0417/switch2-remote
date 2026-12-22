@@ -29,6 +29,7 @@ import nxbt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # 다른 폴더에서 불러와도(테스트) 옆의 hd_rumble 을 찾게
 import hd_rumble  # noqa: E402
+import pico_usb  # noqa: E402
 
 try:
     from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
@@ -146,7 +147,7 @@ ENC_FRESH_SEC = 3.0  # ffmpeg 진행 보고(0.5초마다)가 이만큼 끊기면
 
 @dataclass
 class Slot:
-    """블루투스 어댑터 1개에 대응하는 컨트롤러 자리 상태."""
+    """컨트롤러 자리 상태. 블루투스 어댑터 1개에 하나, USB 자리(PICO_SERIAL)는 Pico 의 패드 1개에 하나."""
     slot_id: int
     adapter_path: str
     hci: str
@@ -181,12 +182,14 @@ class Slot:
     last_imu_bytes: bytes | None = field(default=None, repr=False)
     imu_sent_at: float = 0.0
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    usb_pad: int | None = None  # USB 자리: Pico 의 패드 번호. 블루투스 자리는 None
 
 
 # 런타임 전역 상태 (init() 에서 초기화: import 시 하드웨어를 건드리지 않음)
 nx = None
 cfg = {"slots": [{"mode": "pro", "pair": False}]}
 slots: list[Slot] = []
+pico: pico_usb.PicoPads | None = None  # USB 자리가 있을 때만
 clients: dict[object, int] = {}
 _next_client_id = 0
 inputs: dict[tuple[int, int], tuple[dict, float]] = {}  # (client_id, slot_id) -> (입력, monotonic 시각)
@@ -232,11 +235,11 @@ def _adapter_sort_key(path):
     return (1, 0, path)
 
 
-def max_slots_env():
+def max_slots_env(name="SLOTS", default=4):
     try:
-        return max(1, int(os.environ.get("SLOTS", "4")))
+        return max(1, int(os.environ.get(name, default)))
     except ValueError:
-        return 4
+        return default
 
 
 def adapter_mac(hci):
@@ -648,6 +651,8 @@ def make_packet():
 
 
 def slot_state(slot):
+    if slot.usb_pad is not None:  # 펌웨어가 답을 보내지 않아 스위치가 인식했는지는 모름: "connected" 라고 하지 않음
+        return "open" if pico.opened else "closed"
     if slot.recreating:
         return "initializing"
     if slot.failed:
@@ -1081,10 +1086,13 @@ def push_slot_imu(slot, now=None, force=False):
 
 def init(nx_inst=None, max_slots=None):
     """단일 Nxbt 인스턴스에서 사용 가능한 어댑터마다 자리를 하나씩 생성."""
-    global nx, cfg, slots
+    global nx, cfg, slots, pico
     for old in slots:
         detach_rumble_reader(old)
         detach_imu_writer(old)
+    if pico is not None:
+        pico.close()
+        pico = None
     cfg = load_cfg()
     links[:] = load_links()
     nx = nx_inst if nx_inst is not None else nxbt.Nxbt(debug=os.environ.get("NXBT_DEBUG") == "1")
@@ -1130,6 +1138,12 @@ def init(nx_inst=None, max_slots=None):
             f"{'reconnect ' + ','.join(addrs) if addrs else '페어링 대기'}",
             flush=True,
         )
+    if os.environ.get("PICO_SERIAL"):  # USB 자리(실험)는 블루투스 자리 뒤에, 합쳐서 8개(스위치의 최대 인원)까지
+        pico = pico_usb.PicoPads(os.environ["PICO_SERIAL"])
+        for pad in range(min(max_slots_env("PICO_SLOTS", 3), 8 - len(slots))):
+            slots.append(Slot(slot_id=len(slots), adapter_path="", hci="usb", mac=None, mode="usb", pair=False,
+                              addrs=[], idx=None, last_seen=time.monotonic(), usb_pad=pad))
+            print(f"slot {len(slots) - 1} (USB, Pico 패드 {pad})", flush=True)
     return slots
 
 
@@ -1215,8 +1229,8 @@ def request_pair(slot_id=0):
 
 
 def schedule_recreate(slot, fn, *args, **kwargs):
-    """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행."""
-    if slot.recreating:
+    """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행. USB 자리는 페어링 · 재연결 · 모드가 없음."""
+    if slot.recreating or slot.usb_pad is not None:
         return
     slot.recreating = True
 
@@ -1415,12 +1429,15 @@ async def _probe_addrs(slot):
 
 
 def push_slot_input(slot, now=None, neutral=None):
-    """지정 자리의 유효 입력을 병합해 즉시 nxbt 에 반영 (연결 상태일 때만)."""
-    if slot.recreating or slot_state(slot) != "connected":
+    """지정 자리의 유효 입력을 병합해 즉시 nxbt 에 반영 (연결 상태일 때만). USB 자리는 Pico 로."""
+    if slot.usb_pad is None and (slot.recreating or slot_state(slot) != "connected"):
         return False
     ts = time.monotonic() if now is None else now
     entries = [v for (_, sid), v in inputs.items() if sid == slot.slot_id]
     merged = merge_inputs(entries, ts)
+    if slot.usb_pad is not None:
+        pico.set(slot.usb_pad, merged)
+        return True
     pkt = to_packet(merged, slot.mode) if merged is not None else (
         neutral if neutral is not None else make_packet()
     )
@@ -1491,6 +1508,9 @@ async def pump():
         try:
             now = time.monotonic()
             for slot in slots:
+                if slot.usb_pad is not None:
+                    push_slot_input(slot, now=now)
+                    continue
                 if slot.recreating:
                     continue
                 s = slot_state(slot)
@@ -1822,7 +1842,7 @@ async def class_guard():
     nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음."""
     while True:
         for slot in slots:
-            if slot.recreating or slot.failed or slot.addrs or slot_state(slot) == "connected":
+            if slot.usb_pad is not None or slot.recreating or slot.failed or slot.addrs or slot_state(slot) == "connected":
                 continue
             try:
                 p = await asyncio.create_subprocess_exec(
@@ -1911,7 +1931,7 @@ def status_msg(client_id=None, now=None):
             "state": st,
             "mode": slot.mode,
             "users": users,
-            "pairing": not slot.addrs and st != "connected" and not slot.failed,
+            "pairing": not slot.addrs and st != "connected" and not slot.failed and slot.usb_pad is None,
             "claimed": {"claimers": claimers, "you": you_claimed},
             "fail": None if st in ("connected", "crashed") else slot.fail,  # 연결 안 된 이유. 재시도로 상태가 오가는 동안에도 그대로
         })
@@ -2573,6 +2593,8 @@ async def stop_pcs(app):
     for slot in slots:
         detach_rumble_reader(slot)
         detach_imu_writer(slot)
+    if pico is not None:
+        pico.close()
     pcs = list(client_pcs.values())
     client_pcs.clear()
     client_dcs.clear()

@@ -9,11 +9,12 @@ services:
     network_mode: host
     privileged: true
     command: serve
-    environment: [PAIR, SLOTS, HOST, PORT, TOKEN, ICE_URL, ICE_USERNAME, ICE_PASSWORD]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
+    environment: [PAIR, SLOTS, PICO_SERIAL, PICO_SLOTS, HOST, PORT, TOKEN, ICE_URL, ICE_USERNAME, ICE_PASSWORD]   # 재페어링: PAIR=1 docker compose up -d (그립/순서 변경 화면을 연 상태에서)
     volumes:
       - bt:/var/lib/bluetooth   # Switch 주소 캐시 보존 (재시작 후 자동 재접속에 사용)
       - config:/config          # 화질 프리셋 등 인코더와 공유하는 설정
       - wolf-api:/run/wolf      # Moonlight 페어링 API 소켓 (wolf 와만 공유, Moonlight 를 안 켜면 비어 있음)
+      - /dev:/host/dev:ro       # PICO_SERIAL 장치용: 컨테이너의 /dev 에는 시작한 뒤에 꽂은 장치가 안 생김 (읽기 전용이어도 장치에 쓰기는 됨)
     restart: unless-stopped
 
   mediamtx:
