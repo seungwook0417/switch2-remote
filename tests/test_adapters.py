@@ -107,6 +107,7 @@ def _run_pump(monkeypatch, steps):
     monkeypatch.setattr(server, "HZ", 200)
     for s in server.slots:
         s.last_seen = clock[0]
+        s.due = s.due and (clock[0], s.due[1])  # init() 은 진짜 시계로 기록함
 
     async def advance(sec):
         await advance_one(sec)
@@ -134,6 +135,7 @@ def test_unplugged_adapter_only_affects_its_seat(host, monkeypatch, capsys):
         host.plug(A)
         host.fake.state[second.idx].update(state="crashed", errors="OSError: [Errno 19] No such device")
         await advance(0)
+        await advance(1)
         assert second.gone and not server.wake_status()["asleep"], "빠진 어댑터를 절전으로 보지 않음"
         for _ in range(5):
             await advance(server.RETRY_SEC + 1)
@@ -198,7 +200,7 @@ def test_quick_retries_are_limited_and_only_after_an_answer(host, monkeypatch, c
             await advance(1)
         assert len(host.fake.created) - made == quick * 4, "자리마다 정한 횟수까지만"
         assert most <= 1, "한 번에 한 자리씩"
-        for _ in range(45):  # 다 쓴 뒤에는 평소 간격(45초)으로 한 번
+        for _ in range(20 + server.QUICK_RETRY_GAPS[-1] * 4):  # 다 쓴 뒤에는 평소 간격(45초)으로 한 번
             await advance(1)
         assert len(host.fake.created) - made == quick * 4 + 4
         # 연결됐다가 다시 끊기면 처음부터
@@ -212,6 +214,101 @@ def test_quick_retries_are_limited_and_only_after_an_answer(host, monkeypatch, c
 
     _run_pump(monkeypatch, steps)
     assert capsys.readouterr().out.count("재생성(quick-retry)") == quick * 4 + (1 if quick else 0)
+
+
+class Switch:
+    """붙은 순서대로 플레이어 번호를 주는 스위치. 재연결 하나에 1.5초, 답이 없으면 5초. 끊은 뒤 처음 거는 자리는 거절(실기에서 본 동작)."""
+
+    def __init__(self, host, monkeypatch):
+        self.host, self.players, self.calls, self.refuse, self.silent, self.overlap = host, [], {}, 1, set(), 0
+        self.now, create = 0.0, host.fake.create_controller
+
+        def _create(*a, **kw):
+            idx = create(*a, **kw)
+            if a[2] if len(a) > 2 else kw.get("reconnect_address"):
+                host.fake.state[idx]["state"] = "reconnecting"
+                self.overlap = max(self.overlap, sum(i in host.fake.state for i in self.calls) + 1)
+                self.calls[idx] = self.now
+            else:
+                host.fake.state[idx]["state"] = "connecting"
+            return idx
+
+        host.fake.create_controller = _create
+        monkeypatch.setattr(server, "known_addresses", lambda hci, mac=None: [SWITCH])
+
+    async def play(self, advance, sec):
+        for _ in range(int(sec * 4)):
+            await advance(0.25)
+            self.now += 0.25
+            for idx, at in list(self.calls.items()):
+                seat = next((s.slot_id for s in server.slots if s.idx == idx), None)
+                silent = seat in self.silent
+                if seat is None or self.now - at < (5 if silent else 1.5):
+                    continue
+                del self.calls[idx]
+                if silent or self.refuse:
+                    self.refuse -= not silent
+                    self.host.fake.state[idx].update(state="connecting", reconnect_errors=["EHOSTDOWN" if silent else "ECONNRESET"])
+                else:
+                    self.host.fake.state[idx]["state"] = "connected"
+                    self.players.append(seat)
+
+
+def test_seats_reconnect_in_order_after_restart_and_mass_disconnect(host, monkeypatch):
+    switch = Switch(host, monkeypatch)
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        await switch.play(advance, 13)
+        assert switch.players == [0, 1, 2, 3], "재시작: 거절당한 첫 자리가 다시 붙은 뒤에 다음 자리"
+        # 스위치가 한꺼번에 끊음: 알아채는 순서가 뒤죽박죽이어도 낮은 자리부터
+        switch.players, switch.refuse = [], 1
+        for sid in (1, 2, 3, 0):
+            host.fake.state[server.slots[sid].idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+            await advance(0.05)
+        await switch.play(advance, 13)
+        assert switch.players == [0, 1, 2, 3] and switch.overlap == 1
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):
+    switch = Switch(host, monkeypatch)
+    host.boot(A, B, C, D)
+    host.boot(B, C, D)  # 1P 의 어댑터가 빠져 있음
+    switch.silent, switch.refuse = {1}, 0
+
+    async def steps(advance):
+        await switch.play(advance, 12)
+        assert switch.players == [2, 3]
+        assert server.slots[0].gone and server.slot_state(server.slots[1]) == "connecting"
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_after_wake_the_first_seat_connects_first(host, monkeypatch):
+    """깨우는 동안 첫 시도는 답이 없음: 그 사이 뒤 자리가 먼저 붙지 않게 기다리되, 1P 가 끝내 답이 없으면 넘어감."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    monkeypatch.setattr(server, "wake_hci", lambda: "hci0")
+    monkeypatch.setattr(server, "send_wake", lambda *a: None)
+    monkeypatch.setattr(server, "_wake_at", float("-inf"))
+    host.boot(A, B)
+    server.cfg["wake"] = {"addr": SWITCH, "data": "00"}
+
+    async def steps(advance):
+        for never in (False, True):
+            switch.players, switch.silent = [], {0, 1}
+            for s in server.slots:
+                host.fake.state.get(s.idx, {}).update(state="connecting")
+            await switch.play(advance, 11)
+            assert await server.wake_switch() == "sent"
+            await switch.play(advance, 6)
+            switch.silent = {0} if never else set()
+            await switch.play(advance, 24)
+            assert switch.players == ([1] if never else [0, 1])
+
+    _run_pump(monkeypatch, steps)
 
 
 def test_wake_uses_an_adapter_with_extended_advertising(host, monkeypatch):

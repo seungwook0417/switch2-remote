@@ -204,7 +204,8 @@ def test_two_slots_and_adapter_addresses():
         assert slots[0].addrs == ["11:22:33:44:55:66"]
         assert slots[1].addrs == ["77:77:77:77:77:77"]
         assert fake.created[0][2:] == ("/org/bluez/hci0", ["11:22:33:44:55:66"])
-        assert fake.created[1][2:] == ("/org/bluez/hci1", ["77:77:77:77:77:77"])
+        # 두 번째 자리의 재연결은 pump 가 차례가 되면 시작 (tests/test_adapters.py)
+        assert len(fake.created) == 1 and slots[1].due and server.slot_state(slots[1]) == "initializing"
 
         # SLOTS 환경변수 상한 확인
         os.environ["SLOTS"] = "1"
@@ -730,6 +731,35 @@ def test_pair_cancel_and_manual_reconnect():
         before = len(fake.created)
         _run_ws([{"reconnect": True, "s": 0}, {"reconnect": "yes", "s": 1}, {"reconnect": True, "s": 9}])
         assert len(fake.created) == before + 1 and fake.created[-1][3] == ["AA:BB:CC:DD:EE:FF"]
+
+
+def test_concurrent_recreate_is_serial_and_cfg_saves(capsys):
+    """스위치가 네 자리를 한꺼번에 끊은 경우: 재생성은 한 번에 하나씩, 설정 저장은 서로 부딪치지 않음."""
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+
+    with tempfile.TemporaryDirectory() as d:
+        old_cfg, server.CFG = server.CFG, Path(d) / "cfg.json"
+        try:
+            nx = FakeNxbt(adapters=[f"/org/bluez/hci{i}" for i in range(4)])
+            server.init(nx, max_slots=4)
+            create, busy, most = nx.create_controller, [], []
+
+            def slow_create(*a, **k):
+                busy.append(1)
+                most.append(len(busy))
+                time.sleep(0.02)
+                busy.pop()
+                return create(*a, **k)
+
+            nx.create_controller = slow_create
+            with ThreadPoolExecutor(8) as ex:
+                list(ex.map(server.recreate_slot, server.slots))
+                list(ex.map(lambda _: server.save_cfg(), range(300)))
+            assert most == [1, 1, 1, 1] and not any(s.failed for s in server.slots)
+            assert "설정 저장 실패" not in capsys.readouterr().out
+        finally:
+            server.CFG = old_cfg
 
 
 def test_access_token():
