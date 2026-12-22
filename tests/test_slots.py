@@ -1021,7 +1021,7 @@ def _pump_clock(slot, start=1000.0):
     def monotonic():
         if threading.get_ident() == loop_thread:  # pump 가 한 바퀴마다 한 번 읽음 (재생성 스레드가 읽는 것은 세지 않음)
             ticks[0] += 1
-        return clock[0]
+        return clock[0] + ticks[0] * 1e-6  # 진짜 시계처럼 읽을 때마다 조금씩 감: pump 의 now 보다 그 바퀴에서 나중에 읽은 시각이 늦음
 
     async def settle():
         seen = ticks[0]

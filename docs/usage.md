@@ -87,7 +87,7 @@ On by default. The switch and the quality preset are server-wide settings: the p
 **Settings → Diagnostics** shows the current state while the services keep running, and refreshes every 2 seconds while open. Each line is marked **OK**, **Check**, or **Fail**; lines that are not OK show a one-line fix and a link to [Troubleshooting](troubleshooting.md). The home row shows the summary.
 
 - **Capture device:** name, format, actual fps
-- **Bluetooth adapter** and **Switch connection** per seat, with the reason when a seat cannot reconnect (no answer, refused, or the error name)
+- **Bluetooth adapter** and **Switch connection** per seat, with the reason when a seat cannot reconnect (no answer, refused, not accepted by the game, or the error name)
 - **Encoder:** codec, preset, fps, bitrate
 - **Video stream:** publishing, viewers
 - **Input path:** `UDP DataChannel` or `WebSocket` fallback

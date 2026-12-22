@@ -12,6 +12,7 @@ from test_slots import FakeNxbt, _pump_clock, _setup_env, server
 SWITCH = "11:22:33:44:55:66"
 SILENT = {"why": "silent", "errno": "EHOSTDOWN"}
 REFUSED = {"why": "refused", "errno": "EBADE"}
+KICKED = {"why": "kicked"}
 
 
 @pytest.fixture
@@ -61,6 +62,20 @@ def test_errno_is_sorted_into_reasons(seat, names, why, errno):
     seat.state("connecting", reconnect_errors=names)
     server.note_fail(seat.slot, "connecting")
     assert _shown() == {"why": why, "errno": errno}
+
+
+@pytest.mark.parametrize("flaps, names, want", [
+    (3, ["ECONNREFUSED"], KICKED),
+    (3, ["EHOSTDOWN", "ECONNRESET"], KICKED),
+    (3, ["EBADE"], REFUSED),  # 그사이 본체에서 등록을 지움
+    (3, ["EHOSTDOWN"], SILENT),  # 그사이 절전
+    (2, ["ECONNREFUSED"], {"why": "refused", "errno": "ECONNREFUSED"}),
+])
+def test_refusal_between_quick_disconnects_is_not_a_pairing_problem(seat, flaps, names, want):
+    seat.slot.flaps = flaps
+    seat.state("connecting", reconnect_errors=names)
+    server.note_fail(seat.slot, "connecting")
+    assert _shown() == want
 
 
 def test_reason_stays_through_retries_and_is_logged_only_when_it_changes(seat, capsys):
@@ -116,7 +131,7 @@ def test_pairing_again_clears_the_reason(seat):
 
 def test_refused_switch_is_not_counted_as_asleep(seat):
     seat.state("connecting")
-    for fail, asleep in ((None, True), (SILENT, True), ({"why": "other", "errno": "EIO"}, True), (REFUSED, False)):
+    for fail, asleep in ((None, True), (SILENT, True), ({"why": "other", "errno": "EIO"}, True), (REFUSED, False), (KICKED, False)):
         seat.slot.fail = fail
         assert server.wake_status()["asleep"] is asleep, fail
 
@@ -132,6 +147,7 @@ def test_disconnect_by_the_switch_is_one_log_line(seat, capsys, last, one_line):
     trace = f'Traceback (most recent call last):\n  File "server.py", line 125, in mainloop\n{last}\n'
 
     async def steps():
+        await seat.advance(0)  # 붙어 있다가
         seat.state("crashed", errors=trace)
         await seat.advance(0)
         assert len(seat.fake.created) == 2

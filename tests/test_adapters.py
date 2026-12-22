@@ -2,12 +2,14 @@
 import asyncio
 import json
 import shutil
+import subprocess
 import threading
 import types
 
 import pytest
 
-from test_slots import FakeNxbt, _pump_clock, _setup_env, server
+from test_device_quality import _Sock
+from test_slots import FakeNxbt, _pump_clock, _req, _setup_env, server
 
 A, B, C, D, E = (f"AA:BB:CC:DD:EE:0{i}" for i in range(5))
 SWITCH = "11:22:33:44:55:66"
@@ -136,6 +138,7 @@ def test_unplugged_adapter_only_affects_its_seat(host, monkeypatch, capsys):
     keep = first.idx
 
     async def steps(advance):
+        await advance(0)  # 붙어 있다가
         host.plug(A)
         host.fake.state[second.idx].update(state="crashed", errors="OSError: [Errno 19] No such device")
         await advance(0)
@@ -226,7 +229,7 @@ class Switch:
 
     def __init__(self, host, monkeypatch):
         self.host, self.players, self.calls, self.refuse, self.silent, self.overlap = host, [], {}, 1, set(), 0
-        self.now, create = 0.0, host.fake.create_controller
+        self.now, self.took, create = 0.0, 1.5, host.fake.create_controller
 
         def _create(*a, **kw):
             idx = create(*a, **kw)
@@ -248,7 +251,7 @@ class Switch:
             for idx, at in list(self.calls.items()):
                 seat = next((s.slot_id for s in server.slots if s.idx == idx), None)
                 silent = seat in self.silent
-                if seat is None or self.now - at < (5 if silent else 1.5):
+                if seat is None or self.now - at < (5 if silent else self.took):
                     continue
                 del self.calls[idx]
                 if silent or self.refuse:
@@ -294,6 +297,164 @@ def test_restart_over_a_stale_link_keeps_the_order(host, monkeypatch):
         assert switch.players == [0, 1, 2, 3]
 
     _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("before, after", [
+    ("connected", {"state": "crashed", "errors": "ConnectionResetError: [Errno 104]"}),  # 이전 링크로 붙었다가 끊김
+    ("reconnecting", {"state": "connecting", "reconnect_errors": ["ECONNRESET"]}),  # 거절당함
+])
+def test_change_in_the_middle_of_a_round_keeps_the_order(host, monkeypatch, before, after):
+    """실기에서 본 일: pump 이 1P 를 처리하고 나서 같은 바퀴에서 2P 의 차례를 판단하기 전에 1P 의 상태가 바뀜."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+    first, my_turn, changes = server.slots[0].idx, server.my_turn, [after]
+
+    def _my_turn(slot, now):
+        if changes:
+            host.fake.state[first].update(changes.pop())
+        return my_turn(slot, now)
+
+    async def steps(advance):
+        switch.calls.clear()
+        host.fake.state[first]["state"] = before
+        await advance(0.5)
+        monkeypatch.setattr(server, "my_turn", _my_turn)
+        await switch.play(advance, 16)
+        assert not changes and switch.players == [0, 1, 2, 3]
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("missed, order", [(0, [1, 2, 3, 0]), (1, [0, 1, 2, 3]), (3, [0, 1, 2, 3])])
+def test_awake_switch_that_misses_one_call_after_a_restart(host, monkeypatch, missed, order):
+    """다른 자리가 붙어 있으면 스위치는 깨어 있음: 첫 호출만 놓친 자리는 45초를 기다리지 않음. 앞 자리가 붙은 뒤에 놓쳤으면 순서도 그대로."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse, switch.silent = 0, {missed}
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        while not server.slots[missed].fail:
+            await switch.play(advance, 0.25)
+        switch.silent = set()
+        await switch.play(advance, 16)
+        assert switch.players == order
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_seat_that_never_answers_delays_the_others_by_one_call(host, monkeypatch):
+    switch = Switch(host, monkeypatch)
+    switch.refuse, switch.silent = 0, {1}
+    host.boot(A, B, C, D)
+
+    def calls():
+        return sum(c[2] == "/org/bluez/hci1" for c in host.fake.created)
+
+    async def steps(advance):
+        await switch.play(advance, 13)
+        assert calls() == 2 and switch.players == [0]
+        await switch.play(advance, 6)
+        assert calls() == 2 and switch.players == [0, 2, 3], "두 번 답이 없으면 뒤 자리가 먼저"
+        await switch.play(advance, 45)
+        assert calls() == 1 + len(server.QUICK_RETRY_GAPS), "빠른 재시도는 정한 횟수까지만"
+        await switch.play(advance, 20)
+        assert calls() == 2 + len(server.QUICK_RETRY_GAPS), "그 뒤에는 45초"
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_restart_beside_a_sleeping_switch_keeps_the_long_waits(host, monkeypatch):
+    switch = Switch(host, monkeypatch)
+    switch.silent = {0, 1, 2, 3}
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        for sec, calls in ((44, 4), (86, 8), (30, 12)):  # 0초, 45초, 135초부터 자리마다 한 번씩
+            await switch.play(advance, sec)
+            assert len(host.fake.created) == calls
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("took, opened", [(11.5, (16, 32, 48)), (21.5, ())])
+def test_long_calls_do_not_pile_up(host, monkeypatch, took, opened):
+    """답 없는 예전 스위치의 주소가 섞여 호출이 길 때: 앞 자리가 거는 동안 다음 자리를 만들면 nxbt 의 락을 기다리는 사이 재시도 시계가 끝나
+    (45초, 웹을 열면 15초) 또 만들어지고 뒤로 밀림."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse, switch.took = 0, took
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        for sec in range(1, 100):
+            await switch.play(advance, 1)
+            if sec in opened:
+                for slot in server.slots:
+                    server.retry_now(slot)
+        assert switch.players == [0, 1, 2, 3] and switch.overlap == 1
+        assert len(host.fake.created) == 4
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("adapters", [(A,), (A, B)])
+def test_adapter_that_does_not_open_is_not_retried_without_a_pause(host, monkeypatch, capsys, adapters):
+    """켜지지 않는 어댑터의 자리는 만들 때마다 곧바로 crashed: 붙은 적이 없으면 평소 간격(45초부터 두 배씩)으로만 다시 만듦."""
+    create = host.fake.create_controller
+
+    def _create(*a, **kw):
+        idx = create(*a, **kw)
+        if kw["adapter_path"] == "/org/bluez/hci0":
+            host.fake.state[idx].update(state="crashed", errors="DBusException: org.bluez.Error.Failed")
+        return idx
+
+    host.fake.create_controller = _create
+    host.boot(*adapters)
+
+    async def steps(advance):
+        for _ in range(600):
+            await advance(1)
+        assert sum(c[2] == "/org/bluez/hci0" for c in host.fake.created) == 4, "0초, 45초, 135초, 315초"
+        assert [server.slot_state(s) for s in server.slots] == ["crashed", "connected"][:len(adapters)]
+
+    _run_pump(monkeypatch, steps)
+    assert capsys.readouterr().out.count("org.bluez.Error.Failed") == 4
+
+
+@pytest.mark.parametrize("links, waited", [
+    ([SWITCH] * 22 + [None], 2.2),  # 남은 링크를 커널이 끊을 때까지
+    ([None], 0),
+    ([E], 0),  # 같은 어댑터에 붙은 다른 기기
+    ([SWITCH] * 99, 5),  # 끝내 남아 있어도 멈추지 않음
+    ([OSError("hcitool 없음")], 0),
+    ([subprocess.TimeoutExpired("hcitool", 5)], 0),
+])
+def test_reconnect_waits_until_the_old_link_is_gone(host, monkeypatch, links, waited):
+    """실기에서 본 일: 연결된 자리를 다시 연결하면 남은 링크로 바로 붙어, 연결됨인데 스위치가 입력을 받지 않음."""
+    host.boot(A, B)
+    slot, clock, made = server.slots[1], [0.0], []
+    slot.addrs = [SWITCH]
+    create = host.fake.create_controller
+
+    def _create(*a, **kw):
+        made.append(clock[0])
+        return create(*a, **kw)
+
+    def _run(cmd, **kw):
+        assert cmd == ["hcitool", "-i", "hci1", "con"] and host.fake.removed, "이전 컨트롤러를 먼저 제거"
+        link = links.pop(0)
+        if isinstance(link, Exception):
+            raise link
+        return types.SimpleNamespace(stdout="Connections:\n" + (f"\t< ACL {link} handle 11 state 1 lm MASTER \n" if link else ""))
+
+    host.fake.create_controller = _create
+    monkeypatch.setattr(server.subprocess, "run", _run)
+    monkeypatch.setattr(server, "time", types.SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda sec: clock.__setitem__(0, clock[0] + sec)))
+    server.recreate_slot(slot, reason="manual")
+    assert made == [pytest.approx(waited, abs=0.11)] and server.slot_state(slot) == "connected"
+    server.request_pair(1)  # 페어링 대기는 스위치가 거는 것이라 확인하지 않음 (links 가 비어도 그대로)
+    assert len(made) == 2 and clock[0] == pytest.approx(waited, abs=0.11)
 
 
 def _drop_all(host):
@@ -379,6 +540,53 @@ def test_seat_dropped_right_after_connecting_backs_off(host, monkeypatch):
         drop(first)
         await advance(0)
         assert first.flaps == 0, "오래 붙어 있었으면 처음부터"
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("how, least, most", [("page", 0, 5), ("button", 0, 5), (None, server.RETRY_MAX_SEC - 1, server.RETRY_MAX_SEC + 5)])
+def test_seat_the_game_does_not_use_says_so_and_comes_back(host, monkeypatch, how, least, most):
+    """실기에서 본 일: 2인 게임 30분 동안 3P·4P 는 붙은 지 0.5초 만에 끊기거나 거절당함. 페어링 문제로 보이지 않아야 하고,
+    게임이 끝나면 페이지를 새로 열거나 지금 다시 연결을 누르는 즉시, 아무것도 안 하면 최대 5분 뒤 다시 붙음."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+    monkeypatch.setattr(server.web, "WebSocketResponse", _Sock)
+    third, extra = server.slots[2], server.slots[2:]
+
+    async def steps(advance):
+        page = asyncio.create_task(server.ws_handler(_req()))  # 게임 내내 열어 둔 페이지
+        await switch.play(advance, 12)
+        assert switch.players == [0, 1, 2, 3]
+        start, dropped = switch.now, []
+        while switch.now - start < 1800 or third not in dropped:
+            assert switch.now - start < 2400, "3P 를 부르지 않음"
+            dropped = [s for s in extra if s.was_connected]
+            for slot in dropped:
+                host.fake.state[slot.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+                switch.refuse = 1  # 끊긴 뒤의 첫 시도는 거절
+            await switch.play(advance, 0.5)
+            if all(s.flaps > server.FLAP_FREE for s in extra):
+                shown = json.loads(server.status_msg())
+                assert all(s["state"] == "connected" or s["fail"] == {"why": "kicked"} for s in shown["slots"][2:])
+                assert not shown["wake"]["asleep"], "깨어 있는 스위치"
+        switch.refuse = 0
+        start = switch.now
+        await switch.play(advance, server.RETRY_NOW_GAP_SEC)
+        if how == "page":
+            page.cancel()
+            page = asyncio.create_task(server.ws_handler(_req()))
+        elif how == "button":
+            _Sock.last.inbox.put_nowait({"reconnect": True, "s": 2})
+        if how:
+            start = switch.now
+        while server.slot_state(third) != "connected" and switch.now - start < 1000:
+            await switch.play(advance, 0.5)
+        assert least <= switch.now - start <= most
+        await switch.play(advance, server.STABLE_SEC)
+        assert json.loads(server.status_msg())["slots"][2]["fail"] is None and third.fail is None
+        page.cancel()
+        await asyncio.gather(page, return_exceptions=True)
 
     _run_pump(monkeypatch, steps)
 
