@@ -294,7 +294,8 @@ def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
     page.evaluate("settingsDlg.scrollTop = 0")
     page.click("#slotTypes summary")  # 창 맨 아래 줄을 펴면 내용이 보이는 곳으로 올라옴
     page.wait_for_function("(r => r.top > settingsClose.getBoundingClientRect().bottom && r.bottom < settingsDlg.getBoundingClientRect().bottom)(document.querySelector('[data-slot-mode]').getBoundingClientRect())")
-    page.locator("#slotSources select").first.focus()  # 키보드로 위 칸에 돌아가도 머리줄에 가리지 않음
+    page.evaluate("settingsDlg.scrollTop += document.querySelector('#slotSources select').getBoundingClientRect().top - settingsDlg.getBoundingClientRect().top")
+    page.locator("#slotSources select").first.focus()  # 머리줄 뒤에 있던 칸도 초점을 받으면 그 아래로 내려옴
     assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.querySelector('#settingsDlg .dlg-head').getBoundingClientRect().bottom")
     ctx.close()
 
