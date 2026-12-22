@@ -66,21 +66,32 @@ def test_bridge_loss_is_not_hidden_by_an_old_reason(browser, base):
     ctx.close()
 
 
-def test_wake_does_not_claim_connected_when_refused(browser, base):
-    """깨운 스위치가 거절하면 asleep 이 풀려도 '연결됐습니다' 가 아니라, 기다린 뒤 거절을 알림. 붙으면 그때 연결 알림."""
-    ctx, page = _page(browser, base)
+def test_wake_result_message(browser, base):
+    """깨운 뒤 알림: 거절하면 asleep 이 풀려도 '연결됐습니다' 가 아니라 기다린 뒤 거절을, 아직 답이 없으면 다시 누르라고, 붙으면 바로 연결을 알림."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + "localStorage.setItem('seat:default', '0');", viewport={"width": 844, "height": 390}, locale="en-US")
+    page.wait_for_timeout(300)
     page.clock.install()
-    _show_now = lambda *slots, asleep: page.evaluate(STATUS, {"slots": list(slots), "state": slots[0]["state"], "wake": {"reg": True, "scan": False, "asleep": asleep}})
-    _show_now(SILENT, asleep=True)
-    page.click("#wakeBtn")
-    _show_now(REFUSED, asleep=False)
-    assert not page.is_visible("#wakeBtn") and page.evaluate(TOAST) != "Switch connected"
-    page.clock.run_for(21000)
-    assert page.evaluate(TOAST) == "Refused (re-pair in Settings)"
-    _show_now(SILENT, asleep=True)
-    page.click("#wakeBtn")
-    _show_now(UP, asleep=False)
-    assert page.evaluate(TOAST) == "Switch connected"
+
+    def show(slots, asleep):
+        page.evaluate(STATUS, {"slots": slots, "state": slots[0]["state"], "wake": {"reg": True, "scan": False, "asleep": asleep}})
+
+    refused = "Refused (re-pair in Settings)"
+    for before, after, asleep, toast in (
+        ([SILENT], [REFUSED], False, refused),
+        ([UP, SILENT], [UP, REFUSED], False, refused),  # 원래 붙어 있던 자리를 깨우기 결과로 치지 않음
+        ([SILENT, REFUSED], [SILENT, REFUSED], True, "Not connected yet. Try again"),  # 기다리는 자리는 1P: 2P 의 거절이 아님
+        ([SILENT], [UP], False, None),
+        ([SILENT, SILENT], [UP, UP], False, None),
+    ):
+        page.evaluate("hideSlotToast()")
+        show(before, True)
+        page.click("#wakeBtn")
+        show(after, asleep)
+        now = page.evaluate(TOAST)
+        assert (now == "Switch connected") is (toast is None), (before, after, now)
+        page.clock.fast_forward(21000)
+        assert toast is None or page.evaluate(TOAST) == toast, (before, after, page.evaluate(TOAST))
+        assert page.is_visible("#wakeBtn") is asleep
     ctx.close()
 
 

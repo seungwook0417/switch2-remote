@@ -1,7 +1,9 @@
 """자리가 스위치에 다시 못 붙는 이유(응답 없음 · 거절 · 기타): 분류, 재시도 중 유지, 지우기, 로그 줄 수, 절전 추정."""
 import asyncio
+import io
 import json
 import types
+import zipfile
 
 import pytest
 
@@ -143,6 +145,8 @@ def test_diagnostics_carry_the_reason_without_an_address(seat, monkeypatch, tmp_
     monkeypatch.setattr(server, "ENCODER_STATE_FILE", tmp_path / "encoder_state")
     seat.state("connecting", reconnect_errors=["EHOSTDOWN"], last_connection=SWITCH)
     server.note_fail(seat.slot, "connecting")
+    want = [{"state": "connecting", "mode": "pro", "pairing": False, "fail": SILENT}]
     rep = server.diag_report(None, now=1000.0)
-    assert rep["slots"] == [{"state": "connecting", "mode": "pro", "pairing": False, "fail": SILENT}]
-    assert SWITCH not in json.dumps(rep)
+    assert rep["slots"] == want and SWITCH not in json.dumps(rep)
+    with zipfile.ZipFile(io.BytesIO(server.bundle_zip(None))) as z:  # 로그 묶음
+        assert json.loads(z.read("diag.json"))["slots"] == want

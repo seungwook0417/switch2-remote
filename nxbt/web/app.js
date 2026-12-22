@@ -1383,12 +1383,9 @@ function setI18n(el, key) {
   if (el.dataset.i18n !== key) { el.dataset.i18n = key; el.textContent = t(key); }
 }
 function syncWakeUi() {
-  if (wakeSentAt && !wakeInfo.asleep && slotsInfo.some((s) => s.state === 'connected')) { wakeSentAt = 0; showSlotToast(t('wakeDone'), 3000); }
-  if (wakeSentAt && performance.now() - wakeSentAt >= WAKE_WAIT_MS) {
-    wakeSentAt = 0;
-    const refused = slotsInfo.find((s) => s.fail?.why === 'refused'); // 깨어났지만 거절함: 다시 눌러도 소용없음
-    showSlotToast(refused ? failText(refused.fail) : t('wakeNoConn'), 4000);
-  }
+  const refused = !wakeInfo.asleep && slotsInfo.find((s) => s.fail?.why === 'refused'); // 깨어났지만 거절한 자리: 다시 눌러도 소용없음
+  if (wakeSentAt && !wakeInfo.asleep && !refused && slotsInfo.some((s) => s.state === 'connected')) { wakeSentAt = 0; showSlotToast(t('wakeDone'), 3000); }
+  if (wakeSentAt && performance.now() - wakeSentAt >= WAKE_WAIT_MS) { wakeSentAt = 0; showSlotToast(refused ? failText(refused.fail) : t('wakeNoConn'), 4000); }
   wakeBtn.hidden = !(wakeInfo.reg && wakeInfo.asleep);
   wakeBtn.disabled = wakeSentAt > 0;
   setI18n(wakeBtn, wakeSentAt ? 'wakeSending' : 'wakeSwitch');
