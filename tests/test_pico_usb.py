@@ -287,6 +287,13 @@ def test_replug_reconnects_with_the_current_state(port, pads, tmp_path, capsys):
 
 
 @linux
+def test_device_that_is_not_a_serial_port():
+    """PICO_SERIAL 을 잘못 적어도 직렬 스레드가 죽지 않고 이유를 남기며 다시 시도해야 함: termios.error 는 OSError 가 아님."""
+    with pytest.raises(OSError, match="Inappropriate ioctl"):
+        pico_usb.open_serial("/dev/null")
+
+
+@linux
 def test_blocked_port_never_blocks_the_input_loop(port, pads, monkeypatch):
     """아무도 읽지 않아 쓰기가 막혀도 set 은 바로 돌아오고, 시간 초과로 포트를 닫았다가 다시 엶."""
     monkeypatch.setattr(pico_usb, "WRITE_TIMEOUT_SEC", 1.0)

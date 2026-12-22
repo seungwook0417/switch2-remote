@@ -537,8 +537,8 @@ function makeDemoSlots(count) {
 
 function slotStateKind(info) {
   if (!info) return 'disconnected';
-  if (info.state === 'connected') return 'connected';
   if (info.mode === 'usb' && info.state === 'open') return 'usb'; // 직렬 포트가 열린 것만 앎: 스위치가 인식했는지는 알 수 없어 '연결됨' 이 아님
+  if (info.state === 'connected') return 'connected';
   if (info.pairing || info.state === 'connecting' || info.state === 'initializing') return 'waiting';
   return 'disconnected';
 }

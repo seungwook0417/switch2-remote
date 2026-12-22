@@ -226,6 +226,18 @@ def test_usb_seats_hide_pairing_and_never_say_connected(browser, base):
     ctx.close()
 
 
+def test_eighth_seat_is_reachable_on_a_landscape_phone(browser, base):
+    """USB 자리로 8자리가 되면 자리 바가 길어짐: 끝 자리가 오른쪽 위 버튼 밑에 깔리지 않게 바 안에서 넘김."""
+    ctx, page = _page(browser, base)
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(100)
+    page.evaluate(STATUS, {"slots": [SLOT] + [USB] * 7, "state": "connected"})
+    page.click("#seatPickGrid .seat-pick-card:nth-child(2)")
+    page.click("#seatBar [role=radio]:nth-child(8)", timeout=3000)
+    assert page.get_attribute("#seatBar [role=radio]:nth-child(8)", "aria-checked") == "true"
+    ctx.close()
+
+
 def test_diagnostics_row_for_usb_seats(browser, base):
     """USB 자리는 직렬 포트 하나를 같이 쓰므로 진단도 한 줄. 열렸어도 스위치가 인식했다고는 하지 않음."""
     for seat, want, hinted in ((USB, ("ok", "USB 포트 열림 · Switch가 인식했는지는 알 수 없음"), False), (USB_CLOSED, ("bad", "USB 포트를 열지 못함"), True)):
