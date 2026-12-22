@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.1 — 2026-12-22
+
+### Fixed
+- The encoder recovers by itself when the capture card sends no usable frames. After a server reboot or after plugging the card in again, `ffmpeg` could keep running without sending any video, and nothing restarted it. Now, when the encoded frame count does not grow for 20 seconds, the encoder logs the reason and opens the card again. After three times in a row without a new frame, it also detects the capture format again (`CAPTURE_FORMAT=auto` with a cached format)
+
 ## v0.7.0 — 2026-12-22
 
 ### Added

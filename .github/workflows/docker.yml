@@ -1,5 +1,5 @@
 name: docker
-# PR: 빌드만 해서 Dockerfile 이 깨지지 않았는지 확인. 태그 v*: ghcr.io 에 0.7.0 · 0.7 · latest 로 올림
+# PR: 빌드만 해서 Dockerfile 이 깨지지 않았는지 확인. 태그 v*: ghcr.io 에 0.7.1 · 0.7 · latest 로 올림
 on:
   pull_request:
   push:
