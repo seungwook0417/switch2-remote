@@ -80,9 +80,10 @@ PAGE = """(() => {
     const v = document.getElementById('video'), toast = document.getElementById('slotToast');
     let shown = 0; // 콜백은 한 번에 한 장만 알려 주므로 그사이 보인 장수까지 셈 (다시 연결하면 0부터)
     const onFrame = (now, meta) => {
+      v.requestVideoFrameCallback(onFrame);
+      if (meta.rtpTimestamp === undefined) return; // 연결을 끊는 순간 크롬이 내보내는 빈 화면
       if (M.first === null) M.first = now; else if (now - M.last > %d) M.gaps.push([M.last, now]);
       M.last = now; M.frames += meta.presentedFrames > shown ? meta.presentedFrames - shown : 1; shown = meta.presentedFrames;
-      v.requestVideoFrameCallback(onFrame);
     };
     v.requestVideoFrameCallback(onFrame);
     new MutationObserver(() => { if (toast.textContent) M.toasts.push([performance.now(), toast.textContent]); }).observe(toast, { childList: true });
@@ -226,9 +227,9 @@ async def measure(browser, url, key, web, warm=False):
         await page.click("#start", timeout=60000)
         close = "document.querySelectorAll('dialog[open]').forEach((d) => d.close())"  # 자리 고르기 창이 열려 있으면 화질 안내가 뜨지 않음
         try:
-            await page.wait_for_function("window.__m.first !== null", timeout=30000)
+            await page.wait_for_function("window.__m.first !== null", timeout=8000)
         except Exception:
-            print(f"{key}: 30초 안에 첫 화면이 나오지 않음", file=sys.stderr)
+            print(f"{key}: 8초 안에 첫 화면이 나오지 않아 그대로 잼", file=sys.stderr)
         marks = []
         for i, (sec, c) in enumerate(phases):
             if i:
@@ -254,7 +255,7 @@ def summary(r):
     outage = next((i for i, (_, c) in enumerate(phases) if c.get("offline")), None)
     a, b = marks[0], marks[1] if outage is None else marks[-1]
     med = lambda xs, n=0: round(statistics.median(xs), n) if xs else None  # noqa: E731
-    gaps = r["gaps"] + ([[r["last"], r["end"]]] if r["last"] and r["end"] - r["last"] > FREEZE_MS else [])
+    gaps = [[0, r["first"] or r["end"]], *r["gaps"]] + ([[r["last"], r["end"]]] if r["last"] and r["end"] - r["last"] > FREEZE_MS else [])
 
     def span(x, y):
         """x ~ y 사이의 초당 프레임 · Mbps · 손실(다시 받은 것 포함) · 소리 끊김. 연결이 바뀐 사이는 건너뜀."""
@@ -300,7 +301,7 @@ def table(rows, lang):
         if "video_back" in r:
             ev += [f"영상 {r['video_back']}초 · 입력 {r['input_back']}초 뒤 돌아옴" if ko else f"video back after {r['video_back']} s, input after {r['input_back']} s"]
         h, t = r["head"], r["tail"]
-        out.append("| " + " | ".join([LINES[r["line"]][0 if ko else 1], "테일넷" if ko and r["via"] == "tailnet" else r["via"], f"{r['first']}{s_}", pair(*r["q"]), pair(h["fps"], t["fps"]), f"{r['freezes']}{'번' if ko else '×'} · {r['frozen']}{s_}",
+        out.append("| " + " | ".join([LINES[r["line"]][0 if ko else 1], "테일넷" if ko and r["via"] == "tailnet" else r["via"], f"{r['first']}{s_}" if r["first"] else "-", pair(*r["q"]), pair(h["fps"], t["fps"]), f"{r['freezes']}{'번' if ko else '×'} · {r['frozen']}{s_}",
                                       f"{pair(h['mbps'], t['mbps'])} Mbps", f"{r['rtt']:.0f} · {r['jitter']:.0f} ms" if None not in (r["rtt"], r["jitter"]) else "-", f"{r['whole']['loss']}%", f"{r['whole']['hole']}%",
                                       f"{r['input']:.0f} ms ({r['path']})" if r["input"] is not None else "-", ", ".join(ev) or "-"]) + " |")
     return "\n".join(out)
