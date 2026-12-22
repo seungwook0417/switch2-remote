@@ -95,8 +95,8 @@
   }
   body.playing #seatBar.dim { opacity: .28; }
   body.playing #seatBar:has(:focus-visible) { opacity: .94; }
-  .seat-btn { min-inline-size: 44px; min-block-size: 44px; padding: 4px 10px; flex: 0 0 auto;
-              display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  .seat-btn { min-inline-size: 44px; min-block-size: 44px; padding: 1px 10px; flex: 0 0 auto;
+              display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
               border: 1px solid transparent; border-radius: 8px; background: transparent; color: #ccc;
               font: inherit; line-height: 1.2; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .seat-btn:focus-visible { outline-offset: 1px; }
@@ -111,7 +111,7 @@
   .seat-num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .seat-mode { font-size: 10px; color: #aaa; font-weight: 500; }
   .seat-btn[aria-checked="true"] .seat-mode { color: #d8ecff; }
-  .seat-others { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .seat-others, .seat-game { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
   body.multi-slot #hud { max-width: max(120px, calc(50vw - var(--seat-bar-half, 145px) - 20px - env(safe-area-inset-left, 0px))); }
   body.multi-slot #slotToast { top: calc(var(--seat-bar-bottom, 60px) + 8px); }
   @media (max-width: 640px) {
@@ -154,6 +154,7 @@
   .seat-line > .slot-meta { flex: 1 1 auto; }
   .seat-line .slot-mode-txt { min-inline-size: 4.5em; }
   .seat-line > .action-btn { inline-size: auto; flex: none; }
+  .slot-game { color: #f2cf66; }
   .slot-card { padding: 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a;
                display: flex; flex-direction: column; gap: 8px; }
   .slot-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -624,6 +625,7 @@
     <div class="col">
       <h2 class="slot-subhead" data-i18n="secSwitch">스위치 연결</h2>
       <ul id="seatLines" class="seat-lines"></ul>
+      <p id="numberHint" class="slot-hint" data-i18n="numberHint" hidden></p>
       <p id="kickedHint" class="slot-hint" data-i18n="kickedHint" hidden></p>
       <details class="keymap-wrap" id="slotTypes" hidden>
         <summary data-i18n="foldTypes">컨트롤러 종류 · 다시 페어링</summary>

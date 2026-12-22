@@ -412,6 +412,7 @@ const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
 const reconnectBtn = document.getElementById('reconnectBtn');
 const kickedHint = document.getElementById('kickedHint');
+const numberHint = document.getElementById('numberHint');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
@@ -583,7 +584,13 @@ function slotStateKind(info) {
 }
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
-const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
+const slotStateText = (info) => {
+  if (info?.fail) return failText(info.fail);
+  const kind = slotStateKind(info);
+  return t(`slotState_${kind === 'waiting' && !info.pairing ? 'connecting' : kind}`); // 등록된 자리가 다시 이어질 차례를 기다리는 동안은 페어링 대기가 아님
+};
+// 스위치가 이 자리에 준 번호. 우리 자리 번호와 같거나 아직 모르거나, 자리가 하나라 번호를 쓰지 않으면 0
+const gameNumber = (i) => (!isMultiSlot() || slotsInfo[i]?.player === i + 1 ? 0 : slotsInfo[i]?.player ?? 0);
 // 설정 → 이 이름: 깨우기 등록 · 다시 페어링이 있는 화면
 const seatsPageName = () => t(isMultiSlot() ? 'secSeats' : 'secSwitch');
 
@@ -1025,6 +1032,14 @@ function updateSeatBarInPlace(pads = getPads()) {
     const srEl = btn.querySelector('.seat-sr-state');
     const srText = `, ${slotStateText(info)}`;
     if (srEl && srEl.textContent !== srText) srEl.textContent = srText;
+    const game = gameNumber(i);
+    const gameEl = btn.querySelector('.seat-game');
+    const gameText = game ? t('seatGame', { n: game }) : '';
+    if (gameEl.textContent !== gameText) {
+      gameEl.hidden = !game;
+      gameEl.textContent = gameText;
+      layoutChanged = true;
+    }
     const others = otherClaimersCount(info);
     const othersEl = btn.querySelector('.seat-others');
     if (othersEl) {
@@ -1080,10 +1095,13 @@ function renderSeatBar(force = false, pads = getPads()) {
     top.append(dot, num, modeEl);
     const srState = document.createElement('span');
     srState.className = 'visually-hidden seat-sr-state';
+    const gameEl = document.createElement('span');
+    gameEl.className = 'seat-game';
+    gameEl.hidden = true;
     const othersEl = document.createElement('span');
     othersEl.className = 'seat-others';
     othersEl.hidden = true;
-    btn.append(top, srState, othersEl);
+    btn.append(top, srState, gameEl, othersEl);
     btn.addEventListener('click', (e) => {
       selectBarSlot(i);
       // 포인터 탭 후 포커스를 남기면 키보드 입력(화살표/Enter)이 바에 묶이므로 포인터 클릭만 해제
@@ -1430,25 +1448,28 @@ function renderSeatLines() {
       const li = el('li', 'seat-line'), meta = el('div', 'slot-meta'), btn = el('button', 'action-btn');
       btn.type = 'button';
       btn.addEventListener('click', () => sendReconnect(i));
-      meta.append(el('span', 'slot-mode-txt'), el('span', 'slot-badge'));
+      meta.append(el('span', 'slot-mode-txt'), el('span', 'slot-badge'), el('span', 'slot-game'));
       li.append(el('span', 'slot-tag'), meta, btn);
       seatLines.append(li);
     }
     const [tag, meta, btn] = seatLines.children[i].children;
-    const [modeTxt, badge] = meta.children;
-    const kind = slotStateKind(info);
+    const [modeTxt, badge, gameEl] = meta.children;
+    const kind = slotStateKind(info), game = gameNumber(i);
     tag.hidden = modeTxt.hidden = !multi;
     setText(tag, slotName(i));
     setText(modeTxt, modeLabel(info.mode || 'pro'));
     badge.className = `slot-badge ${kind}`;
     const why = info.fail && t(`fail_${info.fail.why}`).split(' (')[0]; // 괄호 설명을 뺀 짧은 이유
-    setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`));
+    setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : slotStateText(info));
+    gameEl.hidden = !game;
+    setText(gameEl, game ? t('seatNumber', { n: game }) : '');
     const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : ['reconnect', 'slotReconnect']; // 거절도 늘 페어링 문제는 아니라 먼저 다시 연결. 다시 페어링은 이 목록 아래에 있음
     btn.hidden = kind === 'connected' || info.mode === 'usb';
     btn.disabled = info.state === 'initializing' && !info.fail; // 이유를 알면 서버가 정한 다음 때(게임이 받지 않는 자리는 몇 분 뒤)를 기다리지 않고 지금 이을 수 있음
     setText(btn, t(key));
     btn.setAttribute('aria-label', t(aria, { slot: slot(i) }).trim());
   });
+  numberHint.hidden = !slotsInfo.some((_, i) => gameNumber(i));
   // 게임이 받지 않는 자리는 다시 이어도 그대로라 끊김으로 세지 않음. 이 기기가 쓰는 자리면 종류를 바꿔야 할 수 있어 알림
   const isKicked = (i) => slotsInfo[i]?.fail?.why === 'kicked';
   const kicked = (multi ? computeClaimedSeats() : [0]).filter(isKicked);
