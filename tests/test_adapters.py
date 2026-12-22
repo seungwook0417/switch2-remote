@@ -739,6 +739,22 @@ def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch, pressed, m
     assert (slot.mode, slot.pair, slot.queued) == (mode, pair, [])
 
 
+def test_player_number_the_switch_gave_is_reported_once_it_settles(host):
+    """붙는 도중 스치는 번호는 알리지 않고, 모르거나 끊겨 있으면 항목 자체가 없음."""
+    host.boot(A, B, C)
+    state = [host.fake.state[s.idx] for s in server.slots]
+    shown = lambda now: [s.get("player", "없음") for s in json.loads(server.status_msg(now=now))["slots"]]
+    assert shown(0) == shown(9) == ["없음"] * 3
+    state[0]["player"], state[2]["player"] = 1, 2
+    assert shown(10) == ["없음"] * 3
+    state[2]["player"] = 4
+    assert shown(11) == ["없음"] * 3 and shown(12) == [1, "없음", "없음"] and shown(13) == [1, "없음", 4]
+    state[2]["state"] = "crashed"
+    assert shown(14) == [1, "없음", "없음"]
+    state[2]["state"] = "connected"
+    assert shown(15) == [1, "없음", "없음"] and shown(17) == [1, "없음", 4]
+
+
 def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):
     switch = Switch(host, monkeypatch)
     host.boot(A, B, C, D)
