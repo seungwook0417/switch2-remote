@@ -24,7 +24,9 @@ def step():
         raise OSError(code, os.strerror(code))
 
 class Sock:
-    def connect(self, addr): tried.append(addr); step()
+    src = None
+    def bind(self, addr): self.src = addr
+    def connect(self, addr): assert self.src == ("AA:BB:CC:00:00:00", 0), "자기 어댑터로 나가야 함"; tried.append(addr); step()
     def sendall(self, msg): step()
     def close(self): pass
     def getpeername(self): return (A, 19)

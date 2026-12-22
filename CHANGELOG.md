@@ -10,6 +10,13 @@
 - When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback
 - With a GPU encoder, auto quality now works per device: only the device with the bad connection goes down, and only that device shows the notice. Before, the worst connection lowered the quality for everyone. Devices on a watch link are included now, for their own picture only. When it goes down and up is unchanged. The preset picked in Settings and the auto quality switch are still server-wide: the preset is the ceiling for every device, and changing either one brings every device back to it. A lowered device keeps its step when it reconnects or reloads the page within 8 minutes. For this the page keeps a random number in the browser, and the server holds it in memory only. Diagnostics shows how many devices are on each preset. With x264 or `LADDER=off` every device still changes together, as before. A page that was open during the update stays on the picked preset until you reload it
 
+### Fixed
+- With two or more Bluetooth adapters, the server starts right away and seats no longer block each other. Before, one seat waiting for pairing kept every other seat from starting, so the page on port 8080 never opened, and a seat that dropped could not reconnect until the waiting seat was paired. Seats still reconnect one at a time, in seat order at startup
+- A seat reconnects through its own Bluetooth adapter. Before, Linux could pick another adapter, and the Switch never answered (`EHOSTDOWN`)
+- Each seat has its own D-Bus connection. Sharing one could end in "Connection was disconnected before a reply was received" and restart the container. When an adapter cannot be opened, only that seat fails and retries
+- When the Switch drops every seat at once (sleep, or opening **Change Grip/Order**), all seats are recreated, one after another. Before, some failed with a D-Bus error and came back only 45 seconds later, and saving the seat settings could fail
+- Registering a sideways Joy-Con R now finishes. Before, the Switch showed it as registered, but the server stayed on "Connecting" and sent no input
+
 ## v0.7.1 — 2026-12-22
 
 ### Fixed
