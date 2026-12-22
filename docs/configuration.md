@@ -21,7 +21,9 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `ICE_USERNAME`, `ICE_PASSWORD` | `nxbt`, `mediamtx` | (unset) | Username and password for a TURN server in `ICE_URL` |
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
-| `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
+| `SLOTS` | `nxbt` | `4` | Maximum number of Bluetooth seats (one per adapter) |
+| `PICO_SERIAL` | `nxbt` | (unset) | Experimental: serial port of a USB-UART adapter wired to a Raspberry Pi Pico 2 W, for example `/dev/serial/by-id/usb-...`. Adds USB seats after the Bluetooth ones. Unset means off. See [USB seats](pico-usb.md) |
+| `PICO_SLOTS` | `nxbt` | `3` | Number of USB seats, used only with `PICO_SERIAL`. At most 8 seats together with the Bluetooth ones |
 | `TURN_FOLLOW` | `moonlight-bridge` | (unset) | Set to `1` to let one idle Moonlight gamepad follow the seat that rumbles. See [Seats](#4-seats) |
 | `COMPOSE_PROFILES` | Docker Compose | (unset) | Set to `moonlight` to also start `wolf` and `moonlight-bridge`. See [Connect with Moonlight](#connect-with-moonlight-optional) |
 

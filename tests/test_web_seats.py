@@ -1,10 +1,11 @@
 """여러 패드 자동 자리 · 차례 따라가기 · 패드로 시작 (가짜 게임패드 · 가짜 전송로)."""
 import json
 
-from test_web import FAKE_NET, INIT, STATUS, base, browser  # noqa: F401 (base · browser 는 픽스처)
+from test_web import DIAG_OK, DIAG_ROWS, FAKE_NET, INIT, STATUS, _open_diag, base, browser  # noqa: F401 (base · browser 는 픽스처)
 
 SLOT = {"state": "connected", "mode": "pro", "users": 0, "pairing": False, "claimed": {"claimers": 0, "you": False}}
 TAKEN = {**SLOT, "claimed": {"claimers": 1, "you": False}}
+USB, USB_CLOSED = {**SLOT, "state": "open", "mode": "usb"}, {**SLOT, "state": "closed", "mode": "usb"}
 # 같은 모델 패드 여러 개: __plug(i) 로 붙이고 __down[i] 에 눌린 버튼 번호를 넣음
 FAKE_PADS = """
 window.__live = []; window.__down = {};
@@ -197,3 +198,42 @@ def test_pad_button_starts_only_when_the_browser_counts_it_as_a_gesture(browser,
     page.wait_for_timeout(100)
     assert page.evaluate("document.body.classList.contains('playing')") and not page.is_visible("#startHint")
     ctx.close()
+
+
+def test_usb_seats_hide_pairing_and_never_say_connected(browser, base):
+    """USB 자리에는 페어링 · 재연결 · 종류 선택이 없음. 직렬 포트가 열린 것만 알 수 있으므로 "연결됨" 이라고 하지 않음."""
+    ctx, page = _page(browser, base)
+    page.wait_for_timeout(100)
+    page.evaluate(STATUS, {"slots": [SLOT, USB, USB_CLOSED], "state": "connected"})
+    picker = page.locator("#seatPickGrid .seat-pick-card").all_inner_texts()
+    page.click("#seatPickGrid .seat-pick-card:nth-child(2)")
+    bar = page.locator("#seatBar [role=radio]").all_text_contents()
+    page.click("#settingsBtn")
+    page.click("#navSlots")
+    cards = page.locator("#slotCards .slot-card")
+    texts = cards.all_inner_texts()
+    controls = "[...document.querySelectorAll('#slotCards .slot-card')].map((c) => [...c.querySelectorAll('select, button')].filter((e) => e.checkVisibility()).length)"
+    assert page.evaluate(controls) == [3, 0, 0]
+    for lines in (picker, texts):
+        assert "연결됨" in lines[0] and not any("연결됨" in x or "페어링" in x for x in lines[1:])
+        assert "USB 포트 열림" in lines[1] and "끊김" in lines[2] and all("USB · 진동과 모션 없음" in x for x in lines[1:])
+    assert ["USB" in b for b in bar] == [False, True, True] and "USB 포트 열림" in bar[1]
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT, USB], "state": "connected"})  # 서버 구성이 바뀌면 다시 보임
+    assert page.evaluate(controls) == [3, 3, 0]
+    page.evaluate("i18n.setLang('en')")
+    page.evaluate(STATUS, {"slots": [SLOT, USB, USB], "state": "connected"})
+    assert all("USB port open" in x and "USB · no rumble or motion" in x for x in cards.all_inner_texts()[1:])
+    ctx.close()
+
+
+def test_diagnostics_row_for_usb_seats(browser, base):
+    """USB 자리는 직렬 포트 하나를 같이 쓰므로 진단도 한 줄. 열렸어도 스위치가 인식했다고는 하지 않음."""
+    for seat, want, hinted in ((USB, ("ok", "USB 포트 열림 · Switch가 인식했는지는 알 수 없음"), False), (USB_CLOSED, ("bad", "USB 포트를 열지 못함"), True)):
+        slots = [{"state": s["state"], "mode": s["mode"], "pairing": False} for s in (SLOT, seat, seat)]
+        ctx, page, _ = _open_diag(browser, base, {**DIAG_OK, "slots": slots})
+        page.click('[data-page="pageDiag"]')
+        rows = [(k, level, val) for k, level, val in page.evaluate(DIAG_ROWS) if k == "usb" or k.startswith("slot")]
+        hint = page.locator("#diagList [data-key=usb] .diag-hint").all_text_contents()
+        ctx.close()
+        assert rows == [("slot0", "ok", "연결됨 · Pro"), ("usb", *want)]
+        assert bool(hint) == hinted and all("PICO_SERIAL" in h for h in hint)

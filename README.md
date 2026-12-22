@@ -80,6 +80,7 @@ More views (foldable, controller only, section screens) are on the [Wiki](https:
 | Required | Linux host with Docker Compose | Always-on x86-64 or arm64 machine next to the Switch (arm64 is untested on real hardware and has no Moonlight). Tested: Ubuntu, Intel i7-10700 |
 | Recommended | GPU with H.264 encoding | Intel iGPU (tested), AMD, or NVIDIA. Without one the CPU encodes (x264). [Video encoder](docs/configuration.md#video-encoder) |
 | Recommended | HTTPS | Browsers need it for physical gamepads, screen wake lock, and tilt control. See [Remote access](#remote-access) |
+| Optional | Raspberry Pi Pico 2 W + USB-UART adapter | Experimental, not tested on a real Switch 2 yet: adds 2P and up over USB, instead of one Bluetooth adapter per seat. See [USB seats](docs/pico-usb.md) |
 
 No third-party controller adapter, HDMI dummy plug, or gaming PC running Sunshine is needed. Moonlight is optional: its host runs in the same compose stack.
 
@@ -131,6 +132,7 @@ The step-by-step guides are on the [Wiki](https://github.com/seungwook0417/switc
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md) and [`.env.example`](.env.example): environment variables, volumes, ports, HTTPS, access from outside your home, connecting with Moonlight, access token, links for friends, the video encoder (Intel, AMD, NVIDIA, CPU)
+- [USB seats through a Raspberry Pi Pico](docs/pico-usb.md) (experimental): parts, firmware, wiring, limits
 - [Troubleshooting](docs/troubleshooting.md) and [Measuring latency](docs/latency.md)
 - [Architecture](docs/architecture.md): services, NXBT patches, file layout
 
@@ -262,5 +264,6 @@ This project builds on:
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause) and [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): input DataChannel and web server
 - [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py` is a Python port of its HD Rumble decoder
 - yuzu (GPL-2.0-or-later): the rumble frequency attenuation in `nxbt/hd_rumble.py` follows its SDL driver
+- [s2pipe](https://github.com/8borane8/s2pipe) (MIT, Copyright (c) 2026 Borane): the Pico firmware for the optional [USB seats](docs/pico-usb.md), downloaded separately. `nxbt/pico_usb.py` follows its packet format
 
 Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.

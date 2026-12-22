@@ -86,6 +86,7 @@ On by default, and a server-wide setting: there is one encoder, so it applies to
 
 - **Capture device:** name, format, actual fps
 - **Bluetooth adapter** and **Switch connection** per seat
+- **USB seats (Pico)**, only when [they are on](pico-usb.md): whether the serial port is open
 - **Encoder:** codec, preset, fps, bitrate
 - **Video stream:** publishing, viewers
 - **Input path:** `UDP DataChannel` or `WebSocket` fallback
@@ -146,6 +147,8 @@ Select **Pro Controller**, **Joy-Con L (Sideways)**, or **Joy-Con R (Sideways)**
 ## Multiple Players (Experimental)
 
 Each Bluetooth adapter emulates one controller, so the number of seats equals the number of adapters (up to 4). Add USB Bluetooth dongles and restart the `nxbt` container; each new seat starts in pairing mode, so open **Change Grip/Order** on the Switch.
+
+To add seats without more adapters, see [USB seats through a Raspberry Pi Pico](pico-usb.md) (not tested on a real Switch 2 yet).
 
 - Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
 - Each input source (on-screen controller + keyboard, and each gamepad) can be routed to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
