@@ -228,6 +228,10 @@ FAKE_VIDEO = """() => { clearTimeout(videoRetryTimer); window.__retried = 0; win
     ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.04 }]]);
   window.__cur = window.__stats(0, 0);
   pc = { connectionState: 'connected', getStats: async () => window.__cur, retry() { window.__retried++; }, close() {} }; }"""
+# 5초 검사를 이어서 함: 구간마다 1000개 가운데 잃은 수를 받아, 검사마다 [서버로 보고한 손실, "네트워크 불안정" 표시] 를 돌려줌
+CHECKS = """async (losts) => { const out = []; let { packetsReceived: got, nackCount: nacks } = window.__cur.get('v');
+  for (const lost of losts) { window.__sent.length = 0; window.__cur = window.__stats(0, got += 1000 - lost, nacks += lost); await checkNet();
+    out.push([window.__sent.map(([, d]) => JSON.parse(d).net?.loss).find(Number.isFinite) ?? null, !netWarnEl.hidden]); } return out; }"""
 STATUS = "(m) => ws.onmessage({ data: JSON.stringify({ slots: [{ state: 'connected', mode: 'pro', users: 0, pairing: false, claimed: { claimers: 0, you: false } }], ...m }) })"
 
 
@@ -244,11 +248,16 @@ def test_auto_quality_report_notice_and_switch(browser, base):
     assert nets == [{"loss": 0.05, "rtt": 40}]
     # 다시 받아 메운 손실은 packetsLost 에 남지 않으므로 다시 보내 달라고 한 횟수로 셈.
     # 최근 두 구간(10초)을 % 단위로 봄: 1.7% 는 기준(2%) 언저리에서 오르내리지 않게 나쁨, 한 구간만 튄 2.4% 는 화질 올림이 미뤄지지 않게 좋음
-    marks = page.evaluate("async () => { window.__sent.length = 0; netSeen = []; const out = []; let got = 0, nacks = 0;"
-                          "for (const lost of [17, 17, 3, 24, 0]) { got += 1000 - lost; nacks += lost;"
-                          "window.__cur = window.__stats(0, got, nacks); await checkNet(); out.push(!netWarnEl.hidden); } return out; }")
-    nets = [json.loads(d)["net"]["loss"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)]
-    assert nets == [0.02, 0.01, 0.01, 0.01] and marks == [False, True, False, False, False]
+    page.evaluate(FAKE_VIDEO)
+    assert page.evaluate(CHECKS, [17, 17, 3, 24, 0]) == [[None, False], [0.02, True], [0.01, False], [0.01, False], [0.01, False]]
+    # 예전에 3% 를 잃은 연결도 지금 잃지 않으면 좋음. 탭을 숨겼다 돌아오면 그때부터 다시 세고, 화질 전환이 실패해 예전 연결로 돌아오면 이어서 셈
+    page.evaluate("window.__cur = window.__stats(0, 97000, 3000)")
+    page.evaluate(SET_HIDDEN, True)
+    page.evaluate("checkNet()")
+    page.evaluate(SET_HIDDEN, False)
+    assert page.evaluate(CHECKS, [0, 0, 0]) == [[None, False], [0, False], [0, False]]
+    page.evaluate("async () => { const old = pc; pc = { connectionState: 'connecting' }; await checkNet(); pc = old; }")
+    assert page.evaluate(CHECKS, [0, 0, 0]) == [[0, False], [0, False], [0, False]]
 
     # 처음 받은 상태는 알리지 않음. 자동으로 내려가면 새 스트림에 다시 붙고 짧게 알리며, 설정에 지금 화질을 보임
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "autoq": "on"})
@@ -799,7 +808,7 @@ def test_frozen_picture_is_reported_and_reconnected(browser, base):
     page.evaluate(FREEZE)
     page.wait_for_timeout(4500)
     assert page.evaluate("window.__pcs.length === 1 && !window.__pcs[0].closed")
-    page.evaluate("async () => { netSeen = []; await checkNet(); window.__sent.length = 0; window.__cut = false; }")  # 5초 검사가 막 한 번 지나간 새 연결이어도 처음부터 셈
+    page.evaluate("async () => { await checkNet(); window.__sent.length = 0; window.__cut = false; }")  # 5초 검사가 막 한 번 지나간 새 연결이어도 처음부터 셈
     for n in (0, 1):  # 두 번째 연결은 5초 검사가 한 번도 없었던 경우
         page.wait_for_function(f"window.__pcs[{n}].closed", timeout=9000)
         assert [json.loads(d)["net"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)] == [{"loss": 0.4, "rtt": None}]

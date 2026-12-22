@@ -2175,9 +2175,8 @@ function isNetBad(lost, received, videoRttMs, inputRttMs) {
 }
 console.assert(!isNetBad(0, 3000, 20, 15) && !isNetBad(0, 0, NaN, null), 'isNetBad: good or unknown');
 console.assert(isNetBad(51, 2949, 20, 15) && !isNetBad(42, 2958, 20, 15) && isNetBad(0, 3000, 150, 15) && isNetBad(0, 0, NaN, 200), 'isNetBad: loss, video rtt, input rtt');
-let netSeen = []; // 지금 연결에서 앞서 잰 누적값: [10초 전, 5초 전]. 5초만 보면 낮은 화질은 패킷이 적어 손실 1% 회선도 가끔 2% 로 나오고, 그때마다 화질을 올릴 때가 미뤄짐
 async function checkNet(closing = false) { // closing: 화면이 멈춰 곧 끊을 연결
-  if (document.hidden) { netSeen = []; return; }
+  if (document.hidden) { if (pc) pc.seen = []; return; } // 돌아오면 그때부터 다시 셈
   if (!statsOn) sendInputPing(); // 통계 창이 꺼져 있으면 입력 왕복 시간을 여기서 잼 (다음 검사 때 반영)
   const cur = pc?.connectionState === 'connected' ? pc : null; // 컨트롤러 전용 모드에서는 입력 왕복 시간만
   let lost = 0, received = 0, videoRtt = NaN;
@@ -2187,17 +2186,17 @@ async function checkNet(closing = false) { // closing: 화면이 멈춰 곧 끊�
     if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = (r.packetsLost ?? 0) + (r.nackCount ?? 0); received = r.packetsReceived ?? 0; }
     else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
   });
+  // seen: 이 연결에서 앞서 잰 누적값 [10초 전, 5초 전]. 5초만 보면 낮은 화질은 패킷이 적어 손실 1% 회선도 가끔 2% 로 나오고, 그때마다 화질을 올릴 때가 미뤄짐
+  const now = { lost, received }, fresh = !cur?.seen, seen = cur?.seen ?? [{ lost: 0, received: 0 }];
   // 막 연결한 것은 잰 시간이 짧아 다음 검사부터 셈. 느린 회선에서는 연결이 5초를 못 버티므로 끊기 직전에는 그래도 보고 (보고가 없으면 서버는 좋은 연결로 봄)
-  const fresh = netSeen[0]?.pc !== cur;
-  if (fresh) netSeen = [{ pc: cur, lost: 0, received: 0 }];
-  const seen = { pc: cur, lost, received }, base = fresh && !closing ? seen : netSeen[0];
+  const base = fresh && !closing ? now : seen[0] ?? now;
   const dLost = Math.max(0, lost - base.lost), dRecv = Math.max(0, received - base.received);
   netWarnEl.hidden = !isNetBad(dLost, dRecv, videoRtt, inputRtt);
   // 자동 화질 조절용 보고
   if (cur && dLost + dRecv > 0 && ws?.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ net: { loss: lossRate(dLost, dRecv), rtt: Number.isFinite(videoRtt) ? Math.round(videoRtt) : null } }));
   }
-  netSeen = report ? [...netSeen, seen].slice(-2) : [];
+  if (report) cur.seen = [...seen, now].slice(-2);
 }
 setInterval(checkNet, 5000);
 
