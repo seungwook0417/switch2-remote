@@ -210,6 +210,8 @@ client_dcs: dict[int, object] = {}  # client_id -> 입력 전용 aiortc RTCDataC
 _event_loop: asyncio.AbstractEventLoop | None = None
 _bg_tasks: set[asyncio.Task] = set()
 _whep_session = None
+_cfg_lock = threading.Lock()
+_recreate_lock = threading.Lock()  # 스위치가 여러 자리를 한꺼번에 끊어도 재생성은 한 번에 하나씩
 
 
 def _on_bg_done(task):
@@ -406,10 +408,11 @@ def save_cfg(data=None, path=None):
     target = CFG if path is None else path
     payload = cfg if data is None else data
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload))
-        os.replace(tmp, target)
+        with _cfg_lock:  # 여러 스레드가 임시 파일 하나를 같이 씀
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload))
+            os.replace(tmp, target)
     except OSError as e:
         print(f"설정 저장 실패: {e}", flush=True)
 
@@ -1188,7 +1191,7 @@ def init(nx_inst=None, max_slots=None):
 
 def recreate_slot(slot, *, mode=None, pair=None, reason=""):
     """프로세스를 죽이지 않고 지정 자리만 제거 후 재생성 (단일 자리 실패 시에만 os._exit)."""
-    with slot.lock:
+    with slot.lock, _recreate_lock:
         was = slot.recreating
         slot.recreating = True
         try:

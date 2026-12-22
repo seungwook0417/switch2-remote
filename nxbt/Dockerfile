@@ -43,8 +43,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # 출력(진동) 리포트를 보내므로 진동이 전달되지 않음: 실제 컨트롤러처럼 4틱(약 16ms, 60Hz)마다 보냄
  && sed -i 's/elif self.tick >= 132:/elif self.tick >= 4:/' $f \
  && grep -q 'elif self.tick >= 4:' $f \
- # 접속 대기 중인 컨트롤러를 제거해도 감시 스레드(non-daemon) 때문에 프로세스가 끝나지 않고 남아 0.1초마다 D-Bus 를 조회함.
- # 컨트롤러 프로세스들은 관리 프로세스의 D-Bus 연결 하나를 같이 쓰므로 응답이 뒤섞여 연결이 끊기고 관리 프로세스가 죽음: daemon 으로
+ # 접속 대기 중인 컨트롤러를 제거해도 감시 스레드(non-daemon) 때문에 프로세스가 끝나지 않고 남아 0.1초마다 D-Bus 를 조회함: daemon 으로
  && sed -i 's/Thread(target = self.connection_reset_watchdog)/Thread(target=self.connection_reset_watchdog, daemon=True)/' $f \
  && grep -q 'connection_reset_watchdog, daemon=True)' $f && python -m py_compile $f \
  # 재연결 실패의 errno 이름을 상태에 남김 (주소마다 하나, 주소는 남기지 않음): 원래는 run() · reconnect() · save_connection() 이 OSError 를 버려
@@ -54,7 +53,42 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && sed -i '/def connect(self)/,/def reconnect(self/!s/^\( *\)except OSError:$/\1except OSError as e:\n\1    if isinstance(e.errno, int): self.state["reconnect_errors"] += [errno.errorcode.get(e.errno, str(e.errno))]/' $f \
  && grep -q '^import errno$' $f && grep -q 'self\.state\["reconnect_errors"\] = \[\]' $f \
  && [ "$(grep -c 'self\.state\["reconnect_errors"\] += ' $f)" = 3 ] && python -m py_compile $f \
- # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 D-Bus 연결을 동시에 쓰지 않게)
+ # 락은 준비와 재접속 동안만: 원래는 스위치가 붙을 때까지 접속 대기(connect)도 락을 잡아, 등록 대기 자리 하나가 다른 자리를 모두 막음
+ && sed -i '/def run(self/,/def mainloop/s/^\( *\)itr, ctrl = self\.connect()$/\1itr = None/' $f \
+ && sed -i 's/^            self\.switch_address = itr\.getpeername()\[0\]$/            if itr is None:\n                itr, ctrl = self.connect()\n&/' $f \
+ # 붙어 있다가 끊긴 뒤(save_connection)의 접속 대기도 락 없이
+ && sed -i '/^        if self\.lock:$/,/^                self\.lock\.release()$/c\        itr, ctrl = self.connect()' $f \
+ && [ "$(grep -c '^ *itr = None$' $f)" = 3 ] && [ "$(grep -c 'itr, ctrl = self\.connect()' $f)" = 2 ] && [ "$(grep -c 'self\.lock\.acquire()' $f)" = 2 ] \
+ # 재접속은 자기 어댑터로: 묶지 않으면 커널이 아무 어댑터나 골라 스위치가 답하지 않음 (EHOSTDOWN)
+ && sed -i 's/^\( *\)test_ctrl\.connect(.*$/\1test_ctrl.bind((self.bt.address, 0))\n\1test_itr.bind((self.bt.address, 0))\n&/' $f \
+ && [ "$(grep -c 'test_itr\.bind((self\.bt\.address, 0))' $f)" = 2 ] \
+ # 접속 대기도 자기 어댑터만: 주소가 아직 쓰이고 있으면 모든 어댑터(BDADDR_ANY)로 받는 대신 1초 뒤 다시 시도
+ && sed -i -e 's/^\( *\)s_ctrl\.bind((socket\.BDADDR_ANY, 17))$/\1time.sleep(1)\n\1raise/' -e '/s_itr\.bind((socket\.BDADDR_ANY, 19))/d' $f \
+ && ! grep -q BDADDR_ANY $f \
+ # 감시 스레드는 자기 어댑터의 스위치만: 다른 자리의 스위치를 세어 지우려다 예외로 끝나지 않게
+ && sed -i 's/^\( *\)paths = \(self\.bt\.find_connected_devices(.*)\)$/\1paths = [p for p in \2 if p.startswith(self.bt.device_path + "\/")]/' $f \
+ && grep -q 'if p\.startswith(self\.bt\.device_path + "/")\]' $f && python -m py_compile $f \
+ # D-Bus 연결은 쓰는 곳마다 따로: 기본은 프로세스 안에서 하나를 나눠 쓰고 fork 뒤에도 이어져, 응답이 뒤섞이거나 한쪽이 닫아 "Disconnected" 로 죽음
+ && sed -i 's/dbus\.SystemBus()/dbus.SystemBus(private=True)/' ${f%controller/server.py}bluez.py ${f%controller/server.py}nxbt.py \
+ && [ "$(cat ${f%controller/server.py}bluez.py ${f%controller/server.py}nxbt.py | grep -c 'dbus\.SystemBus(private=True)')" = 4 ] \
+ # SDP 레코드 등록을 setup() 에서 따로 부를 수 있게 나눔
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/controller.py \
+ && sed -i 's/^        # Adding the SDP record$/        self.register_sdp()\n\n    def register_sdp(self):\n&/' $f \
+ && grep -q 'def register_sdp(self):' $f && python -m py_compile $f \
+ # bluetoothd 는 같은 UUID 를 하나만 받고 등록한 연결이 닫히면 지움: 자리가 재생성돼도 남도록 메인 프로세스가 등록해 들고 있음 (자리의 등록은 거절되고 setup() 이 넘어감)
+ && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
+ && sed -i 's/^from \.controller import ControllerServer$/import traceback\n\nfrom .controller import Controller, ControllerServer/' $f \
+ && sed -i 's/^        toggle_clean_bluez(True)$/&\n        self._sdp = Controller(BlueZ(), PRO_CONTROLLER)\n        self._sdp.register_sdp()/' $f \
+ # ControllerServer 를 자리 프로세스 안에서 만듦: 실패하면 관리 프로세스가 아니라 그 자리만 crashed. 만드는 동안도 락을 잡아 자리 순서대로 하나씩
+ && sed -i 's/^        server = ControllerServer(/        server = lambda: ControllerServer(/' $f \
+ && sed -i 's/Process(target=server\.run, args=(reconnect_address,))/Process(target=_run_controller, args=(server, self.lock, controller_state, reconnect_address))/' $f \
+ && sed -i 's/^class _ControllerManager():$/def _run_controller(make_server, lock, state, reconnect_address):\n    try:\n        with lock:\n            server = make_server()\n    except Exception:\n        state["errors"] = traceback.format_exc()\n        state["state"] = "crashed"\n    else:\n        server.run(reconnect_address)\n\n\n&/' $f \
+ # create_controller() 는 자리가 등록되면 바로 돌아옴: 앞 자리의 재접속(주소마다 약 5~10초)을 기다리지 않고, 바로 붙어 버린 자리(connected)를 못 알아보고 멈추지도 않음
+ && sed -i '/^ *state = self\.manager_state\[controller_index\]$/,/^ *break$/c\                        break' $f \
+ && grep -A1 'if controller_index in self\.manager_state\.keys():$' $f | grep -q '^ *break$' \
+ && grep -q 'self\._sdp\.register_sdp()' $f && grep -q 'server = lambda: ControllerServer(' $f && grep -q '^def _run_controller(' $f \
+ && grep -q 'target=_run_controller, args=(server, self\.lock, ' $f && python -m py_compile $f \
+ # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 어댑터의 접속 대기 포트를 동시에 쓰지 않게)
  && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
  && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \
  # 제거한 자리의 Process(sentinel·상태 프록시 소켓)와 명령 Queue(파이프 2개)를 닫음: 안 닫으면 재생성마다 FD 가 4개씩 쌓여 EMFILE 로 죽음
