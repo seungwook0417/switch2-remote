@@ -1451,9 +1451,9 @@ def my_turn(slot, now):
     return True
 
 
-def retry_now(slot, now=None, force=False):
+def retry_now(slot, now=None, force=False, reason="retry-now"):
     """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (페이지를 열 때 · 버튼을 누를 때). 재생성했으면 True.
-    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 직후)."""
+    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 직후 · 다시 연결을 누름)."""
     ts = time.monotonic() if now is None else now
     if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs
             or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
@@ -1466,7 +1466,7 @@ def retry_now(slot, now=None, force=False):
         idx, slot.idx = slot.idx, None
         schedule_recreate(slot, nx.remove_controller, idx)
     slot.turns, slot.due = 0, None
-    reconnect(slot, "retry-now")
+    reconnect(slot, reason)
     return True
 
 
@@ -2589,7 +2589,7 @@ async def ws_handler(req):
                         if (slot.addrs and not slot.pair and not slot.recreating
                                 and any(o.recreating or o.due or slot_state(o) == "reconnecting" for o in slots if o is not slot)):
                             slot.flaps = min(slot.flaps, FLAP_FREE + 1)
-                            slot.due = (time.monotonic(), "manual")  # 여러 자리를 한 번에 눌러도 pump 가 낮은 자리부터 하나씩
+                            retry_now(slot, force=True, reason="manual")  # 여러 자리를 한 번에 눌러도 pump 가 낮은 자리부터 하나씩
                         else:
                             schedule_recreate(slot, recreate_slot, slot, pair=False, reason="manual")
                     continue
