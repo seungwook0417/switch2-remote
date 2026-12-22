@@ -161,7 +161,7 @@ async def measure(browser, url, key, web, warm=False):
     """회선 하나를 재서 원자료를 돌려줌. warm: 첫 화면만 보고 끝냄."""
     phases = [(0, {})] if warm else LINES[key][2]
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(url))
-    ip = socket.gethostbyname(urlsplit(url).hostname)
+    ip = await asyncio.to_thread(socket.gethostbyname, urlsplit(url).hostname)  # 여기서 멈추면 다른 회선의 Relay 도 멈춤
     relay = Relay(ip) if any("down" in c for _, c in phases) else None
     ctx = await browser.new_context(viewport={"width": 1280, "height": 720}, locale="ko-KR")
     page = await ctx.new_page()
