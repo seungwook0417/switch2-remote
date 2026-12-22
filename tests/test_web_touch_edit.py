@@ -20,6 +20,7 @@ def _pressed(page):
 
 def _start_edit(page):
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     page.click("#tpLayoutBtn")
     page.click("#tpEditBtn")
 

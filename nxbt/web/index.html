@@ -21,7 +21,7 @@
   body.tp-on { touch-action: none; }
   video, #sharpCanvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
   #sharpCanvas { pointer-events: none; } /* 누름 · 길게 누름은 아래의 <video> 가 그대로 받음 */
-  :where(button, select, input, [tabindex="0"]):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
+  :where(button, select, input, summary, [tabindex="0"]):focus-visible { outline: 2px solid #4af; outline-offset: 2px; }
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
     width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
@@ -41,7 +41,7 @@
   #netWarn { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: rgb(0 0 0 / .6);
              color: #f2cf66; font-size: 11px; font-weight: 600; }
   /* 관전 · 자리 링크로 들어온 화면: 쓸 수 없는 것을 숨김 (서버도 같은 요청을 거절함) */
-  body:is([data-role="watch"], [data-role="seat"]) :is([data-admin], #navSlots, #seatBar),
+  body:is([data-role="watch"], [data-role="seat"]) :is([data-admin], #seatBar),
   body[data-role="watch"] [data-play] { display: none !important; }
   /* 자리 링크: HOME · 캡처는 관리자만 (서버가 입력에서 뺌) */
   body[data-role="seat"] #tp :is([data-btn="HOME"], [data-btn="CAPTURE"]), body:not([data-role="seat"]) .guest-note { display: none !important; }
@@ -131,21 +131,29 @@
   .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
   #settingsClose, .dlg-close { min-inline-size: 44px; min-block-size: 44px; display: inline-grid; place-items: center; padding: 0;
                                border: 1px solid #444; border-radius: 8px; background: #222; color: #ddd; cursor: pointer; }
-  #settingsDlg fieldset { margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px; min-inline-size: 0;
+  #settingsDlg fieldset { margin: 0; padding: 10px 12px 12px; border: 1px solid #333; border-radius: 8px; min-inline-size: 0;
                           display: flex; flex-direction: column; gap: 10px; }
-  #settingsDlg fieldset:last-of-type { margin-bottom: 0; }
   #settingsDlg legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: #aaa; }
-  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .field select { min-block-size: 44px; min-inline-size: 160px; max-inline-size: 100%; padding: 8px 10px;
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 2px 12px; flex-wrap: wrap; }
+  .field select, .nav-pair select { min-block-size: 44px; min-inline-size: 160px; max-inline-size: 100%; padding: 8px 10px;
                   border: 1px solid #555; border-radius: 8px; background: #222; color: #fff; font: inherit; cursor: pointer; }
-  .slot-subhead { font-size: 12px; font-weight: 600; color: #aaa; }
-  .slot-hint { margin: 0; font-size: 11px; color: #999; }
+  .field > label { flex: 9999 1 auto; } .field > select { flex: 1 1 auto; } /* 좁아서 아랫줄로 내려간 목록은 줄 전체 폭 */
+  .slot-subhead { margin: 0; font-size: 12px; font-weight: 600; color: #aaa; }
+  .slot-hint { margin: 0; font-size: 12px; color: #999; text-wrap: pretty; }
   #mlMsg.err { font-size: 13px; color: #ff7b72; }
   .ml-pin input:user-invalid { border-color: #ff7b72; }
   :lang(ko) :is(p, li, label, legend, h1, h2, span, button) { word-break: keep-all; overflow-wrap: anywhere; }
   .slot-sources, .slot-cards { display: flex; flex-direction: column; gap: 8px; }
-  .slot-sources .field label { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+  .slot-sources .field label { flex: 9999 1 0; min-width: 120px; overflow-wrap: anywhere; }
   .slot-sources .field select { min-inline-size: 92px; }
+  /* 방금 누른 패드의 줄 */
+  .slot-sources .field { margin-inline: -8px; padding-inline: 8px; border-radius: 8px; }
+  .slot-sources .live { background: rgb(68 170 255 / .16); outline: 1px solid #4af; }
+  .seat-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .seat-line { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
+  .seat-line > .slot-meta { flex: 1 1 auto; }
+  .seat-line .slot-mode-txt { min-inline-size: 4.5em; }
+  .seat-line > .action-btn { inline-size: auto; flex: none; }
   .slot-card { padding: 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a;
                display: flex; flex-direction: column; gap: 8px; }
   .slot-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -241,11 +249,17 @@
   .action-btn { width: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
                 background: #222; color: #fff; font: inherit; cursor: pointer; }
   .action-btn:disabled, .slot-card-actions button:disabled { opacity: .45; cursor: default; }
-  .nav-row { display: flex; align-items: center; gap: 8px; text-align: start; }
+  .nav-row { display: flex; align-items: center; gap: 8px; padding-inline: 10px; text-align: start; }
   .nav-row > :first-child { flex: 1 1 auto; }
   /* 값이 길면 이름보다 값이 먼저 줄어 말줄임 */
   .nav-row-val { flex: 0 9999 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: #bbb; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nav-row-val.bad, #wakeRegVal { flex-shrink: 0; } /* 상태를 알리는 글자는 줄이지 않음 */
+  .nav-row-val.bad { color: #f2cf66; }
   .nav-row svg { flex: none; color: #999; }
+  .nav-pair { display: flex; flex-wrap: wrap; gap: 6px; }
+  .nav-pair > :is(.nav-row, select) { flex: 1 1 0; min-inline-size: max-content; gap: 6px; } /* 글자가 길면(영어) 절반보다 넓게, 그래도 넘치면 두 줄 */
+  .nav-pair select { padding-inline: 8px; }
+  #reconnectBtn { margin-block-start: 8px; border-color: #8a6d1f; color: #f2cf66; }
   /* 버튼 재지정: 누름을 기다리는 줄 (호버 색보다 우선, 고대비에서는 굵은 테두리로 구분) */
   .action-btn.nav-row[aria-pressed="true"] { border-color: #fff; background: #333; box-shadow: inset 0 0 0 1px #fff; }
   @media (forced-colors: active) { .action-btn.nav-row[aria-pressed="true"] { border-width: 3px; } }
@@ -279,17 +293,28 @@
   /* 하위 화면이 열린 동안 설정 목록(과 그 배경)을 숨겨 한 화면만 보이게 함 */
   body:has(:is(#tpLayoutDlg, #deadzoneDlg)[open]) #settingsDlg { visibility: hidden; }
   /* 설정 홈 ↔ 묶음별 화면: 고른 묶음(.page.on) 하나만 보이고, 그 이름은 머리줄 제목이 대신함 */
-  #settingsHome, .nav-list { display: flex; flex-direction: column; gap: 12px; }
-  .nav-list { gap: 6px; }
+  .nav-list, .col { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
   #settingsDlg .dlg-head h1 { flex: 1; }
-  #settingsDlg #settingsHome fieldset, #settingsDlg .page { margin: 0; }
+  /* 끝까지 내려도 닫기와 뒤로가 보이게 머리줄을 고정. scroll-padding: 포커스된 칸이 머리줄에 가리지 않게 */
+  #settingsDlg { padding-block-start: 0; scroll-padding-block-start: 72px; }
+  #settingsDlg .dlg-head { position: sticky; inset-block-start: 0; z-index: 1; margin: 0 -16px 4px; padding: 16px 16px 8px; background: #141414; }
   #settingsDlg .page { padding: 0; border: 0; }
   #settingsDlg .page > legend, #settingsDlg .page:not(.on), #settingsDlg:has(.page.on) #settingsHome,
   #settingsDlg:not(:has(.page.on)) #settingsBack { display: none; }
-  /* 가로로 넓은 화면(폰 가로 · 폴드 펼침): 홈을 두 단으로 놓아 스크롤을 줄임 */
-  @media (min-width: 720px) {
+  /* 단이 둘인 화면: 창이 넓으면 나란히, 좁으면 이어서. 한 단만 보이면 전체 폭을 쓰고, 화면 이름과 같은 말인 소제목은 뺌 */
+  #settingsDlg .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px 16px; align-items: start; }
+  .cols:has(> .col[hidden]) .slot-subhead { display: none; }
+  /* 폰 가로: 여백을 줄여 첫 화면이 스크롤 없이 다 보이게 */
+  @media (max-height: 400px) {
+    #settingsDlg { max-height: calc(100dvh - 16px); padding-block-end: 12px; }
+    #settingsDlg .dlg-head { padding-block: 8px 4px; }
+    #settingsDlg #settingsHome fieldset { padding-block: 0 6px; gap: 4px; }
+    #settingsDlg .col { gap: 4px; }
+    #settingsDlg .switch-block { gap: 0; }
+  }
+  /* 가로로 넓은 화면(폰 가로 · 폴드 펼침)은 두 단이 들어가게 창을 넓힘 */
+  @media (min-width: 640px) {
     #settingsDlg { max-width: min(720px, calc(100vw - 24px)); }
-    #settingsHome { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
     #remapList, #mlMapList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #mlMapList { column-gap: 20px; }
   }
@@ -508,12 +533,12 @@
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
-  <!-- 홈: 게임 중 자주 바꾸는 것만 바로 두고, 나머지는 묶음별 화면(.page)으로 한 번 더 들어가 바꿈 -->
-  <div id="settingsHome">
-    <fieldset>
+  <!-- 홈: 게임 중 자주 바꾸는 것만 바로 두고, 나머지는 묶음별 화면(.page)으로 들어가 바꿈. 하위 화면(data-up)은 그 화면으로 한 단계 돌아감 -->
+  <div id="settingsHome" class="cols">
+    <fieldset data-play>
       <legend data-i18n="secQuick">자주 쓰는 설정</legend>
       <div class="field" data-admin>
-        <label for="qualitySel" data-i18n="qualityPreset">화질 프리셋</label>
+        <label for="qualitySel" data-i18n="qualityPreset">화질</label>
         <select id="qualitySel" name="quality">
           <option value="1080p60" data-i18n="qualityOpt_1080p60">1080p 60fps · 10Mbps (기본)</option>
           <option value="1080p60-low" data-i18n="qualityOpt_1080p60_low">1080p 60fps · 6Mbps</option>
@@ -524,141 +549,149 @@
       </div>
       <div class="switch-block" data-admin>
         <label class="toggle-field" for="autoqOpt">
-          <span data-i18n="autoqToggle">자동 화질 조절</span>
+          <span data-i18n="autoqToggle">자동 화질</span>
           <input id="autoqOpt" type="checkbox" switch checked aria-describedby="autoqHint">
         </label>
-        <p id="autoqHint" class="slot-hint" aria-live="polite" data-i18n="autoqHint">네트워크가 불안정하면 화질을 한 단계씩 낮추고, 안정되면 고른 화질까지 되돌립니다.</p>
+        <p id="autoqHint" class="slot-hint" aria-live="polite"></p>
       </div>
-      <label class="toggle-field" for="statsOpt">
-        <span data-i18n="statsToggle">통계 오버레이</span>
-        <input id="statsOpt" type="checkbox" switch>
-      </label>
       <div class="switch-block" data-play>
         <label class="toggle-field" for="videoOffOpt">
-          <span data-i18n="videoOffToggle">컨트롤러 전용 (영상 끄기)</span>
+          <span data-i18n="videoOffToggle">영상 끄고 패드만</span>
           <input id="videoOffOpt" type="checkbox" switch aria-describedby="videoOffHint">
         </label>
-        <p id="videoOffHint" class="slot-hint" data-i18n="videoOffHint">화면은 TV나 PC로 보고 이 기기는 패드로만 쓸 때. 영상과 소리를 받지 않아 배터리와 데이터를 아낍니다.</p>
+        <p id="videoOffHint" class="slot-hint" data-i18n="videoOffHint">TV나 PC로 보면서 이 기기는 패드로만 씁니다</p>
       </div>
-      <button id="reconnectBtn" type="button" class="action-btn" data-i18n="reconnectNow" data-admin disabled>지금 다시 연결</button>
+      <button id="reconnectBtn" type="button" class="action-btn" data-admin hidden></button>
     </fieldset>
     <nav class="nav-list" data-i18n-aria="secMore" aria-label="설정 항목">
-      <button type="button" class="action-btn nav-row" data-page="slotsFieldset" id="navSlots" hidden>
-        <span data-i18n="secSlots">자리</span>
-        <span class="nav-row-val" data-sum="deviceSeatSel"></span>
+      <button type="button" class="action-btn nav-row" data-page="pageSeats" data-admin>
+        <span data-i18n="secSeats">자리 · 스위치 연결</span>
+        <span id="seatsSum" class="nav-row-val"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageController" data-play>
-        <span data-i18n="secController">컨트롤러</span>
-        <span class="nav-row-val" data-sum="mode"></span>
+      <button type="button" class="action-btn nav-row" data-page="pageControls" data-play>
+        <span data-i18n="secControls">조작</span>
+        <span class="nav-row-val" data-i18n="sumControls">터치 · 버튼 · 모션 · 키보드</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageMotion" data-play>
-        <span data-i18n="secMotion">모션</span>
-        <span class="nav-row-val" data-sum="motionOpt"></span>
+      <button type="button" class="action-btn nav-row" data-page="pageVideo">
+        <span data-i18n="secVideo">영상 · 소리</span>
+        <span class="nav-row-val" data-i18n="sumVideo">지연 · 선명하게 · 통계</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
+      <button type="button" class="action-btn nav-row" data-page="pageShare" id="navShare" data-admin hidden>
+        <span data-i18n="secShare">링크 공유 · Moonlight</span>
+        <span id="shareSum" class="nav-row-val bad"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <div class="nav-pair">
+        <button type="button" class="action-btn nav-row" data-page="pageDiag" data-admin>
+          <span data-i18n="secDiag">진단</span>
+          <span id="diagSum" class="nav-row-val"></span>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <select id="langSel" aria-label="언어 · Language">
+          <option value="ko" lang="ko">한국어</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
+    </nav>
+  </div>
+  <fieldset id="pageSeats" class="page cols">
+    <legend data-i18n="secSeats">자리 · 스위치 연결</legend>
+    <div class="col" id="padCol" hidden>
+      <h2 class="slot-subhead" data-i18n="slotSourcesHeading">이 기기의 패드</h2>
+      <div id="slotSources" class="slot-sources"></div>
+      <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − / Select 누른 채 L / R · 키보드: [ / ]</p>
+      <button id="settingsSeatHelpBtn" type="button" class="link-btn">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
+        <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
+      </button>
+      <label class="toggle-field" for="turnFollowOpt">
+        <span data-i18n="turnFollow">차례 따라가기</span>
+        <input id="turnFollowOpt" type="checkbox" switch aria-describedby="turnFollowHint">
+      </label>
+      <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 맡을 때 켜세요. 패드를 쉬는 동안 다른 자리 하나만 울리면 그 자리로 넘어갑니다.</p>
+      <details class="keymap-wrap">
+        <summary data-i18n="foldDefaultSeat">기본 자리 · 초기화</summary>
+        <div class="field">
+          <label for="deviceSeatSel" data-i18n="deviceDefaultSeat">이 기기 기본 자리</label>
+          <select id="deviceSeatSel"></select>
+        </div>
+        <button id="seatResetBtn" type="button" class="action-btn" data-i18n="seatReset">자리 선택 다시 묻기 (초기화)</button>
+      </details>
+    </div>
+    <div class="col">
+      <h2 class="slot-subhead" data-i18n="secSwitch">스위치 연결</h2>
+      <ul id="seatLines" class="seat-lines"></ul>
+      <p id="kickedHint" class="slot-hint" data-i18n="kickedHint" hidden></p>
+      <details class="keymap-wrap" id="slotTypes" hidden>
+        <summary data-i18n="foldTypes">컨트롤러 종류 · 다시 페어링</summary>
+        <div id="slotCards" class="slot-cards"></div>
+      </details>
+      <div class="field" id="singleModeField" data-admin>
+        <label for="mode" data-i18n="controllerMode">컨트롤러 종류</label>
+        <select id="mode">
+          <option value="pro" data-i18n="modeOpt_pro">Pro 컨트롤러</option>
+          <option value="joycon_l" data-i18n="modeOpt_joycon_l">조이콘 L (옆으로)</option>
+          <option value="joycon_r" data-i18n="modeOpt_joycon_r">조이콘 R (옆으로)</option>
+        </select>
+      </div>
+      <button id="pairBtn" type="button" class="action-btn" data-i18n="repair" data-admin>다시 페어링</button>
+      <div class="switch-block" data-admin>
+        <div class="wake-reg-row">
+          <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
+            <span data-i18n="wakeReg">스위치 깨우기 등록</span>
+            <span id="wakeRegVal" class="nav-row-val"></span>
+          </button>
+          <button id="wakeHelpBtn" type="button" class="seat-help-btn" aria-haspopup="dialog" data-i18n-aria="wakeHelpTitle" aria-label="스위치 깨우기 등록 방법">
+            <span class="seat-help-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
+            </span>
+          </button>
+        </div>
+        <p id="wakeRegHint" class="slot-hint" aria-live="polite" data-i18n="wakeRegHint">절전 중인 Switch 2를 이 화면에서 깨우려면 한 번 등록합니다. 스위치를 절전으로 둔 뒤 이 버튼을 누르고, 30초 안에 Joy-Con 2나 Switch 2 Pro 컨트롤러의 HOME 버튼을 누르세요.</p>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset id="pageControls" class="page cols">
+    <legend data-i18n="secControls">조작</legend>
+    <div class="col">
       <button id="tpLayoutBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog" data-play>
         <span data-i18n="secTouch">화면 컨트롤러</span>
         <span class="nav-row-val"><span id="tpScaleSum">100%</span> · <span id="tpOpacitySum">60%</span></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageKeyboard" data-play>
-        <span data-i18n="secKeyboard">키보드</span>
-        <span class="nav-row-val" data-sum="kbdOpt"></span>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button type="button" class="action-btn nav-row" data-page="pageRemap" data-play>
+      <button type="button" class="action-btn nav-row" data-page="pageRemap">
         <span data-i18n="secRemap">버튼 재지정</span>
         <span id="remapSum" class="nav-row-val"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageLatency">
-        <span data-i18n="secLatency">지연 · 끊김</span>
-        <span class="nav-row-val" data-sum="jbufSel"></span>
+      <button type="button" class="action-btn nav-row" data-page="pageMotion">
+        <span data-i18n="secMotion">모션</span>
+        <span class="nav-row-val" data-sum="motionOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageDisplay">
-        <span data-i18n="secDisplay">화면 · 언어</span>
-        <span class="nav-row-val" data-sum="langSel"></span>
+      <button type="button" class="action-btn nav-row" data-page="pageKeyboard">
+        <span data-i18n="secKeyboard">키보드</span>
+        <span class="nav-row-val" data-sum="kbdOpt"></span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
-      <button type="button" class="action-btn nav-row" data-page="pageLinks" id="navLinks" data-admin hidden>
-        <span data-i18n="secLinks">링크 공유</span>
-        <span id="linksSum" class="nav-row-val"></span>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button type="button" class="action-btn nav-row" data-page="pageMoonlight" id="navMoonlight" data-admin hidden>
-        <span data-i18n="secMoonlight">Moonlight 페어링</span>
-        <span id="mlSum" class="nav-row-val"></span>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button type="button" class="action-btn nav-row" data-page="pageDiag" data-admin>
-        <span data-i18n="secDiag">진단</span>
-        <span id="diagSum" class="nav-row-val"></span>
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-    </nav>
-  </div>
-  <fieldset id="slotsFieldset" class="page" hidden>
-    <legend data-i18n="secSlots">자리</legend>
-    <div class="field">
-      <label for="deviceSeatSel" data-i18n="deviceDefaultSeat">이 기기 기본 자리</label>
-      <select id="deviceSeatSel"></select>
     </div>
-    <button id="seatResetBtn" type="button" class="action-btn" data-i18n="seatReset">자리 선택 다시 묻기 (초기화)</button>
-    <div class="slot-subhead" data-i18n="slotSourcesHeading">입력 소스별 자리</div>
-    <div id="slotSources" class="slot-sources"></div>
-    <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − / Select 누른 채 L / R · 키보드: [ / ]</p>
-    <button id="settingsSeatHelpBtn" type="button" class="link-btn">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
-      <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
-    </button>
-    <label class="toggle-field" for="turnFollowOpt">
-      <span data-i18n="turnFollow">차례 따라가기</span>
-      <input id="turnFollowOpt" type="checkbox" switch aria-describedby="turnFollowHint">
-    </label>
-    <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 맡을 때 켜세요. 패드를 쉬는 동안 다른 자리 하나만 울리면 그 자리로 넘어갑니다.</p>
-    <div class="slot-subhead" data-i18n="slotListHeading">자리별 상태</div>
-    <div id="slotCards" class="slot-cards"></div>
+    <div class="col">
+      <label class="toggle-field" for="swapAbOpt">
+        <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
+        <input id="swapAbOpt" type="checkbox" switch>
+      </label>
+      <!-- 슬라이더는 목록 스크롤 중 잘못 건드리기 쉬워 하위 화면(deadzoneDlg)에 둠 -->
+      <button id="deadzoneBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
+        <span data-i18n="deadzone">스틱 데드존</span>
+        <span id="deadzoneSum" class="nav-row-val">8%</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </div>
   </fieldset>
-  <fieldset id="pageController" class="page">
-    <legend data-i18n="secController">컨트롤러</legend>
-    <div class="field" id="singleModeField" data-admin>
-      <label for="mode" data-i18n="controllerMode">컨트롤러 종류</label>
-      <select id="mode">
-        <option value="pro" data-i18n="modeOpt_pro">Pro 컨트롤러</option>
-        <option value="joycon_l" data-i18n="modeOpt_joycon_l">조이콘 L (옆으로)</option>
-        <option value="joycon_r" data-i18n="modeOpt_joycon_r">조이콘 R (옆으로)</option>
-      </select>
-    </div>
-    <button id="pairBtn" type="button" class="action-btn" data-i18n="repair" data-admin>다시 페어링</button>
-    <div class="switch-block" data-admin>
-      <div class="wake-reg-row">
-        <button id="wakeRegBtn" type="button" class="action-btn nav-row" aria-describedby="wakeRegHint">
-          <span data-i18n="wakeReg">스위치 깨우기 등록</span>
-          <span id="wakeRegVal" class="nav-row-val"></span>
-        </button>
-        <button id="wakeHelpBtn" type="button" class="seat-help-btn" aria-haspopup="dialog" data-i18n-aria="wakeHelpTitle" aria-label="스위치 깨우기 등록 방법">
-          <span class="seat-help-ring" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
-          </span>
-        </button>
-      </div>
-      <p id="wakeRegHint" class="slot-hint" aria-live="polite" data-i18n="wakeRegHint">절전 중인 Switch 2를 이 화면에서 깨우려면 한 번 등록합니다. 스위치를 절전으로 둔 뒤 이 버튼을 누르고, 30초 안에 Joy-Con 2나 Switch 2 Pro 컨트롤러의 HOME 버튼을 누르세요.</p>
-    </div>
-    <label class="toggle-field" for="swapAbOpt">
-      <span data-i18n="swapAB">A/B 위치 바꾸기 (X/Y 포함)</span>
-      <input id="swapAbOpt" type="checkbox" switch>
-    </label>
-    <!-- 슬라이더는 목록 스크롤 중 잘못 건드리기 쉬워 하위 화면(deadzoneDlg)에 둠 -->
-    <button id="deadzoneBtn" type="button" class="action-btn nav-row" aria-haspopup="dialog">
-      <span data-i18n="deadzone">스틱 데드존</span>
-      <span id="deadzoneSum" class="nav-row-val">8%</span>
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-    </button>
-  </fieldset>
-  <fieldset id="pageMotion" class="page">
+  <fieldset id="pageMotion" class="page" data-up="pageControls">
     <legend data-i18n="secMotion">모션</legend>
     <div class="switch-block">
       <label class="toggle-field" for="motionOpt">
@@ -679,7 +712,7 @@
       <span data-i18n="motionHelpLink">흔들기 · 모션 방법</span>
     </button>
   </fieldset>
-  <fieldset id="pageKeyboard" class="page">
+  <fieldset id="pageKeyboard" class="page" data-up="pageControls">
     <legend data-i18n="secKeyboard">키보드</legend>
     <label class="toggle-field" for="kbdOpt">
       <span data-i18n="kbdToggle">키보드 입력</span>
@@ -700,7 +733,7 @@
       <li class="kc-m" data-i18n="kbdLegSystem">− + HOME 캡처(CAP), 자리 ◀ ▶</li>
     </ul>
     <p id="kbdMapOther" class="slot-hint" aria-hidden="true" hidden><span data-i18n="kbdMapOther">그림에 없는 키:</span> <span id="kbdMapOtherList"></span></p>
-    <p class="slot-hint" data-i18n="kbdMapNote">Shift+F나 Alt+Enter로 전체 화면. 버튼 키는 설정 → 버튼 재지정에서 바꿉니다.</p>
+    <p class="slot-hint" data-i18n="kbdMapNote">Shift+F나 Alt+Enter로 전체 화면. 버튼 키는 설정 → 조작 → 버튼 재지정에서 바꿉니다.</p>
     <!-- 같은 내용의 표: 그림을 못 보는 스크린리더용 -->
     <div class="visually-hidden">
     <table class="keymap" aria-labelledby="kbdMapSummary">
@@ -715,105 +748,114 @@
     </div>
     </details>
   </fieldset>
-  <fieldset id="pageRemap" class="page">
+  <fieldset id="pageRemap" class="page" data-up="pageControls">
     <legend data-i18n="secRemap">버튼 재지정</legend>
     <p id="remapHint" class="slot-hint" role="status"></p>
     <div id="remapList" class="nav-list"></div>
     <button id="remapReset" type="button" class="action-btn" data-i18n="remapReset">모두 기본값으로 되돌리기</button>
   </fieldset>
-  <fieldset id="pageLatency" class="page">
-    <legend data-i18n="secLatency">지연 · 끊김</legend>
-    <div class="field">
-      <label for="jbufSel" data-i18n="jbufLabel">수신 버퍼</label>
-      <select id="jbufSel" name="jbuf">
-        <option value="auto" data-i18n="jbufOpt_auto">자동 (와이파이 20ms · 이동통신 40ms)</option>
-        <option value="20" data-i18n="jbufOpt_20">20ms (지연 우선)</option>
-        <option value="40" data-i18n="jbufOpt_40">40ms (끊김 줄이기)</option>
-      </select>
-    </div>
-    <div class="switch-block" data-admin>
-      <label class="toggle-field" for="lowlatOpt">
-        <span data-i18n="lowlatToggle">저지연 인코딩</span>
-        <input id="lowlatOpt" type="checkbox" switch checked aria-describedby="lowlatHint">
-      </label>
-      <p id="lowlatHint" class="slot-hint" data-i18n="lowlatHint">지연을 줄이는 대신 화질이 약간 떨어질 수 있습니다.</p>
-    </div>
-    <div class="switch-block">
-      <label class="toggle-field" for="avUnsyncOpt">
-        <span data-i18n="avUnsyncToggle">소리 동기화 끄기 (지연 우선)</span>
-        <input id="avUnsyncOpt" type="checkbox" switch checked aria-describedby="avUnsyncHint">
-      </label>
-      <p id="avUnsyncHint" class="slot-hint" data-i18n="avUnsyncHint">화면이 더 빨리 나오지만 소리가 약간 어긋날 수 있어요</p>
-    </div>
-  </fieldset>
-  <fieldset id="pageDisplay" class="page">
-    <legend data-i18n="secDisplay">화면 · 언어</legend>
-    <label class="toggle-field" for="autoFullscreenOpt">
-      <span data-i18n="autoFullscreen">시작할 때 전체화면</span>
-      <input id="autoFullscreenOpt" type="checkbox" switch>
-    </label>
-    <label class="toggle-field" for="rumbleVisOpt">
-      <span data-i18n="rumbleVisual">진동 시각 피드백</span>
-      <input id="rumbleVisOpt" type="checkbox" switch>
-    </label>
-    <div class="switch-block">
-      <label class="toggle-field" for="sharpenOpt">
-        <span data-i18n="sharpen">선명하게</span>
-        <input id="sharpenOpt" type="checkbox" switch aria-describedby="sharpenHint">
-      </label>
-      <p id="sharpenHint" class="slot-hint"></p>
-    </div>
-    <div id="sharpenField" class="range-field" hidden>
-      <div class="range-head">
-        <label for="sharpenAmt" data-i18n="sharpenAmt">선명하게 세기</label>
-        <output id="sharpenVal" for="sharpenAmt">50%</output>
+  <fieldset id="pageVideo" class="page cols">
+    <legend data-i18n="secVideo">영상 · 소리</legend>
+    <div class="col">
+      <h2 class="slot-subhead" data-i18n="secLatency">지연 · 끊김</h2>
+      <div class="field">
+        <label for="jbufSel" data-i18n="jbufLabel">수신 버퍼</label>
+        <select id="jbufSel" name="jbuf">
+          <option value="auto" data-i18n="jbufOpt_auto">자동</option>
+          <option value="20" data-i18n="jbufOpt_20">20ms (지연 우선)</option>
+          <option value="40" data-i18n="jbufOpt_40">40ms (끊김 줄이기)</option>
+        </select>
       </div>
-      <input id="sharpenAmt" type="range" min="0" max="100" step="5" value="50" aria-valuetext="50%">
+      <div class="switch-block" data-admin>
+        <label class="toggle-field" for="lowlatOpt">
+          <span data-i18n="lowlatToggle">저지연 인코딩</span>
+          <input id="lowlatOpt" type="checkbox" switch checked aria-describedby="lowlatHint">
+        </label>
+        <p id="lowlatHint" class="slot-hint" data-i18n="lowlatHint">지연을 줄이는 대신 화질이 약간 떨어질 수 있습니다.</p>
+      </div>
+      <div class="switch-block">
+        <label class="toggle-field" for="avUnsyncOpt">
+          <span data-i18n="avUnsyncToggle">소리와 화면 맞추기</span>
+          <input id="avUnsyncOpt" type="checkbox" switch aria-describedby="avUnsyncHint">
+        </label>
+        <p id="avUnsyncHint" class="slot-hint" data-i18n="avUnsyncHint">끄면 화면이 더 빨리 나오지만 소리가 약간 어긋날 수 있어요</p>
+      </div>
     </div>
-    <div class="field">
-      <label for="langSel" data-i18n="language">언어</label>
-      <select id="langSel">
-        <option value="ko" lang="ko">한국어</option>
-        <option value="en" lang="en">English</option>
-      </select>
+    <div class="col">
+      <h2 class="slot-subhead" data-i18n="secDisplay">화면</h2>
+      <div class="switch-block">
+        <label class="toggle-field" for="sharpenOpt">
+          <span data-i18n="sharpen">선명하게</span>
+          <input id="sharpenOpt" type="checkbox" switch aria-describedby="sharpenHint">
+        </label>
+        <p id="sharpenHint" class="slot-hint"></p>
+      </div>
+      <div id="sharpenField" class="range-field" hidden>
+        <div class="range-head">
+          <label for="sharpenAmt" data-i18n="sharpenAmt">선명하게 세기</label>
+          <output id="sharpenVal" for="sharpenAmt">50%</output>
+        </div>
+        <input id="sharpenAmt" type="range" min="0" max="100" step="5" value="50" aria-valuetext="50%">
+      </div>
+      <label class="toggle-field" for="autoFullscreenOpt">
+        <span data-i18n="autoFullscreen">시작할 때 전체 화면</span>
+        <input id="autoFullscreenOpt" type="checkbox" switch>
+      </label>
+      <label class="toggle-field" for="rumbleVisOpt">
+        <span data-i18n="rumbleVisual">진동을 화면에 표시</span>
+        <input id="rumbleVisOpt" type="checkbox" switch>
+      </label>
+      <label class="toggle-field" for="statsOpt">
+        <span data-i18n="statsToggle">통계 오버레이</span>
+        <input id="statsOpt" type="checkbox" switch>
+      </label>
     </div>
   </fieldset>
-  <fieldset id="pageLinks" class="page">
-    <legend data-i18n="secLinks">링크 공유</legend>
-    <p class="slot-hint" data-i18n="linksHint">친구에게 줄 링크입니다. 관전은 영상과 소리만 받고, 자리 링크는 그 자리만 조작합니다. 둘 다 설정은 바꿀 수 없습니다. 만료를 고르면 그 시각에 링크가 지워지고 접속도 끊깁니다. 지금 쓰는 주소(관리자)는 주지 마세요.</p>
-    <ul id="linkList" class="diag-list"></ul>
-    <p id="linkMsg" class="slot-hint" role="status" aria-live="polite"></p>
-    <input id="linkText" class="link-text" name="linkText" readonly hidden data-i18n-aria="linkTextLabel" aria-label="링크 주소">
-    <div class="field">
-      <label for="linkKindSel" data-i18n="linkKind">링크 종류</label>
-      <select id="linkKindSel" name="linkKind"></select>
+  <fieldset id="pageShare" class="page cols">
+    <legend data-i18n="secShare">링크 공유 · Moonlight</legend>
+    <div class="col" id="linkCol" hidden>
+      <h2 class="slot-subhead" data-i18n="secLinks">링크 공유</h2>
+      <p class="slot-hint" data-i18n="linksHint">친구에게 줄 링크입니다. 관전은 영상과 소리만 받고, 자리 링크는 그 자리만 조작합니다. 둘 다 설정은 바꿀 수 없습니다. 만료를 고르면 그 시각에 링크가 지워지고 접속도 끊깁니다. 지금 쓰는 주소(관리자)는 주지 마세요.</p>
+      <ul id="linkList" class="diag-list"></ul>
+      <p id="linkMsg" class="slot-hint" role="status" aria-live="polite"></p>
+      <input id="linkText" class="link-text" name="linkText" readonly hidden data-i18n-aria="linkTextLabel" aria-label="링크 주소">
+      <div class="field">
+        <label for="linkKindSel" data-i18n="linkKind">링크 종류</label>
+        <select id="linkKindSel" name="linkKind"></select>
+      </div>
+      <div class="field">
+        <label for="linkTtlSel" data-i18n="linkTtl">만료</label>
+        <select id="linkTtlSel" name="linkTtl">
+          <option value="" data-i18n="linkNoExp">만료 없음</option>
+          <option value="3600" data-i18n="linkTtl1h">1시간</option>
+          <option value="86400" data-i18n="linkTtl24h">24시간</option>
+          <option value="604800" data-i18n="linkTtl7d">7일</option>
+        </select>
+      </div>
+      <button id="linkAddBtn" type="button" class="action-btn" data-i18n="linkAdd">링크 만들기</button>
     </div>
-    <div class="field">
-      <label for="linkTtlSel" data-i18n="linkTtl">만료</label>
-      <select id="linkTtlSel" name="linkTtl">
-        <option value="" data-i18n="linkNoExp">만료 없음</option>
-        <option value="3600" data-i18n="linkTtl1h">1시간</option>
-        <option value="86400" data-i18n="linkTtl24h">24시간</option>
-        <option value="604800" data-i18n="linkTtl7d">7일</option>
-      </select>
+    <div class="col" id="mlCol" hidden>
+      <h2 class="slot-subhead" data-i18n="secMoonlight">Moonlight 페어링</h2>
+      <p class="slot-hint" data-i18n="mlHint">Moonlight 앱에서 이 서버를 고르면 PIN 4자리가 나옵니다. 그 요청이 아래에 뜨면 PIN을 넣으세요. 페어링을 누를 때까지 Moonlight의 PIN 창을 닫지 마세요.</p>
+      <ul id="mlPending" class="diag-list"></ul>
+      <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
+      <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>
+      <ul id="mlList" class="diag-list" aria-labelledby="mlPairedLabel"></ul>
+      <button type="button" class="action-btn nav-row" data-page="pageMlMap">
+        <span data-i18n="mlMapLabel">Moonlight 버튼 재지정</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
     </div>
-    <button id="linkAddBtn" type="button" class="action-btn" data-i18n="linkAdd">링크 만들기</button>
   </fieldset>
-  <fieldset id="pageMoonlight" class="page">
-    <legend data-i18n="secMoonlight">Moonlight 페어링</legend>
-    <p class="slot-hint" data-i18n="mlHint">Moonlight 앱에서 이 서버를 고르면 PIN 4자리가 나옵니다. 그 요청이 아래에 뜨면 PIN을 넣으세요. 페어링을 누를 때까지 Moonlight의 PIN 창을 닫지 마세요.</p>
-    <ul id="mlPending" class="diag-list"></ul>
-    <p id="mlMsg" class="slot-hint" role="status" aria-live="polite"></p>
-    <p id="mlPairedLabel" class="ml-label" data-i18n="mlPairedLabel">페어링된 기기</p>
-    <ul id="mlList" class="diag-list" aria-labelledby="mlPairedLabel"></ul>
-    <p id="mlMapLabel" class="ml-label" data-i18n="mlMapLabel">버튼 재지정</p>
+  <fieldset id="pageMlMap" class="page" data-up="pageShare">
+    <legend data-i18n="mlMapLabel">Moonlight 버튼 재지정</legend>
     <p class="slot-hint" data-i18n="mlMapHint">Moonlight로 붙은 게임패드의 어느 버튼이 Switch 버튼을 보낼지 컨트롤러 번호별로 고릅니다. 서버에 저장되고 바로 적용됩니다. 버튼 이름은 PlayStation/Xbox 기준이고, 고른 버튼을 쓰던 Switch 버튼과는 서로 맞바뀝니다.</p>
     <div class="field">
       <label for="mlPadSel" data-i18n="mlMapPad">컨트롤러</label>
       <select id="mlPadSel" name="mlPad"></select>
     </div>
     <button id="mlMapSwap" type="button" class="action-btn nav-row" aria-pressed="false"><span data-i18n="mlMapSwap">Xbox 글자대로 (A/B · X/Y 맞바꿈)</span></button>
-    <div id="mlMapList" class="nav-list" role="group" aria-labelledby="mlMapLabel"></div>
+    <div id="mlMapList" class="nav-list"></div>
     <button id="mlMapReset" type="button" class="action-btn" data-i18n="mlMapReset">이 컨트롤러를 기본값으로</button>
   </fieldset>
   <fieldset id="pageDiag" class="page">
@@ -1053,7 +1095,7 @@
     <ul class="help-list">
       <li data-i18n="seatHelpAuto1">패드는 붙는 순서대로 1P · 2P · 3P 를 받고, 다시 연결해도 같은 자리로 돌아옵니다.</li>
       <li data-i18n="seatHelpAuto2">진동은 그 자리의 패드만 울립니다. 자기 차례를 손으로 알 수 있어요.</li>
-      <li data-i18n="seatHelpAuto3">패드 하나로 여러 자리를 하려면 설정 → 자리 → 차례 따라가기를 켜세요.</li>
+      <li data-i18n="seatHelpAuto3">패드 하나로 여러 자리를 하려면 설정 → 자리 · 스위치 연결 → 차례 따라가기를 켜세요.</li>
       <li data-i18n="seatHelpAuto4">자리는 서버의 블루투스 어댑터 수만큼입니다. iPad Safari 는 패드 진동이 없으니 Moonlight 앱을 쓰세요.</li>
       <li data-i18n="seatHelpAuto5">단축키는 누른 패드의 자리만 바꿉니다. 빈 자리로 옮기고, 빈 자리가 없으면 이 기기의 다른 패드와 맞바꿉니다.</li>
     </ul>
@@ -1111,7 +1153,7 @@
     <h2 data-i18n="motionHelpPadHeading">게임패드</h2>
     <ul class="help-list">
       <li data-i18n="motionHelpPadTouchpad">DualSense: 터치패드를 누르고 있는 동안 흔들기 (브라우저가 터치패드 클릭을 인식할 때)</li>
-      <li data-i18n="motionHelpPadGyro">DualSense · DualShock 4 · Pro 컨트롤러의 자이로: 설정 → 모션 → 게임패드 자이로 연결 (PC · Mac의 Chrome · Edge)</li>
+      <li data-i18n="motionHelpPadGyro">DualSense · DualShock 4 · Pro 컨트롤러의 자이로: 설정 → 조작 → 모션 → 게임패드 자이로 연결 (PC · Mac의 Chrome · Edge)</li>
       <li data-i18n="motionHelpPadCombo">모든 패드 (안드로이드 폴백): − (Create / View)를 누른 채 R3 (오른쪽 스틱 누르기)</li>
     </ul>
     <p class="help-note" data-i18n="seatHelpNoPass">이 조합 입력은 Switch로 전달되지 않습니다.</p>
@@ -1128,7 +1170,7 @@
   </section>
   <section class="help-sec">
     <h2 data-i18n="motionHelpTiltHeading">기기 기울여 조작 (모션)</h2>
-    <p data-i18n="motionHelpTiltDesc">설정 → 모션에서 켜면 폰·태블릿을 직접 기울이거나 흔들어 조작할 수 있습니다(HTTPS 필요). 편한 각도로 잡은 뒤 영점 맞추기를 누르세요.</p>
+    <p data-i18n="motionHelpTiltDesc">설정 → 조작 → 모션에서 켜면 폰·태블릿을 직접 기울이거나 흔들어 조작할 수 있습니다(HTTPS 필요). 편한 각도로 잡은 뒤 영점 맞추기를 누르세요.</p>
   </section>
 </dialog>
 <dialog id="modeDlg" aria-labelledby="modeTitle" aria-describedby="modeMsg">

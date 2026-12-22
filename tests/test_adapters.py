@@ -707,6 +707,32 @@ def test_button_on_a_waiting_seat_calls_once(host, monkeypatch):
     _run_pump(monkeypatch, steps)
 
 
+def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch):
+    """첫 화면의 "끊긴 자리 4개 다시 연결": 명령 넷이 한꺼번에 오고 스위치가 첫 호출을 거절해도 1P 부터 하나씩 부름."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+    monkeypatch.setattr(server.web, "WebSocketResponse", _Sock)
+
+    async def steps(advance):
+        page = asyncio.create_task(server.ws_handler(_req()))
+        await switch.play(advance, 12)
+        switch.silent = {0, 1, 2, 3}  # 스위치가 잠듦
+        _drop(host)
+        await switch.play(advance, 120)
+        while any(server.slot_state(s) != "connecting" for s in server.slots):  # 네 자리 모두 다음 시도를 기다리는 때
+            await switch.play(advance, 0.25)
+        switch.silent, switch.refuse, switch.players, switch.overlap = set(), 1, [], 0
+        for sid in range(4):
+            _Sock.last.inbox.put_nowait({"reconnect": True, "s": sid})
+        await switch.play(advance, 20)
+        assert switch.players == [0, 1, 2, 3] and switch.overlap == 1
+        page.cancel()
+        await asyncio.gather(page, return_exceptions=True)
+
+    _run_pump(monkeypatch, steps)
+
+
 @pytest.mark.parametrize("pressed, mode, pair", [
     (["joycon_l", "joycon_l", "joycon_l", None], "joycon_l", False),  # 같은 명령을 여러 번 눌러도 한 번만 (None: 지금 다시 연결)
     (["joycon_l", "joycon_r", "joycon_l"], "joycon_l", True),  # 마지막에 고른 종류로 끝남

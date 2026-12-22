@@ -2584,8 +2584,14 @@ async def ws_handler(req):
                     continue
                 if "reconnect" in data:  # 45초 재시도를 기다리지 않고 지금 다시 연결
                     if data["reconnect"] is True:
-                        sid = parse_slot(data)
-                        schedule_recreate(slots[sid], recreate_slot, slots[sid], pair=False, reason="manual")
+                        slot = slots[parse_slot(data)]
+                        slot.turns = 0
+                        if (slot.addrs and not slot.pair and not slot.recreating
+                                and any(o.recreating or o.due or slot_state(o) == "reconnecting" for o in slots if o is not slot)):
+                            slot.flaps = min(slot.flaps, FLAP_FREE + 1)
+                            slot.due = (time.monotonic(), "manual")  # 여러 자리를 한 번에 눌러도 pump 가 낮은 자리부터 하나씩
+                        else:
+                            schedule_recreate(slot, recreate_slot, slot, pair=False, reason="manual")
                     continue
                 if "wake" in data:
                     if data["wake"] is True:

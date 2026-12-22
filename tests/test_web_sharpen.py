@@ -28,7 +28,7 @@ def _steepest(row):
 
 def _settings(page):
     page.click("#settingsBtn")
-    page.click('[data-page="pageDisplay"]')
+    page.click('[data-page="pageVideo"]')
 
 
 def test_off_by_default_then_sharper_edges_in_the_same_place(browser, base):
