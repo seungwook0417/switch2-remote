@@ -42,8 +42,21 @@ const accessToken = (() => {
   try { history.replaceState(null, '', url); } catch {}
   return k;
 })();
-const withToken = (path) => (accessToken ? `${path}?k=${encodeURIComponent(accessToken)}` : path);
+// extra: 토큰 뒤에 붙일 인자 하나('이름=값')
+const withToken = (path, extra) => {
+  const query = [accessToken && `k=${encodeURIComponent(accessToken)}`, extra].filter(Boolean).join('&');
+  return query ? `${path}?${query}` : path;
+};
 let accessDenied = false; // 토큰이 없거나 틀림: 다시 붙어도 같으므로 재시도하지 않음
+
+// 이 브라우저가 만든 임의의 값(이름 · 주소와 무관): 끊겼다 다시 붙어도 서버가 이 기기에 맞춰 낮춘 화질을 이어 가는 데만 씀
+const deviceId = (() => {
+  const saved = readStorage('deviceId');
+  if (/^[0-9a-f]{16}$/.test(saved ?? '')) return saved;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+  writeStorage('deviceId', id);
+  return id;
+})();
 
 // --- ICE 서버(STUN/TURN): 서버가 ICE_URL 을 정했을 때만 있음. 토큰 검사를 거치는 /ice 에서 받고, 못 받으면 호스트 후보만 ---
 let iceServers = null;
@@ -327,7 +340,7 @@ async function startVideo(prev = null) {
     });
     if (pc !== me) return;
     // 응답 없는 요청이 재연결을 영영 붙잡지 않도록 10초 제한
-    const res = await fetch(withToken('whep'), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(withToken('whep', qualityNow && `q=${qualityNow}`), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
     if (res.status === 401) { accessDenied = true; restartVideo(0); return; }
     if (!res.ok) throw new Error(`whep ${res.status}`);
     const rawSdp = await res.text();
@@ -501,7 +514,7 @@ let ws;
 let switchState = 'unknown';
 let mode = null;
 let quality = null;
-let qualityNow = null; // 인코더가 지금 쓰는 프리셋: 자동 조절로 내려가 있으면 quality 와 다름
+let qualityNow = null; // 이 기기가 지금 볼 프리셋: 자동 조절로 내려가 있으면 quality 와 다름
 let autoq = null;
 let lowlat = null;
 let slotsInfo = []; // [{ state, mode, users, pairing, claimed }, ...]
@@ -1666,7 +1679,8 @@ qualitySel.addEventListener('change', () => {
   ws.send(JSON.stringify({ quality: qualitySel.value })); // 영상은 서버가 qualityNow 를 알릴 때 옮김 (다른 기기와 같은 길)
 });
 
-// 자동 화질 조절: 서버가 모든 시청 기기의 보고(checkNet)를 보고 프리셋을 내리고 올림. 스위치는 서버 설정이라 모든 기기에 같이 적용
+// 자동 화질 조절: 서버가 이 기기의 보고(checkNet)를 보고 이 기기의 프리셋을 내리고 올림 (인코더가 화질 하나만 내보내면 모든 기기가 함께).
+// 스위치와 고른 프리셋은 서버 설정이라 모든 기기에 같이 적용
 function qualityLabel(q) { return t(`qualityOpt_${q.replace('-', '_')}`).split(' (')[0]; }
 function syncAutoqUi() {
   autoqOpt.checked = (autoq ?? 'on') === 'on';
@@ -2507,7 +2521,7 @@ setInterval(() => {
 }, 1000);
 
 function connectWs() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withToken('/ws')}`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withToken('/ws', `d=${deviceId}`)}`);
   ws.onopen = () => {
     wsHeardAt = performance.now();
     lastSentSeatJson = null;
@@ -2573,6 +2587,9 @@ function connectWs() {
         if (m.ladder) switchVideo(); else pc?.retry();
         // 자동으로 바뀐 경우만 알림 (직접 고른 프리셋으로 바뀐 것은 알리지 않음)
         if (!picked) showSlotToast(t('toastAutoq', { q: qualityLabel(qualityNow) }), 3000);
+      } else if (m.ladder && pc && qualityNow !== quality) {
+        // 영상은 첫 상태를 받기 전에 고른 화질로 엶: 낮춰 두었던 기기(페이지를 다시 연 경우)면 그 화질로 옮김
+        if (pc.connectionState === 'connected') switchVideo(); else restartVideo(0);
       }
     }
     if ((m.lowlat === 'on' || m.lowlat === 'off') && m.lowlat !== lowlat) {
@@ -3557,8 +3574,10 @@ function diagRows(d) {
   add('access', https ? 'ok' : 'warn', join(https ? 'HTTPS' : 'HTTP', d && t(d.token ? 'diagTokenOn' : 'diagTokenOff')), 'https');
   if (d?.autoq) { // 고른 프리셋보다 낮춰 쓰는 중이면 네트워크가 나쁘다는 뜻
     const q = d.autoq;
-    const lowered = q.on && q.quality !== q.picked;
-    add('autoq', lowered ? 'warn' : 'ok', lowered ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff'), 'autoq');
+    const levels = Object.entries((q.on && q.levels) || {}); // 기기마다 따로 조절하는 중: [단계, 기기 수]
+    const lowered = q.on && (q.quality !== q.picked || levels.some(([level]) => level !== q.picked));
+    const state = lowered && !levels.length ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff');
+    add('autoq', lowered ? 'warn' : 'ok', join(state, ...levels.map(([level, n]) => t('diagAutoqLevel', { q: level, n }))), 'autoq');
   }
   // 잴 수 있을 때만 보임 (영상이 꺼져 있거나 아직 답이 없으면 줄 없음)
   if (diagLat) add('latVideo', 'ok', t('diagLatVideo', diagLat));

@@ -91,13 +91,14 @@ _MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 # 화질 프리셋·저지연 인코딩: 공유 볼륨(/config/*)에 쓰면 encoder/run.sh 가 감지해 ffmpeg 를 재시작
-QUALITIES = ("1080p60", "1080p60-low", "720p60", "720p30")
+QUALITIES = ("1080p60", "1080p60-low", "720p60", "720p30", "540p30")
 DEFAULT_QUALITY = "1080p60"
 QUALITY_FILE = Path("/config/quality")
 LOWLAT_VALUES = ("on", "off")
 DEFAULT_LOWLAT = "on"
 LOWLAT_FILE = Path("/config/lowlat")
-# 자동 화질 조절: QUALITY_FILE 은 인코더가 지금 쓰는 프리셋, QUALITY_USER_FILE 은 사용자가 고른 프리셋(올릴 수 있는 한계)
+# 자동 화질 조절: QUALITY_FILE 은 인코더가 지금 쓰는 프리셋, QUALITY_USER_FILE 은 사용자가 고른 프리셋(올릴 수 있는 한계).
+# 인코더가 모든 화질을 함께 내보내면(ladder) 기기마다 따로 조절하고 QUALITY_FILE 은 고른 프리셋 그대로 둠
 QUALITY_USER_FILE = Path("/config/quality-user")
 AUTOQ_VALUES = ("on", "off")
 DEFAULT_AUTOQ = "on"
@@ -107,7 +108,8 @@ NET_BAD_RTT_MS = 150
 NET_REPORT_TTL = 12.0    # 시청 기기는 5초마다 보고: 이보다 오래된 보고는 버림
 AUTOQ_DOWN_SEC = 15.0    # 나쁨이 이만큼 이어지면 한 단계 내림
 AUTOQ_UP_SEC = 60.0      # 좋음이 이만큼 이어지면 한 단계 올림
-AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까지 기다리는 시간을 두 배씩 늘리는 한계
+AUTOQ_UP_MAX_SEC = 480.0  # 올린 직후 다시 내려가면 다음 올림까지 기다리는 시간을 두 배씩 늘리는 한계. 끊긴 기기의 화질을 기억하는 시간이기도 함
+AUTOQ_START = {"bad_since": None, "good_since": None, "last_up": None, "up_wait": AUTOQ_UP_SEC}
 
 # 친구에게 줄 링크(관전 · 자리 N): TOKEN 을 켠 설치에서만 쓰임. 관리자(TOKEN 으로 들어온 사람)만 만들고 지움
 LINKS_FILE = Path("/config/links")
@@ -126,7 +128,7 @@ VERSION = "0.7.1"  # 릴리즈 때 CHANGELOG 와 함께 올림 (tests/test_compo
 SYS_V4L = Path("/sys/class/video4linux")
 SYS_RFKILL = Path("/sys/class/rfkill")
 ENCODER_STATE_FILE = Path("/config/encoder_state")  # 인코더가 ffmpeg 를 띄울 때 쓰는 "프리셋 캡처포맷 저지연 백엔드 ladder|single"
-MTX_PATH_API = "http://127.0.0.1:9997/v3/paths/get/{}"
+MTX_PATHS_API = "http://127.0.0.1:9997/v3/paths/list"
 # shortcut: 포트 고정(encoder/run.sh 의 -progress 주소와 같아야 함), 겹치는 호스트가 나오면 환경변수로
 ENC_PROGRESS_PORT = 8990
 LOG_LINE_MAX = 500
@@ -183,7 +185,11 @@ input_seqs: dict[tuple[int, int], int] = {}  # (client_id, slot_id) -> 마지막
 imu_samples: dict[tuple[int, int], tuple[list[float], float]] = {}  # (client_id, slot_id) -> ([ax..gz], monotonic 시각)
 imu_shakes: dict[tuple[int, int], float] = {}  # (client_id, slot_id) -> shake 활성 monotonic 시각
 net_reports: dict[int, tuple[bool, bool, float]] = {}  # client_id -> (손실 나쁨, 왕복 시간 나쁨, monotonic 시각)
-_autoq = {"bad_since": None, "good_since": None, "last_up": None, "up_wait": AUTOQ_UP_SEC}
+_autoq = {**AUTOQ_START, "ladder": False}  # 서버 전체 자동 화질. ladder: 마지막으로 본 인코더 방식 (바뀌면 처음부터 다시)
+# 기기별 자동 화질(ladder 일 때만). 기기는 브라우저가 만들어 /ws?d= 로 보내는 임의의 값: 다시 붙어도 이어 감. 로그 · 진단에는 넣지 않음
+_DEV_RE = re.compile(r"[0-9a-f]{16}")
+client_dev: dict[int, str] = {}  # client_id -> 기기
+dev_autoq: dict[str, dict] = {}  # 보고한 적이 있는 기기 -> AUTOQ_START 의 값 + lvl(QUALITIES 번호) · net(net_reports 와 같은 꼴) · seen(마지막으로 붙어 있던 시각)
 links: list[dict] = []  # [{"k": 토큰, "role": "watch"} | {"k": 토큰, "role": "seat", "slot": N}], 만료가 있으면 "exp": 서버 시계(time.time) 초
 client_auth: dict[int, tuple] = {}  # client_id -> (역할, 자리, 링크 토큰)
 link_whep: dict[str, list[str]] = {}  # 링크 토큰 -> 그 링크로 연 mediamtx 영상 세션 주소 (링크를 지울 때 끊음)
@@ -521,13 +527,16 @@ def read_quality():
 
 
 def encoder_ladder():
-    """인코더가 네 화질을 함께 내보내는 중인지. 그러면 화질이 바뀌어도 영상이 끊기지 않고, 브라우저가 새 주소로 옮겨 감."""
+    """인코더가 모든 화질을 함께 내보내는 중인지. 그러면 기기마다 다른 화질을 볼 수 있고, 화질이 바뀌어도 영상이 끊기지 않음."""
     return _sys_text(ENCODER_STATE_FILE).split()[4:5] == ["ladder"]
 
 
-def mtx_path():
-    """지금 화질의 mediamtx 경로. 1080p60 과 인코더가 화질 하나만 내보낼 때는 switch (Moonlight 가 읽는 주소)."""
-    q = read_quality()
+def mtx_path(want=None):
+    """want 화질의 mediamtx 경로. 없거나 모르는 값 · 고른 화질보다 높은 값이면 고른 화질.
+    1080p60 과 인코더가 화질 하나만 내보낼 때는 switch (Moonlight 가 읽는 주소)."""
+    q = read_user_quality()
+    if want in QUALITIES[QUALITIES.index(q):]:
+        q = want
     return f"switch-{q}" if q != QUALITIES[0] and encoder_ladder() else "switch"
 
 
@@ -536,8 +545,17 @@ def read_user_quality():
     return _read_choice(QUALITY_USER_FILE, QUALITIES, read_quality())
 
 
+def quality_now(client_id=None):
+    """이 접속이 지금 볼 프리셋: ladder 면 그 기기의 단계, 아니면 서버 전체가 쓰는 프리셋."""
+    if not encoder_ladder():
+        return read_quality()
+    user = read_user_quality()
+    st = dev_autoq.get(client_dev.get(client_id))
+    return QUALITIES[max(st["lvl"], QUALITIES.index(user))] if st else user
+
+
 def set_quality(new):
-    """사용자가 프리셋을 고름: 바로 그 프리셋으로 돌리고 자동 조절은 처음부터 다시 잼."""
+    """사용자가 프리셋을 고름: 바로 모든 기기를 그 프리셋으로 돌리고 자동 조절은 처음부터 다시 잼."""
     _write_choice(QUALITY_USER_FILE, QUALITIES, new, "화질 선택")
     _write_choice(QUALITY_FILE, QUALITIES, new, "화질")
     autoq_reset()
@@ -555,7 +573,8 @@ def set_autoq(new):
 
 def autoq_reset():
     net_reports.clear()
-    _autoq.update(bad_since=None, good_since=None, last_up=None, up_wait=AUTOQ_UP_SEC)
+    dev_autoq.clear()
+    _autoq.update(AUTOQ_START, ladder=encoder_ladder())
 
 
 def parse_net(data):
@@ -567,46 +586,78 @@ def parse_net(data):
     return loss >= NET_BAD_LOSS, rtt is not None and rtt >= NET_BAD_RTT_MS
 
 
-def autoq_tick(now):
-    """자동 화질 조절 한 걸음 (1초마다). 인코더가 하나라 영상을 받는 기기 가운데 가장 나쁜 기기를 기준으로 함.
+def autoq_step(st, cur, user, reports, now):
+    """상태 st 와 보고들로 한 단계 내릴지(1) 올릴지(-1) 그대로 둘지(0) 정함. 서버 전체로 조절할 때와 기기마다 조절할 때가 같은 규칙.
     손실이 이어지면 한 단계씩 내리고, 왕복 시간만 긴 경우(거리 때문일 수 있음)는 고른 프리셋에서 한 단계까지만 내림.
     보고가 없으면(아무도 안 봄 · 화면이 가려짐) 좋음으로 쳐서 고른 프리셋까지 천천히 되돌림."""
-    user, cur = QUALITIES.index(read_user_quality()), QUALITIES.index(read_quality())
-    if read_autoq() != "on" or cur < user:  # 꺼짐 · 고른 것보다 높게 남은 값 → 고른 프리셋으로
-        if cur != user:
-            _write_choice(QUALITY_FILE, QUALITIES, QUALITIES[user], "화질")
-            autoq_reset()
-        return
-    live = [(loss, rtt) for loss, rtt, ts in net_reports.values() if now - ts < NET_REPORT_TTL]
+    live = [(loss, rtt) for loss, rtt, ts in reports if now - ts < NET_REPORT_TTL]
     bad_loss, bad_rtt = any(r[0] for r in live), any(r[1] for r in live)
     step = 0
     if bad_loss or bad_rtt:
-        _autoq["good_since"] = None
+        st["good_since"] = None
         if not (bad_loss or cur == user):  # 왕복 시간만으로는 더 못 내림: 나중에 손실이 생기면 그때부터 새로 잼
-            _autoq["bad_since"] = None
-        elif _autoq["bad_since"] is None:
-            _autoq["bad_since"] = now
-        elif now - _autoq["bad_since"] >= AUTOQ_DOWN_SEC and cur < len(QUALITIES) - 1:
+            st["bad_since"] = None
+        elif st["bad_since"] is None:
+            st["bad_since"] = now
+        elif now - st["bad_since"] >= AUTOQ_DOWN_SEC and cur < len(QUALITIES) - 1:
             step = 1
             # 올린 지 얼마 안 돼 다시 나빠졌으면 다음 올림을 더 늦춤 (오르내림 반복 방지). 오래 버텼으면 처음 값으로
-            if _autoq["last_up"] is not None:  # 올린 뒤 처음 내릴 때만 조정 (이어서 더 내려갈 때는 그대로)
-                recent_up = now - _autoq["last_up"] < 2 * _autoq["up_wait"]
-                _autoq["up_wait"] = min(_autoq["up_wait"] * 2, AUTOQ_UP_MAX_SEC) if recent_up else AUTOQ_UP_SEC
-                _autoq["last_up"] = None
+            if st["last_up"] is not None:  # 올린 뒤 처음 내릴 때만 조정 (이어서 더 내려갈 때는 그대로)
+                recent_up = now - st["last_up"] < 2 * st["up_wait"]
+                st["up_wait"] = min(st["up_wait"] * 2, AUTOQ_UP_MAX_SEC) if recent_up else AUTOQ_UP_SEC
+                st["last_up"] = None
     else:
-        _autoq["bad_since"] = None
-        if _autoq["good_since"] is None:
-            _autoq["good_since"] = now
-        if cur > user and now - _autoq["good_since"] >= _autoq["up_wait"]:
+        st["bad_since"] = None
+        if st["good_since"] is None:
+            st["good_since"] = now
+        if cur > user and now - st["good_since"] >= st["up_wait"]:
             step = -1
-            _autoq["last_up"] = now
+            st["last_up"] = now
+    if step:
+        st["bad_since"] = st["good_since"] = None
+    return step
+
+
+def autoq_tick(now):
+    """자동 화질 조절 한 걸음 (1초마다). 인코더가 모든 화질을 함께 내보내면(ladder) 기기마다 자기 보고로 자기 화질만,
+    하나만 내보내면 영상을 받는 기기 가운데 가장 나쁜 기기를 기준으로 서버 전체를 조절함."""
+    if _autoq["ladder"] != encoder_ladder():  # 인코더가 다시 시작하며 방식이 바뀜: 예전 방식으로 잰 것을 버림
+        autoq_reset()
+    ladder = _autoq["ladder"]
+    user, cur = QUALITIES.index(read_user_quality()), QUALITIES.index(read_quality())
+    if read_autoq() != "on" or cur < user or (ladder and cur != user):
+        # 꺼짐 · 고른 것보다 높게 남은 값 · 서버 전체를 낮춰 둔 채 ladder 로 바뀜 → 모두 고른 프리셋으로
+        if cur != user:
+            _write_choice(QUALITY_FILE, QUALITIES, QUALITIES[user], "화질")
+        autoq_reset()
+        return
+    if ladder:
+        _autoq_devices(user, now)
+        return
+    step = autoq_step(_autoq, cur, user, net_reports.values(), now)
     if step:
         if _read_choice(QUALITY_USER_FILE, QUALITIES, None) is None:  # 이전 버전 설정: 내리기 전에 고른 프리셋을 남김
             _write_choice(QUALITY_USER_FILE, QUALITIES, QUALITIES[user], "화질 선택")
         _write_choice(QUALITY_FILE, QUALITIES, QUALITIES[cur + step], "자동 화질")
-        # 인코더가 다시 시작하는 동안의 보고는 버리고 새로 잼
-        net_reports.clear()
-        _autoq["bad_since"] = _autoq["good_since"] = None
+        net_reports.clear()  # 인코더가 다시 시작하는 동안의 보고는 버리고 새로 잼
+
+
+def _autoq_devices(user, now):
+    online = set(client_dev.values())
+    for dev, st in list(dev_autoq.items()):
+        if dev in online:
+            st["seen"] = now
+            cur = max(st["lvl"], user)
+            step = autoq_step(st, cur, user, [st["net"]], now)
+            if step:
+                st["lvl"] = cur + step
+                st["net"] = (False, False, now)  # 예전 화질에서 잰 보고는 버리고 새로 잼
+                print(f"자동 화질 변경 (기기 하나): {QUALITIES[cur + step]}", flush=True)
+            continue
+        # 끊긴 기기: 다시 붙을 때 이어 가도록 낮춘 단계를 남겨 둠. 끊긴 동안은 좋았던 시간으로 치지 않음
+        st["good_since"] = None
+        if now - st["seen"] >= AUTOQ_UP_MAX_SEC or (st["lvl"] <= user and AUTOQ_START.items() <= st.items()):  # 오래됨 · 남길 것이 없음
+            del dev_autoq[dev]
 
 
 async def autoq_loop():
@@ -1888,7 +1939,7 @@ def status_msg(client_id=None, now=None):
         "state": s0["state"],  # 하위 호환용(자리 0)
         "mode": s0["mode"],
         "quality": read_user_quality(),
-        "qualityNow": read_quality(),  # 자동 조절로 내려가 있으면 quality 와 다름
+        "qualityNow": quality_now(client_id),  # 자동 조절로 내려가 있으면 quality 와 다름 (ladder 면 이 기기만의 값)
         "ladder": encoder_ladder(),  # 참이면 화질이 바뀔 때 브라우저가 새 영상을 먼저 연결한 뒤 바꿈
         "autoq": read_autoq(),
         "lowlat": read_lowlat(),
@@ -2005,6 +2056,10 @@ def diag_report(mtx_path, now=None):
     state = _sys_text(ENCODER_STATE_FILE).split()
     enc["preset"], enc["lowlat"] = (state[0], state[2]) if len(state) >= 3 else (None, None)
     enc["backend"] = state[3] if len(state) > 3 else None  # vaapi(iHD) · nvenc · x264
+    autoq = {"on": read_autoq() == "on", "quality": read_quality(), "picked": read_user_quality()}
+    if encoder_ladder():  # 기기마다 다름: 단계별 기기 수만 (같은 기기의 탭 여러 개는 하나로 셈)
+        levels = [quality_now(cid) for cid in {dev: cid for cid, dev in client_dev.items()}.values()]
+        autoq["levels"] = {q: levels.count(q) for q in QUALITIES if q in levels}
     return {
         "version": VERSION,
         "capture": diag_capture(),
@@ -2014,7 +2069,7 @@ def diag_report(mtx_path, now=None):
         "stream": diag_stream(mtx_path, now),
         "input": {"udp": HAS_AIORTC, "dc": len(client_dcs), "clients": len(clients)},
         "token": bool(TOKEN),
-        "autoq": {"on": read_autoq() == "on", "quality": read_quality(), "picked": read_user_quality()},
+        "autoq": autoq,
         "ice": ICE_SERVERS[0]["urls"].split(":")[0] if ICE_SERVERS else None,  # 종류만(stun·turn·turns): 주소는 개인 값
     }
 
@@ -2192,6 +2247,8 @@ async def ws_handler(req):
     _next_client_id += 1
     client_id = _next_client_id
     client_auth[client_id] = who
+    if _DEV_RE.fullmatch(req.query.get("d", "")):  # 없으면(예전 페이지 · moonlight-bridge) 기기별 조절 없이 고른 화질
+        client_dev[client_id] = req.query["d"]
     role = who[0]
 
     async def report():
@@ -2291,9 +2348,13 @@ async def ws_handler(req):
                         await sock.send_str(status_msg(client_id))
                     continue
                 if "net" in data:
-                    if role == "watch":  # 관전 기기의 나쁜 연결이 조작하는 사람의 화질을 낮추지 않게
-                        continue
-                    net_reports[client_id] = (*parse_net(data), time.monotonic())
+                    now = time.monotonic()
+                    if not encoder_ladder():
+                        if role != "watch":  # 관전 기기의 나쁜 연결이 조작하는 사람의 화질을 낮추지 않게
+                            net_reports[client_id] = (*parse_net(data), now)
+                    elif client_id in client_dev:  # 자기 화질만 바뀌므로 관전 기기의 보고도 받음
+                        net = (*parse_net(data), now)
+                        dev_autoq.setdefault(client_dev[client_id], {**AUTOQ_START, "lvl": 0, "seen": now})["net"] = net
                     continue
                 if "seat" in data:
                     if role == "watch":  # 관전은 자리를 차지하지 않음
@@ -2317,6 +2378,7 @@ async def ws_handler(req):
     finally:
         clients.pop(sock, None)
         client_auth.pop(client_id, None)
+        client_dev.pop(client_id, None)
         seats.pop(client_id, None)
         net_reports.pop(client_id, None)
         reporter.cancel()
@@ -2372,7 +2434,7 @@ async def whep(req):
     body = await req.read()
     try:
         s = _get_whep_session()
-        upstream = WHEP.format(mtx_path())
+        upstream = WHEP.format(mtx_path(req.query.get("q")))
         async with s.post(upstream, data=body,
                           headers={"Content-Type": "application/sdp"}) as r:
             if who[2] and r.headers.get("Location"):  # 링크로 연 영상 세션: 링크를 지울 때 끊으려고 주소를 기억
@@ -2391,14 +2453,17 @@ async def whep(req):
 
 
 async def fetch_mtx_path():
-    """mediamtx API 에서 지금 화질의 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None."""
+    """mediamtx API 에서 고른 화질의 경로 정보를 읽음. API 가 꺼져 있거나 응답이 없으면 None.
+    기기마다 다른 화질을 볼 수 있어 시청자는 모든 경로의 것을 합침."""
     try:
-        async with _get_whep_session().get(MTX_PATH_API.format(mtx_path()), timeout=aiohttp.ClientTimeout(total=2)) as r:
-            if r.status == 404:  # API 는 살아 있고 경로가 아직 없음(인코더가 안 붙음)
-                return {}
-            return await r.json() if r.status == 200 else None
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+        async with _get_whep_session().get(MTX_PATHS_API, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            if r.status != 200:
+                return None
+            paths = {p["name"]: p for p in (await r.json())["items"]}
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError):
         return None
+    readers = [x for p in paths.values() for x in p.get("readers") or []]
+    return {**paths.get(mtx_path(), {}), "readers": readers}  # 경로가 아직 없으면(인코더가 안 붙음) 시청자만
 
 
 async def diag(req):

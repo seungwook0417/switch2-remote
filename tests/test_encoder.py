@@ -14,7 +14,8 @@ pytestmark = pytest.mark.skipif(SH is None, reason="sh 없음")
 BACKENDS = ("vaapi", "nvenc", "x264")
 # 프리셋 → (높이, fps, 비트레이트, 저지연 VBV 버퍼)
 PRESETS = {"1080p60": (1080, 60, "10M", "2500k"), "1080p60-low": (1080, 60, "6M", "1500k"),
-           "720p60": (720, 60, "5M", "1250k"), "720p30": (720, 30, "2.5M", "625k")}
+           "720p60": (720, 60, "5M", "1250k"), "720p30": (720, 30, "2.5M", "625k"), "540p30": (540, 30, "1.2M", "300k")}
+WIDTHS = {1080: 1920, 720: 1280, 540: 960}
 
 
 def _args(backend, preset, lowlat):
@@ -35,7 +36,9 @@ def test_preset_means_the_same_on_every_backend(backend, preset):
         assert (_opt(a, "-b:v"), _opt(a, "-maxrate"), _opt(a, "-g"), _opt(a, "-bf")) == (rate, rate, str(fps * 2), "0")
         assert ("-r" in a) == (fps == 30)
         vf = _opt(a, "-vf")
-        assert (("scale_vaapi=w=1280:h=720" if backend == "vaapi" else "scale=1280:720") in vf) == (height == 720)
+        assert ("scale" in vf) == (height != 1080)
+        if height != 1080:
+            assert (f"scale_vaapi=w={WIDTHS[height]}:h={height}" if backend == "vaapi" else f"scale={WIDTHS[height]}:{height}") in vf
         if lowlat == "on":
             assert _opt(a, "-bufsize") == buf  # 저지연: 어느 백엔드든 0.25초 버퍼
 
@@ -73,14 +76,14 @@ def test_one_preset_goes_to_the_switch_path_whatever_it_is():
 
 
 def test_all_presets_at_once_each_get_a_path():
-    """네 화질을 함께 내보낼 때: 1080p60 은 switch(Moonlight), 나머지는 switch-<프리셋>. VAAPI 장치는 한 번만 만든다."""
+    """모든 화질을 함께 내보낼 때: 1080p60 은 switch(Moonlight), 나머지는 switch-<프리셋>. VAAPI 장치는 한 번만 만든다."""
     a = _outputs("vaapi", *PRESETS)
     assert [x for x in a if x.startswith("rtsp://")] == [
         "rtsp://127.0.0.1:8554/switch", "rtsp://127.0.0.1:8554/switch-1080p60-low",
-        "rtsp://127.0.0.1:8554/switch-720p60", "rtsp://127.0.0.1:8554/switch-720p30"]
+        "rtsp://127.0.0.1:8554/switch-720p60", "rtsp://127.0.0.1:8554/switch-720p30", "rtsp://127.0.0.1:8554/switch-540p30"]
     assert a.count("-vaapi_device") == 1 and a.index("-vaapi_device") == 0
     assert [a[i + 1] for i, x in enumerate(a) if x == "-b:v"] == [PRESETS[p][2] for p in PRESETS]
-    assert a.count("libopus") == 4  # 화질마다 소리도 함께
+    assert a.count("libopus") == len(PRESETS)  # 화질마다 소리도 함께
 
 
 def test_unknown_preset_falls_back_to_1080p60():
@@ -98,7 +101,7 @@ def test_x264_really_encodes_each_preset(preset, tmp_path):
                             "stream=codec_name,width,height,avg_frame_rate,has_b_frames,nb_read_frames", "-of", "json", str(out)],
                            capture_output=True, text=True, check=True, timeout=60)
     s = json.loads(probe.stdout)["streams"][0]
-    assert (s["codec_name"], s["height"], s["avg_frame_rate"], s["has_b_frames"]) == ("h264", height, f"{fps}/1", 0)
+    assert (s["codec_name"], s["width"], s["height"], s["avg_frame_rate"], s["has_b_frames"]) == ("h264", WIDTHS[height], height, f"{fps}/1", 0)
     assert int(s["nb_read_frames"]) == fps
 
 
@@ -130,7 +133,7 @@ done
 }
 
 
-def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120):
+def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120, quality="", ladder="auto"):
     """run.sh 를 done(calls, 가짜 초) 이 참이 될 때까지(최대 15초) 돌리고 TERM 으로 끝냄 → (calls, 로그, 종료 코드, 형식 캐시)."""
     cfg, bin_dir = tmp_path / "config", tmp_path / "bin"
     cfg.mkdir()
@@ -141,11 +144,12 @@ def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120):
     script = tmp_path / "run.sh"
     script.write_text(RUN_SH.read_text(encoding="utf-8").replace("/config/", f"{cfg.as_posix()}/"), encoding="utf-8", newline="\n")
     (cfg / "capture_format_detected").write_text("yuyv422\n")
+    (cfg / "quality").write_text(quality)
     calls, ticks, log = tmp_path / "calls", tmp_path / "ticks", tmp_path / "log"
     calls.touch()
     ticks.touch()
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "T": tmp_path.as_posix(), "TMPDIR": tmp_path.as_posix(),
-           "REAL_SLEEP": shutil.which("sleep"), "ENCODER": "x264", "CAPTURE_FORMAT": "auto", "LADDER": "auto", "TEST_SOURCE": "",
+           "REAL_SLEEP": shutil.which("sleep"), "ENCODER": "x264", "CAPTURE_FORMAT": "auto", "LADDER": ladder, "TEST_SOURCE": "",
            "BAD": str(bad), "GOOD_FRAMES": str(good_frames), "PROBE": str(probe)}
     with log.open("wb") as f:
         proc = subprocess.Popen([SH, str(script)], env=env, stdout=f, stderr=f)
@@ -201,3 +205,15 @@ def test_healthy_ffmpeg_is_left_alone(tmp_path):
     calls, log, code, _ = _run_until(tmp_path, lambda _, ticks: ticks >= 70)
     assert calls == ["start"] and "no new video frame" not in log and "frame=" not in log
     assert code == 0
+
+
+@needs_posix
+@pytest.mark.parametrize("preset", PRESETS)
+def test_picked_preset_is_what_gets_encoded(tmp_path, preset):
+    """/config/quality 의 화질을 그대로 인코딩(모르는 값으로 보고 1080p60 으로 되돌리지 않음). LADDER=on 이면 모든 화질을 함께."""
+    for name, ladder, encoded in (("one", "auto", preset), ("all", "on", " ".join(PRESETS))):
+        (tmp_path / name).mkdir()
+        _, log, _, _ = _run_until(tmp_path / name, lambda calls, _: "start" in calls, quality=preset, ladder=ladder)
+        assert f"encoder: {encoded} (x264, fmt=yuyv422, lowlat=on)" in log
+        state = (tmp_path / name / "config" / "encoder_state").read_text().split()
+        assert (state[0], state[4]) == (preset, "ladder" if ladder == "on" else "single")

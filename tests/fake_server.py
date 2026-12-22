@@ -1,6 +1,7 @@
 """실제 server.py 를 가짜 nxbt(어댑터 여러 개)로 띄움: 여러 브라우저가 한 서버에 붙는 시험(test_web_multi.py)용.
 사용: python fake_server.py <포트> <설정 폴더>   (자리 수는 SLOTS, 토큰은 TOKEN)
-시험용 주소: /__t/rumble?s=1&v=0.5 (그 자리의 진동을 보냄), /__t/sent (자리별 마지막으로 스위치에 보낸 입력)"""
+시험용 주소: /__t/rumble?s=1&v=0.5 (그 자리의 진동을 보냄), /__t/sent (자리별 마지막으로 스위치에 보낸 입력),
+/__t/down?sec=1 (자동 화질을 지금 인코더 상태로 새로 시작하고, 나쁨을 이만큼만 기다리고 내림)"""
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,10 @@ async def static(req, orig=server.static):
         for idx, pkt in server.nx.sent:
             last[idx] = pkt
         return web.Response(text=json.dumps([last.get(s.idx) for s in server.slots]))
+    if name == "__t/down":
+        server.AUTOQ_DOWN_SEC = float(req.query["sec"])
+        server.autoq_reset()
+        return web.Response(text="ok")
     return await orig(req)
 
 
