@@ -559,6 +559,8 @@ function slotStateKind(info) {
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
 const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
+// 스위치가 이 자리에 준 번호. 우리 자리 번호와 같거나 아직 모르면 0
+const gameNumber = (i) => (slotsInfo[i]?.player === i + 1 ? 0 : slotsInfo[i]?.player ?? 0);
 
 function otherClaimersCount(info) {
   if (!info) return 0;
@@ -997,6 +999,14 @@ function updateSeatBarInPlace(pads = getPads()) {
     const srEl = btn.querySelector('.seat-sr-state');
     const srText = `, ${slotStateText(info)}`;
     if (srEl && srEl.textContent !== srText) srEl.textContent = srText;
+    const game = gameNumber(i);
+    const gameEl = btn.querySelector('.seat-game');
+    const gameText = game ? t('seatGame', { n: game }) : '';
+    if (gameEl.textContent !== gameText) {
+      gameEl.hidden = !game;
+      gameEl.textContent = gameText;
+      layoutChanged = true;
+    }
     const others = otherClaimersCount(info);
     const othersEl = btn.querySelector('.seat-others');
     if (othersEl) {
@@ -1052,10 +1062,13 @@ function renderSeatBar(force = false, pads = getPads()) {
     top.append(dot, num, modeEl);
     const srState = document.createElement('span');
     srState.className = 'visually-hidden seat-sr-state';
+    const gameEl = document.createElement('span');
+    gameEl.className = 'seat-game';
+    gameEl.hidden = true;
     const othersEl = document.createElement('span');
     othersEl.className = 'seat-others';
     othersEl.hidden = true;
-    btn.append(top, srState, othersEl);
+    btn.append(top, srState, gameEl, othersEl);
     btn.addEventListener('click', (e) => {
       selectBarSlot(i);
       // 포인터 탭 후 포커스를 남기면 키보드 입력(화살표/Enter)이 바에 묶이므로 포인터 클릭만 해제

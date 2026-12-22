@@ -1,5 +1,8 @@
 """여러 패드 자동 자리 · 차례 따라가기 · 패드로 시작 (가짜 게임패드 · 가짜 전송로)."""
 import json
+import re
+
+import pytest
 
 from test_web import FAKE_NET, INIT, STATUS, base, browser  # noqa: F401 (base · browser 는 픽스처)
 
@@ -17,8 +20,8 @@ window.__unplug = (i) => { window.__live = window.__live.filter((x) => x !== i);
 RUMBLE = "(m) => ws.onmessage({ data: JSON.stringify({ rumble: [0.5, 0.5], lh: [0.5, 0.5], ...m }) })"
 
 
-def _page(browser, base, extra="", start=True):
-    ctx = browser.new_context(viewport={"width": 1280, "height": 720}, locale="ko-KR")
+def _page(browser, base, extra="", start=True, lang="ko-KR"):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 720}, locale=lang)
     ctx.add_init_script(INIT + FAKE_NET + FAKE_PADS + extra)
     page = ctx.new_page()
     page.goto(base)
@@ -142,6 +145,21 @@ def test_seat_link_keeps_the_servers_seat(browser, base):
     page.evaluate("window.cyclePrimarySlot(1)")  # 자리 바꾸기 단축키: 옮긴 척도 하지 않음
     assert _seat_of_press(page, 0) == 2 and not page.is_visible("#slotToast")
     assert not page.evaluate("Object.keys(localStorage).some((k) => k.startsWith('slot:'))")
+    ctx.close()
+
+
+@pytest.mark.parametrize("lang, text", [("ko-KR", "게임 {}P"), ("en-US", "Game {}P")])
+def test_seat_button_shows_the_number_the_switch_gave(browser, base, lang, text):
+    """스위치가 준 번호는 자리 번호와 다를 때만 보임. '다른 기기' 줄과 함께여도 바가 높아져 아래 줄을 덮지 않음."""
+    ctx, page = _page(browser, base, lang=lang)
+    page.wait_for_timeout(100)
+    heights = set()
+    for given, shown in (((None, None, None), (0, 0, 0)), ((4, 2, 1), (4, 0, 1)), ((4, None, 3), (4, 0, 0)), ((1, 2, 3), (0, 0, 0))):
+        page.evaluate(STATUS, {"slots": [{**TAKEN, **({"player": n} if n else {})} for n in given], "state": "connected"})
+        seen = [re.findall(r"(?:게임|Game) \S+", s) for s in page.locator(".seat-btn").all_inner_texts()]
+        assert seen == [[text.format(n)] if n else [] for n in shown], given
+        heights.add(page.evaluate("seatBar.offsetHeight"))
+    assert len(heights) == 1, heights
     ctx.close()
 
 
