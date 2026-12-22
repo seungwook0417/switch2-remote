@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The page now says why a seat cannot reconnect to the Switch, instead of only "Connecting": **No answer (asleep or off)**, or **Refused (pairing problem)**. Any other error shows its Linux name. The text stays the same while the server keeps retrying. After a refusal the admin is asked to re-pair and **Wake Switch** is not shown, because that Switch is awake. Watch and seat links show only the reason. Diagnostics and the log bundle include the reason, and the `nxbt` log gets one line each time it changes, never the address
+
+### Changed
+- When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback
+
 ## v0.7.1 — 2026-12-22
 
 ### Fixed
