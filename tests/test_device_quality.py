@@ -215,6 +215,20 @@ def test_short_drops_do_not_hide_a_bad_network(env):
     asyncio.run(go())
 
 
+def test_the_worst_tab_decides_for_its_device(env):
+    """같은 브라우저의 탭 두 개는 한 기기: 서버 전체로 조절할 때처럼 더 나쁜 보고가 기준. 나쁘던 탭을 닫으면 남은 탭의 보고만 봄."""
+    async def go():
+        bad, good = Browser(PHONE), Browser(PHONE)
+        await bad.connect()
+        await good.connect()
+        await env.run(25, {bad: LOSSY, good: GOOD})
+        assert (bad.now, good.now) == ("1080p60-low", "1080p60-low")
+        await bad.drop()
+        await env.run(70, {good: GOOD})
+        assert good.now == "1080p60"
+    asyncio.run(go())
+
+
 def test_picked_quality_moves_every_device_and_is_the_ceiling(env):
     async def go():
         phone, laptop, tv = Browser(PHONE), Browser(LAPTOP), Browser(TV)

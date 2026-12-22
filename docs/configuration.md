@@ -43,7 +43,7 @@ The encoder log (`docker compose logs encoder`) and **Settings → Diagnostics**
 
 To force one, set `ENCODER` in `.env` to `vaapi`, `nvenc`, or `x264` (default `auto`). A forced encoder is used even when its test fails, so the log shows the real error.
 
-The quality presets mean the same on every encoder: same resolution, frame rate, and bitrate. Automatic quality follows the same rules everywhere, but only a GPU encoder lets each device have its own quality ([below](#changing-quality-without-a-pause)). Low-latency encoding uses constant bitrate with a quarter-second buffer on each of them. x264 always runs with `-preset veryfast -tune zerolatency`.
+The quality presets mean the same on every encoder: same resolution, frame rate, and bitrate. So do the rules of automatic quality. It works per device when the encoder sends all presets at once, which is the default with a GPU encoder ([below](#changing-quality-without-a-pause)). Low-latency encoding uses constant bitrate with a quarter-second buffer on every encoder. x264 always runs with `-preset veryfast -tune zerolatency`.
 
 | Machine | What to do |
 |---|---|

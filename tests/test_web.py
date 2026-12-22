@@ -798,6 +798,18 @@ def test_lowered_device_opens_its_own_quality_after_a_reload(browser, base, firs
     ctx.close()
 
 
+def test_first_status_before_the_video_request_opens_it_once(browser, base):
+    """첫 상태가 /whep 요청보다 먼저 오면(후보를 모으는 동안, 대개 그럼): 하던 연결을 버리고 다시 시작하지 않고 바로 이 기기의 화질로 엶."""
+    gathering = "const LivePC = window.RTCPeerConnection; window.RTCPeerConnection = class extends LivePC { constructor(...a) { super(...a); this.iceGatheringState = 'gathering'; } };"
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + WHEP_LOG + gathering, viewport={"width": 1280, "height": 720})
+    page.wait_for_function("Boolean(pc?.onicegatheringstatechange)")  # 함수 값 그대로 넘기면 불러 버림
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p60", "ladder": True, "autoq": "on"})
+    page.evaluate("() => { window.__pcs[0].iceGatheringState = 'complete'; window.__pcs[0].onicegatheringstatechange(); }")
+    page.wait_for_function("window.__whep.length > 0 && pc?.connectionState === 'connected'")
+    assert page.evaluate("[window.__whep, window.__pcs.length]") == [["whep?q=720p60"], 1]
+    ctx.close()
+
+
 def test_first_status_leaves_a_shared_stream_alone(browser, base):
     """인코더가 화질 하나만 내보낼 때(ladder 아님)는 주소가 하나뿐: 처음부터 낮춰져 있어도 다시 연결하지 않음."""
     ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + WHEP_LOG, viewport={"width": 1280, "height": 720})

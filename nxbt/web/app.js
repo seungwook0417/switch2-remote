@@ -340,7 +340,8 @@ async function startVideo(prev = null) {
     });
     if (pc !== me) return;
     // 응답 없는 요청이 재연결을 영영 붙잡지 않도록 10초 제한
-    const res = await fetch(withToken('whep', qualityNow && `q=${qualityNow}`), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
+    me.q = qualityNow; // null: 첫 상태를 아직 못 받아 서버가 고른 화질로 엶
+    const res = await fetch(withToken('whep', me.q && `q=${me.q}`), { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: me.localDescription.sdp, signal: AbortSignal.timeout(10000) });
     if (res.status === 401) { accessDenied = true; restartVideo(0); return; }
     if (!res.ok) throw new Error(`whep ${res.status}`);
     const rawSdp = await res.text();
@@ -2592,8 +2593,8 @@ function connectWs() {
         if (m.ladder) switchVideo(); else pc?.retry();
         // 자동으로 바뀐 경우만 알림 (직접 고른 프리셋으로 바뀐 것은 알리지 않음)
         if (!picked) showSlotToast(t('toastAutoq', { q: qualityLabel(qualityNow) }), 3000);
-      } else if (m.ladder && pc && qualityNow !== quality) {
-        // 영상은 첫 상태를 받기 전에 고른 화질로 엶: 낮춰 두었던 기기(페이지를 다시 연 경우)면 그 화질로 옮김
+      } else if (m.ladder && pc?.q === null && qualityNow !== quality) {
+        // 영상을 첫 상태보다 먼저 고른 화질로 열었음: 낮춰 두었던 기기(페이지를 다시 연 경우)면 그 화질로 옮김
         if (pc.connectionState === 'connected') switchVideo(); else restartVideo(0);
       }
     }

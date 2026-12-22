@@ -8,7 +8,7 @@
 - **On-screen controller**: Appears automatically on touch devices when no gamepad is connected and hides when a gamepad connects. Use the top-right controller button to toggle it manually (connecting a gamepad resets to auto). On near-square screens (aspect ratio 4:3 or narrower, such as a Galaxy Fold inner display), it sits below the video; on wider screens, it overlays the video. Supports multi-touch buttons, an 8-way slide D-pad, analog sticks, and a top-center **Shake** button (a vibrating-phone icon), sending immediately on touch events.
 - **Keyboard**: Enabled by default and works over both HTTP and HTTPS, sending immediately on key events. Input is ignored while dialogs or form fields are focused or when `Ctrl`, `Alt`, or `Meta` is held.
 - **Input behavior**: The client prefers an unordered, no-retransmit WebRTC DataChannel (UDP via `aiortc`) and falls back to WebSocket (`/ws`) automatically. Return-to-neutral packets and 100 ms keepalives are also sent over WebSocket (deduplicated by sequence number) so a lost UDP packet cannot leave buttons held. On the bridge, incoming inputs are applied immediately to NXBT, while a 120 Hz loop maintains held packets and resets to neutral if no input arrives for 0.3 seconds. Window blur or tab switching also clears active touch and keyboard state. For sticks, non-zero input takes priority in order: touch → keyboard → gamepad.
-- **Top buttons and status line**: During play on landscape phones, tablets, and PC windows, the top buttons, status line, and seat bar hide after 3 seconds and return on a tap, click, mouse move, or state change; the first tap only reveals them. On screens where the controller sits below the video, they move off the picture and stay visible. A small **Unstable network** mark appears at the top left when video packet loss reaches 2%, or video or input round-trip time reaches 150 ms (checked every 5 seconds, even with the stats overlay off). With **Auto quality** on (the default), the quality preset drops one step when this lasts 15 seconds: see [Auto quality](#auto-quality).
+- **Top buttons and status line**: During play on landscape phones, tablets, and PC windows, the top buttons, status line, and seat bar hide after 3 seconds and return on a tap, click, mouse move, or state change; the first tap only reveals them. On screens where the controller sits below the video, they move off the picture and stay visible. A small **Unstable network** mark appears at the top left when video packet loss reaches 2%, or video or input round-trip time reaches 150 ms (checked every 5 seconds, even with the stats overlay off). With **Auto quality** on (the default), the quality drops one step when the video loss or video round-trip time stays that high for 15 seconds: see [Auto quality](#auto-quality).
 
 ## iPad + DualSense
 
@@ -77,9 +77,10 @@ On by default. The switch and the quality preset are server-wide settings: the p
 
 - **Lowers one step** when video packet loss of 2% or more, or a video round-trip time of 150 ms or more, lasts 15 seconds (the same thresholds as the unstable network mark). A short notice shows on the device that changed. A long round-trip time without loss lowers one step at most.
 - **Raises one step** after 60 seconds without them, never above the preset you picked. If it has to lower again soon after raising, the next raise waits twice as long (up to 8 minutes).
-- **Several viewers with a GPU encoder:** each device has its own step, so only the one with the bad connection goes down. This includes people on a watch link. A device that drops off and comes back, or reloads the page, within 8 minutes keeps its step. To recognize it, the page keeps a random number in the browser, and the server holds it in memory only. It is not in Diagnostics or the log.
+- **Several viewers with a GPU encoder:** each device has its own step, so only the one with the bad connection goes down. This includes devices on a watch link.
 - **Several viewers with x264 or `LADDER=off`:** the encoder sends one preset, so every device changes together and the one with the worst connection decides. Devices on a watch link, in Controller Only mode, or in the background are not counted.
-- Each change works like a manual preset change: no pause with a GPU encoder, a 1–3 second pause with x264.
+- **Reconnecting with a GPU encoder:** a lowered device keeps its step when it drops off or reloads the page and is back within 8 minutes. To recognize the device, the page keeps a random number in the browser. The server holds that number in memory only and never shows it in Diagnostics or the log.
+- Each change works like a manual preset change: no pause with a GPU encoder, a 1–3 second pause with x264 or `LADDER=off`.
 
 ### Diagnostics
 
@@ -91,7 +92,7 @@ On by default. The switch and the quality preset are server-wide settings: the p
 - **Video stream:** publishing, viewers
 - **Input path:** `UDP DataChannel` or `WebSocket` fallback
 - **Access:** HTTPS, token
-- **Auto quality:** on or off, and the number of devices on each preset (with x264 or `LADDER=off`, the preset it lowered to)
+- **Auto quality:** on, with the number of devices on each preset, or off. With x264 or `LADDER=off`, the preset it lowered to
 - **Video delay** (receive buffer + decode + half the round-trip time) and **input delay** (half the round-trip time to the server) in ms: see [Measuring latency](latency.md)
 - **ICE server** type if `ICE_URL` is set (`STUN` / `TURN`, never the address), and **version**
 

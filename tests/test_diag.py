@@ -181,7 +181,7 @@ def test_log_bundle_is_redacted_capped_and_admin_only(tmp_path, monkeypatch):
 
 
 def test_video_path_follows_the_quality_only_when_all_presets_are_encoded(tmp_path, monkeypatch):
-    """인코더가 네 화질을 함께 내보낼 때(ladder)만 화질별 주소를 씀. 1080p60 과 화질 하나만 내보낼 때는 switch(Moonlight 가 읽는 주소)."""
+    """인코더가 모든 화질을 함께 내보낼 때(ladder)만 화질별 주소를 씀. 1080p60 과 화질 하나만 내보낼 때는 switch(Moonlight 가 읽는 주소)."""
     _env(tmp_path, monkeypatch)
     monkeypatch.setattr(server, "QUALITY_FILE", tmp_path / "quality")
     cases = (("1080p60 nv12 on vaapi(iHD) ladder", "720p30", "switch-720p30", True),

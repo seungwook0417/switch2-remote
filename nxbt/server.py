@@ -200,7 +200,7 @@ _autoq = {**AUTOQ_START, "ladder": False}  # 서버 전체 자동 화질. ladder
 # 기기별 자동 화질(ladder 일 때만). 기기는 브라우저가 만들어 /ws?d= 로 보내는 임의의 값: 다시 붙어도 이어 감. 로그 · 진단에는 넣지 않음
 _DEV_RE = re.compile(r"[0-9a-f]{16}")
 client_dev: dict[int, str] = {}  # client_id -> 기기
-dev_autoq: dict[str, dict] = {}  # 보고한 적이 있는 기기 -> AUTOQ_START 의 값 + lvl(QUALITIES 번호) · net(net_reports 와 같은 꼴) · seen(마지막으로 붙어 있던 시각)
+dev_autoq: dict[str, dict] = {}  # 보고한 적이 있는 기기 -> AUTOQ_START 의 값 + lvl(QUALITIES 번호) · net(이 기기의 net_reports) · seen(마지막으로 붙어 있던 시각)
 links: list[dict] = []  # [{"k": 토큰, "role": "watch"} | {"k": 토큰, "role": "seat", "slot": N}], 만료가 있으면 "exp": 서버 시계(time.time) 초
 client_auth: dict[int, tuple] = {}  # client_id -> (역할, 자리, 링크 토큰)
 link_whep: dict[str, list[str]] = {}  # 링크 토큰 -> 그 링크로 연 mediamtx 영상 세션 주소 (링크를 지울 때 끊음)
@@ -659,15 +659,15 @@ def _autoq_devices(user, now):
         if dev in online:
             st["seen"] = now
             cur = max(st["lvl"], user)
-            step = autoq_step(st, cur, user, [st["net"]], now)
+            step = autoq_step(st, cur, user, st["net"].values(), now)
             if step:
                 st["lvl"] = cur + step
-                st["net"] = (False, False, now)  # 예전 화질에서 잰 보고는 버리고 새로 잼
+                st["net"] = {}  # 예전 화질에서 잰 보고는 버리고 새로 잼
                 print(f"자동 화질 변경 (기기 하나): {QUALITIES[cur + step]}", flush=True)
             continue
         # 끊긴 기기: 다시 붙을 때 이어 가도록 낮춘 단계를 남겨 둠. 끊긴 동안은 좋았던 시간으로 치지 않음
         st["good_since"] = None
-        if now - st["net"][2] >= NET_REPORT_TTL:  # 잠깐 끊긴 것이 아니면 나빴던 시간도 다시 붙은 뒤부터 새로 잼
+        if all(now - ts >= NET_REPORT_TTL for _, _, ts in st["net"].values()):  # 잠깐 끊긴 것이 아니면 나빴던 시간도 다시 붙은 뒤부터 새로 잼
             st["bad_since"] = None
         if now - st["seen"] >= AUTOQ_UP_MAX_SEC or (st["lvl"] <= user and AUTOQ_START.items() <= st.items()):  # 오래됨 · 남길 것이 없음
             del dev_autoq[dev]
@@ -2388,8 +2388,9 @@ async def ws_handler(req):
                         if role != "watch":  # 관전 기기의 나쁜 연결이 조작하는 사람의 화질을 낮추지 않게
                             net_reports[client_id] = (*parse_net(data), now)
                     elif client_id in client_dev:  # 자기 화질만 바뀌므로 관전 기기의 보고도 받음
-                        net = (*parse_net(data), now)
-                        dev_autoq.setdefault(client_dev[client_id], {**AUTOQ_START, "lvl": 0, "seen": now})["net"] = net
+                        st = dev_autoq.setdefault(client_dev[client_id], {**AUTOQ_START, "lvl": 0, "net": {}, "seen": now})
+                        # 탭이 여럿이면 가장 나쁜 보고가 기준. 끊긴 접속의 보고는 새 보고가 올 때까지만 남김
+                        st["net"] = {c: r for c, r in st["net"].items() if c in client_dev} | {client_id: (*parse_net(data), now)}
                     continue
                 if "seat" in data:
                     if role == "watch":  # 관전은 자리를 차지하지 않음
