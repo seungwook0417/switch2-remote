@@ -15,10 +15,12 @@ CLIENTS = [{"id": "3194099194728284253", "ip": None}, {"id": "549408634066579262
 REQ = {"secret": "8C0C74A1BC4C86F2", "ip": "192.0.2.9"}
 FOUR = [UP, UP, SILENT, UP]  # 3P 만 끊김
 ROLES = {"admin4": {}, "admin1": {"slots": [SILENT], "full": False}, "seat": {"role": "seat", "full": False}, "watch": {"role": "watch", "full": False}}
+# 글꼴 폭은 PC 마다 달라(리눅스 기본 글꼴은 폰보다 13% 넓음) 고정함: 폰 글꼴과 폭이 비슷한 Arial, 훨씬 넓은 Verdana 와 리눅스의 같은 폭 글꼴
+NORMAL, WIDE = "Arial, 'Liberation Sans'", "Verdana, 'DejaVu Sans'"
 SEEN = "(sel) => [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility()).map((e) => e.dataset.page || e.id)"
 
 
-def _settings(browser, base, size=(360, 800), lang="ko-KR", slots=FOUR, role="admin", full=True, extra=""):
+def _settings(browser, base, size=(360, 800), lang="ko-KR", slots=FOUR, role="admin", full=True, extra="", font=NORMAL):
     """패드 2개를 꽂고 설정 첫 화면을 연 페이지. full: 링크 공유(토큰)와 Moonlight 를 켠 서버."""
     ctx = browser.new_context(viewport={"width": size[0], "height": size[1]}, locale=lang)
     ctx.add_init_script(INIT + FAKE_NET + FAKE_PADS + "try { localStorage.getItem('seat:default') ?? localStorage.setItem('seat:default', '0'); } catch {}" + extra)
@@ -27,6 +29,7 @@ def _settings(browser, base, size=(360, 800), lang="ko-KR", slots=FOUR, role="ad
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.route("**/diag*", lambda r: r.fulfill(json=DIAG_OK))
     page.goto(base)
+    page.add_style_tag(content=f"* {{ font-family: {font}, sans-serif !important; }}")
     page.click("#start")
     page.wait_for_timeout(100)
     page.st = {"slots": slots, "state": slots[0]["state"], "role": role, "own": 1 if role == "seat" else 0, "wake": {"reg": False, "scan": False, "asleep": False},
@@ -300,11 +303,11 @@ def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
     ctx.close()
 
 
-@pytest.mark.parametrize("size", [(800, 360), (882, 344), (640, 360), (360, 800)])
-def test_first_screen_needs_no_scroll(browser, base, size):
-    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임."""
+@pytest.mark.parametrize("size,font", [((800, 360), WIDE), ((882, 344), WIDE), ((640, 360), NORMAL), ((360, 800), WIDE)])
+def test_first_screen_needs_no_scroll(browser, base, size, font):
+    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임. 가장 작은 폰 가로 말고는 글꼴이 넓은 기기에서도."""
     for lang in ("ko-KR", "en-US"):
-        ctx, page = _settings(browser, base, size, lang)
+        ctx, page = _settings(browser, base, size, lang, font=font)
         assert page.is_visible("#reconnectBtn") and page.is_visible("#navShare")
         assert page.evaluate("[settingsDlg.scrollHeight - settingsDlg.clientHeight, settingsDlg.scrollWidth - settingsDlg.clientWidth]") == [0, 0], lang
         ctx.close()
