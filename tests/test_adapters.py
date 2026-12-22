@@ -2,6 +2,7 @@
 import asyncio
 import json
 import shutil
+import threading
 import types
 
 import pytest
@@ -104,7 +105,7 @@ def _run_pump(monkeypatch, steps):
     """가짜 시계로 pump 를 돌리며 steps(advance) 실행. advance 는 모든 자리의 재생성이 끝날 때까지 기다림."""
     clock, fake_time, advance_one, _ = _pump_clock(server.slots[0])
     monkeypatch.setattr(server, "time", fake_time)
-    monkeypatch.setattr(server, "HZ", 200)
+    monkeypatch.setattr(server, "HZ", float("inf"))  # 실제로 기다리지 않음
     for s in server.slots:
         s.last_seen = clock[0]
         s.due = s.due and (clock[0], s.due[1])  # init() 은 진짜 시계로 기록함
@@ -112,7 +113,7 @@ def _run_pump(monkeypatch, steps):
     async def advance(sec):
         await advance_one(sec)
         while any(s.recreating for s in server.slots):
-            await asyncio.sleep(0.002)
+            await asyncio.sleep(0)
 
     async def _run():
         task = asyncio.create_task(server.pump())
@@ -270,6 +271,73 @@ def test_seats_reconnect_in_order_after_restart_and_mass_disconnect(host, monkey
         assert switch.players == [0, 1, 2, 3] and switch.overlap == 1
 
     _run_pump(monkeypatch, steps)
+
+
+def test_seat_dropped_right_after_connecting_backs_off(host, monkeypatch):
+    """조이콘만 받는 화면 등: 스위치가 받자마자 끊는 자리는 점점 드물게 다시 걸고, 그동안 다른 자리를 막지 않음."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B)
+    first, second = server.slots
+
+    def drop(slot):
+        host.fake.state[slot.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+
+    async def steps(advance):
+        await switch.play(advance, 5)
+        gaps = []
+        for _ in range(5):  # 붙은 지 2초 만에 끊김
+            drop(first)
+            before = len(switch.players)
+            for i in range(200):
+                await switch.play(advance, 0.5)
+                if len(switch.players) > before:
+                    break
+            gaps.append(i / 2)
+            await switch.play(advance, 2)
+        assert max(gaps[:2]) < 4 and 14 < gaps[2] < 20 and 29 < gaps[3] < 35 and 59 < gaps[4] < 65
+        drop(first)
+        await advance(0)
+        drop(second)
+        before = len(switch.players)
+        await switch.play(advance, 4)
+        assert switch.players[before:] == [1], "기다리는 앞 자리는 차례를 막지 않음"
+        await switch.play(advance, server.RETRY_NOW_GAP_SEC)
+        assert server.retry_now(first), "웹을 열거나 깨우면 기다리지 않음"
+        await switch.play(advance, 3)
+        assert switch.players[-1] == 0
+        await switch.play(advance, server.STABLE_SEC)
+        drop(first)
+        await advance(0)
+        assert first.flaps == 0, "오래 붙어 있었으면 처음부터"
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch):
+    host.boot(A, B)
+    slot, gate = server.slots[1], threading.Event()
+    create = host.fake.create_controller
+
+    def _create(*a, **kw):
+        gate.wait(5)
+        return create(*a, **kw)
+
+    host.fake.create_controller = _create
+
+    async def run():
+        server.schedule_recreate(slot, server.recreate_slot, slot, reason="retry")
+        for _ in range(3):  # 같은 명령을 여러 번 눌러도 한 번만
+            server.schedule_recreate(slot, server.switch_mode, "joycon_l", 1)
+        server.schedule_recreate(slot, server.recreate_slot, slot, pair=False, reason="manual")
+        made = len(host.fake.created)
+        gate.set()
+        while slot.recreating:
+            await asyncio.sleep(0.002)
+        assert len(host.fake.created) - made == 3
+
+    asyncio.run(run())
+    assert (slot.mode, slot.pair, slot.queued) == ("joycon_l", False, [])
 
 
 def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):

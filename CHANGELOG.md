@@ -19,6 +19,8 @@
 - **Wake Switch** and its registration use the first seat adapter that supports extended advertising, instead of always the 1P adapter. Before, they failed when 1P was a Bluetooth 4.0 dongle
 - When the Switch answers but the reconnect fails, as happens to the first seat after a restart, that seat tries again after a few seconds, up to 3 times, instead of waiting 45 seconds. After that, and when the Switch does not answer, the wait is as before (45 seconds, doubling up to 300)
 - With several seats, 1P reconnects first, then 2P and so on, after a restart, after sleep, and when the Switch drops every seat at once. The Switch numbers players in the order they connect, so 1P to 4P now normally match its player numbers. Before, the order was random, and 1P often came back last. A seat that gets no answer does not keep the others waiting for more than a few seconds
+- Changing the controller type, **Re-pair**, and reconnecting by hand now work while the seat is reconnecting by itself. Before, the server dropped the command without telling you. It now runs right after the current attempt
+- With several seats, a seat that the Switch drops within 10 seconds of connecting, 3 times in a row, waits longer before each new try (15 seconds, doubling up to 300). This happens in games that accept only Joy-Con. Before, it reconnected without end and kept the other seats from pairing
 
 ## v0.7.1 — 2026-12-22
 

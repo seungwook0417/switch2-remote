@@ -1028,7 +1028,7 @@ def _pump_clock(slot, start=1000.0):
 
         async def _wait():
             while ticks[0] < seen + 2 or slot.recreating:
-                await asyncio.sleep(0.002)
+                await asyncio.sleep(0)
 
         await asyncio.wait_for(_wait(), 10)
 

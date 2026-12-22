@@ -63,6 +63,9 @@ WAKE_RETRY_GAP_SEC = 3  # 그동안의 재시도 사이 최소 간격
 QUICK_RETRY_GAPS = (3, 4, 5)  # 스위치가 답은 했는데 재접속이 안 된 경우(재시작 직후의 첫 자리 등) 이 간격으로 다시 시도하고, 다 쓰면 RETRY_SEC 로. 연결되면 처음부터
 TURN_GATHER_SEC = 0.3  # 여러 자리가 한꺼번에 끊기면 자리마다 조금씩 늦게 알게 됨: 이만큼 모은 뒤 낮은 자리부터
 TURN_SEC = 10  # 앞 자리의 재접속이 이보다 오래 걸리면 기다리지 않고 다음 자리로
+STABLE_SEC = 10  # 붙은 지 이 안에 끊기면 스위치가 받지 않는 화면(다른 종류만 받는 게임 등)일 수 있음
+FLAP_FREE = 2  # 그런 끊김이 이보다 이어지면 다음 재연결을 FLAP_SEC 부터 두 배씩 RETRY_MAX_SEC 까지 미룸
+FLAP_SEC = 15
 WAKE_HOLD_SEC = 20  # 깨운 뒤 이 시간 동안은 스위치가 덜 깨 답이 없어도 낮은 자리가 먼저 붙기를 기다림
 WAKE_SCAN_SEC = 30  # 깨우기 등록: 컨트롤러의 깨우기 광고를 기다리는 최대 시간
 # 재연결 실패의 errno 이름 → 이유. 리눅스 bt_to_errno()(net/bluetooth/lib.c)에서 뜻이 분명한 것만 나누고, 여기 없으면 "other"
@@ -166,8 +169,11 @@ class Slot:
     retry_after: float = RETRY_SEC
     wake_until: float = float("-inf")  # 깨운 뒤 빠른 재시도를 이어 갈 기한
     quick: int = 0  # 연결이 끊긴 뒤 쓴 빠른 재시도(QUICK_RETRY_GAPS) 횟수
-    due: tuple | None = None  # 재연결할 차례를 기다리는 중 (요청 시각, 이유)
+    due: tuple | None = None  # 재연결할 차례를 기다리는 중 (이 시각부터, 이유)
     turns: int = 0  # 끊긴 뒤 받은 차례 수: 답 없는 앞 자리가 거듭 줄을 서도 뒤 자리가 막히지 않게 적게 받은 자리부터
+    queued: list = field(default_factory=list, repr=False)  # 재생성하는 동안 사용자가 내린 명령 (끝나는 대로 실행)
+    connected_at: float = float("-inf")
+    flaps: int = 0  # 붙자마자(STABLE_SEC) 끊긴 일이 이어진 횟수
     gone: bool = False  # 이 자리의 어댑터가 빠져 있음 (failed 이기도 함)
     was_connected: bool = False  # 연결·끊김을 로그에 한 번씩만 남기기 위한 직전 상태
     seen: tuple = (None, None)  # pump 가 마지막으로 본 (idx, 상태)
@@ -1261,6 +1267,8 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
         try:
             new_mode = slot.mode if mode is None else mode
             new_pair = slot.pair if pair is None else bool(pair)
+            if mode is not None or pair is not None:  # 사용자가 내린 명령
+                slot.flaps = 0
             slot.mode = new_mode
             slot.pair = new_pair
             scfg = ensure_cfg_slot(slot.slot_id)
@@ -1343,8 +1351,11 @@ def request_pair(slot_id=0):
 
 
 def schedule_recreate(slot, fn, *args, **kwargs):
-    """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행."""
+    """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행. 재생성 중에 온 명령은 끝난 뒤 이어서 실행."""
+    cmd = (fn, args, kwargs)
     if slot.recreating:
+        if cmd not in slot.queued:
+            slot.queued.append(cmd)
         return
     slot.recreating = True
 
@@ -1353,16 +1364,19 @@ def schedule_recreate(slot, fn, *args, **kwargs):
             await asyncio.to_thread(fn, *args, **kwargs)
         finally:
             slot.recreating = False
+            if slot.queued:
+                nxt, a, kw = slot.queued.pop(0)
+                schedule_recreate(slot, nxt, *a, **kw)
 
     _spawn_bg(_run())
 
 
-def reconnect(slot, reason):
+def reconnect(slot, reason, delay=0):
     """끊긴 자리를 다시 연결. 자리가 여럿이면 pump 가 낮은 자리부터 하나씩 시작 (스위치는 붙은 순서로 플레이어 번호를 줌)."""
     if len(slots) == 1:
         schedule_recreate(slot, recreate_slot, slot, reason=reason)
     elif not slot.due:
-        slot.due = (time.monotonic(), reason)
+        slot.due = (time.monotonic() + delay, reason)
 
 
 def quick_left(slot, state):
@@ -1386,7 +1400,7 @@ def my_turn(slot, now):
         if o.recreating:
             return False
         if o.due:
-            if order(o) < order(slot):
+            if o.due[0] <= now and order(o) < order(slot):
                 return False
             continue
         if not o.addrs or o.failed:
@@ -1403,10 +1417,10 @@ def retry_now(slot, now=None, force=False):
     """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True.
     force: 앞선 시도와의 간격 제한을 무시 (깨우기 직후)."""
     ts = time.monotonic() if now is None else now
-    if (slot.recreating or slot.due or slot.pair or not slot.addrs or slot_state(slot) == "connected"
+    if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs or slot_state(slot) == "connected"
             or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
         return False
-    slot.turns = 0
+    slot.turns, slot.due = 0, None
     reconnect(slot, "retry-now")
     return True
 
@@ -1683,6 +1697,10 @@ async def pump():
                 s = slot_state(slot)
                 if (s == "connected") != slot.was_connected:
                     slot.was_connected = s == "connected"
+                    if slot.was_connected:
+                        slot.connected_at = now
+                    else:
+                        slot.flaps = slot.flaps + 1 if now - slot.connected_at < STABLE_SEC else 0
                     print(f"slot {slot.slot_id} ({slot.hci}) {'연결됨' if slot.was_connected else '연결 끊김'}", flush=True)
                 if (slot.idx, s) != slot.seen:  # nx.state 는 읽을 때마다 프로세스 사이를 오가므로 바뀔 때만 이유를 읽음
                     slot.seen = (slot.idx, s)
@@ -1700,7 +1718,10 @@ async def pump():
                     last = str(errs).strip().rpartition("\n")[2]
                     lost = last.startswith(("ConnectionResetError", "TimeoutError", "OSError: [Errno 107]"))  # 스위치가 절전에 들어가거나 멀어지면 늘 이렇게 끊김: 고장이 아님
                     print(f"slot {slot.slot_id} ({slot.hci}) " + (f"스위치와 연결이 끊어짐: {last}" if lost else f"crashed: {errs}"), flush=True)
-                    reconnect(slot, "link-lost" if lost else "crashed")
+                    delay = min(FLAP_SEC * 2 ** (slot.flaps - FLAP_FREE - 1), RETRY_MAX_SEC) if slot.flaps > FLAP_FREE and len(slots) > 1 else 0
+                    if delay:
+                        print(f"slot {slot.slot_id} ({slot.hci}) 붙자마자 끊기는 일이 이어짐: {delay}s 뒤 다시 연결", flush=True)
+                    reconnect(slot, "link-lost" if lost else "crashed", delay)
                     continue
                 # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 그 자리만 재생성해 다시 시도 (페어링 대기 중엔 제외)
                 if s == "connected":
@@ -2517,7 +2538,7 @@ async def ws_handler(req):
                     if new_mode not in MODES:
                         raise ValueError(new_mode)
                     sid = parse_slot(data)
-                    if new_mode != slots[sid].mode:
+                    if new_mode != slots[sid].mode or slots[sid].recreating:  # 앞선 종류 변경이 아직 끝나지 않았을 수 있음
                         schedule_recreate(slots[sid], switch_mode, new_mode, sid)
                     continue
                 if "quality" in data:
