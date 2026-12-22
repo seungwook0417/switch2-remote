@@ -66,14 +66,14 @@ def test_next_press_ends_the_minus_still_being_sent(browser, srv):
 
 def test_page_hidden_while_select_is_held(browser, srv):
     page = _device(browser, srv, pads=(0,))
-    hide = """([held, now]) => { const hide = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true });
+    hide = """([before, after]) => { const hide = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true });
       document.dispatchEvent(new Event('visibilitychange')); };
-      window.__down[0] = held; flushInput(); hide(true); window.__down[0] = now; hide(false); }"""
-    page.evaluate(hide, [[SEL], []])  # 가려진 사이에 뗀 − 는 돌아와서 보내지 않음
+      for (const down of before) { window.__down[0] = down; flushInput(); }
+      hide(true); window.__down[0] = after; hide(false); }"""
+    page.evaluate(hide, [[[SEL]], []])  # 가려진 사이에 뗀 − 는 돌아와서 보내지 않음
     page.wait_for_timeout(250)
     assert srv.presses() == [] and _seats(page) == [0]
-    _play(page, 0, [SEL])
-    page.evaluate(hide, [[SEL, R], [SEL, R]])  # 조합을 누른 채 가려졌다 돌아옴: 한 번 더 바뀌지 않음
+    page.evaluate(hide, [[[SEL], [SEL, R]], [SEL, R]])  # 조합을 누른 채 가려졌다 돌아옴: 한 번 더 바뀌지 않음
     _play(page, 0, [SEL, R], [])
     page.wait_for_timeout(150)
     assert _seats(page) == [1] and srv.presses() == [] and page.errors == []

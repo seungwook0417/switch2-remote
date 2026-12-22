@@ -450,9 +450,21 @@ def test_held_minus_is_sent_without_new_events_and_a_tap_ends_by_itself():
             await asyncio.sleep(wait)
         sent = ["MINUS" in m["b"] for m in br.ws.sent if "b" in m]
         assert [on for i, on in enumerate(sent) if i == 0 or on != sent[i - 1]] == [False, True, False, True, False]
-        for down in (1, 0):  # 뗀 − 를 아직 보내는 중에 빠져도 눌린 채로 남지 않음
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_pad_unplugged_right_after_a_short_press(monkeypatch):
+    """뗀 − 를 아직 보내는 중에 빠져도 눌린 채로 남지 않음."""
+    monkeypatch.setattr(B, "SELECT_TAP_SEC", 60)
+    async def run():
+        dev = FakeDev()
+        br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (dev, XBOX, [])}, seats=2)
+        await br.scan()
+        for down in (1, 0):
             dev.put((B.EV_KEY, 0x13A, down))
-            await asyncio.sleep(0.03)
+            await asyncio.sleep(0.05)
         await br.detach("/dev/input/event7")
         assert [m["b"] for m in br.ws.sent if "b" in m][-2:] == [["MINUS"], []]
 
@@ -474,22 +486,21 @@ def test_combo_picks_a_free_seat_then_our_other_pad_then_someone_elses():
             assert got == int(seat), (ours, others, shoulder)
 
 
-def test_swapped_pad_moves_at_once():
-    """맞바꾼 상대 패드: 누르고 있던 버튼은 다음 유지 신호를 기다리지 않고 새 자리로 가고, 옛 자리의 진동은 멈춤."""
+def test_swapped_pad_moves_at_once(monkeypatch):
+    """맞바꾼 상대 패드: 누르고 있던 버튼은 바로 새 자리로 가고, 옛 자리의 진동은 멈춤."""
+    monkeypatch.setattr(B, "KEEPALIVE_SEC", 60)  # 유지 신호가 대신 보내 주지 않게
     async def run():
         inputs = [(f"/dev/input/event{n}", XBOX_NAME, "") for n in (7, 8)]
         br = make_bridge(inputs, {p: (FakeDev(), XBOX, []) for p, _, _ in inputs}, seats=2)
         await br.scan()
         first, second = br.pads.values()
+        await asyncio.sleep(0.05)  # 붙을 때 보내는 것까지
         br.on_message({"lh": [1, 1], "s": 1})
         second.keys = {"A"}
-        second.dirty.set()
-        await asyncio.sleep(0.02)  # 방금 보냈으니 다음 유지 신호는 0.1초 뒤
-        br.ws.sent.clear()
         await br.move(first, 1)
         assert second.seat == 0 and second.want == (0, 0)
-        await asyncio.sleep(B.KEEPALIVE_SEC / 3)
-        assert {(*m["b"], m["s"]) for m in br.ws.sent if m.get("b")} == {("A", 0)}
+        await asyncio.sleep(0.05)
+        assert [(m["b"], m["s"]) for m in br.ws.sent if m.get("b")] == [(["A"], 0)]
         for p in list(br.pads):
             await br.detach(p)
 
