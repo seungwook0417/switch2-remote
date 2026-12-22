@@ -1734,8 +1734,7 @@ function renderSlotShortcutHint(pads = getPads()) {
   const gp = primaryPad(pads);
   const kind = gp ? detectPadKind(gp.id) : 'generic';
   const key = kind === 'generic' ? 'slotShortcutHint' : `slotShortcutHint_${kind}`;
-  const next = t(key);
-  if (slotShortcutHint.textContent !== next) slotShortcutHint.textContent = next;
+  setText(slotShortcutHint, t(key).replace('[ / ]', '[\u00a0/\u00a0]')); // 키 이름 가운데에서 줄이 나뉘지 않게
 }
 
 function renderSlotsPanel(force = false) {
