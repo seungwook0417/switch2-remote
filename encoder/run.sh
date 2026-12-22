@@ -26,6 +26,10 @@ LOWLAT_FALLBACK=0
 LOWLAT_TRIED_FALLBACK=0
 LOWLAT_FAILS=0
 CAPT_FAILS=0
+STALL_LIMIT=20   # 프레임이 이만큼(초) 늘지 않으면 다시 띄움 (정상일 때 첫 로그까지 약 6초)
+STALL_SEC=0
+STALLS=0
+LAST_FRAME=0
 LAST_LOWLAT=off
 START_TS=0
 FFMPEG_LOG=${TMPDIR:-/tmp}/ffmpeg.err
@@ -152,9 +156,14 @@ is_alive() {
 
 flush_ffmpeg_log() {
   if [ -s "$FFMPEG_LOG" ]; then
-    cat "$FFMPEG_LOG" >&2 2>/dev/null || true
+    # -stats 줄(frame=…)은 프레임 감시용이라 로그에 남기지 않음
+    tr '\r' '\n' < "$FFMPEG_LOG" 2>/dev/null | grep -v '^frame=' >&2 || true
     : > "$FFMPEG_LOG" 2>/dev/null || true
   fi
+}
+
+last_frame() {  # 로그에 남은 마지막 -stats 줄의 인코딩된 프레임 수 (첫 프레임 전에는 줄이 없음)
+  tr '\r' '\n' < "$FFMPEG_LOG" 2>/dev/null | sed -n 's/^frame= *\([0-9][0-9]*\).*/\1/p' | tail -n 1
 }
 
 is_lowlat_option_error() {
@@ -339,11 +348,13 @@ start_ffmpeg() {
 
   LAST_LOWLAT=$lowlat
   START_TS=$(date +%s)
+  STALL_SEC=0
+  LAST_FRAME=0
   echo "encoder: $presets ($BACKEND_LABEL, fmt=$CAPT_FMT, lowlat=$lowlat)"
   write_state "$preset" "$lowlat"
   : > "$FFMPEG_LOG" 2>/dev/null || true
   if [ -w "$FFMPEG_LOG" ]; then
-    ffmpeg "$@" 2>>"$FFMPEG_LOG" &
+    ffmpeg -stats "$@" 2>>"$FFMPEG_LOG" &   # -stats: loglevel warning 에서도 프레임 수를 stderr 에 씀
   else
     ffmpeg "$@" &
   fi
@@ -372,6 +383,14 @@ cleanup() {
   stop_ffmpeg
   rm -f "$FFMPEG_LOG" 2>/dev/null || true
   exit 0
+}
+
+reprobe_capture_format() {  # <이유>: 캐시에서 읽은 포맷이 계속 실패하면 캐시를 지우고 다시 탐색
+  if [ "$CAPTURE_FORMAT" = "auto" ] && [ "$CAPT_CACHED" -eq 1 ]; then
+    echo "encoder: cached capture format $CAPT_FMT $1 3 times, re-probing"
+    rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
+    resolve_capture_format
+  fi
 }
 
 trap cleanup TERM INT
@@ -444,11 +463,7 @@ while true; do
     fi
     if [ "$CAPT_FAILS" -ge 3 ]; then
       CAPT_FAILS=0
-      if [ "$CAPTURE_FORMAT" = "auto" ] && [ "$CAPT_CACHED" -eq 1 ]; then
-        echo "encoder: cached capture format $CAPT_FMT failed 3 times, re-probing"
-        rm -f "$CAPTURE_CACHE_FILE" 2>/dev/null || true
-        resolve_capture_format
-      fi
+      reprobe_capture_format failed
       prev_backend=$BACKEND
       resolve_encoder  # GPU 가 사라졌거나 실제 입력에서만 실패하는 경우: 후보를 다시 시험
       if [ "$BACKEND" != "$prev_backend" ]; then  # 저지연 옵션을 뺀 것은 예전 백엔드 사정
@@ -471,11 +486,38 @@ while true; do
     CUR_LL=$NEXT_LL
     start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
   else
+    frame=$(last_frame)
+    if [ "${frame:-0}" -gt "$LAST_FRAME" ]; then
+      LAST_FRAME=$frame
+      STALL_SEC=0
+      STALLS=0
+    else
+      STALL_SEC=$((STALL_SEC + 1))   # 시각 차이가 아니라 횟수로 셈: 부팅 직후 시계가 맞춰져도 오탐 없음
+    fi
     if [ $(( $(date +%s) - START_TS )) -gt 5 ]; then
       LOWLAT_FAILS=0
       CAPT_FAILS=0
       LOWLAT_TRIED_FALLBACK=0
       flush_ffmpeg_log
+    fi
+    # 로그 파일에 쓸 수 없으면(디스크 가득 참 등) 프레임 수도 알 수 없으므로 다시 띄우지 않음
+    if [ "$STALL_SEC" -ge "$STALL_LIMIT" ] && echo "encoder: ffmpeg is running but sent no new video frame for ${STALL_LIMIT}s (fmt=$CAPT_FMT, frames=$LAST_FRAME), restarting" 2>/dev/null >> "$FFMPEG_LOG"; then
+      STALLS=$((STALLS + 1))
+      stop_ffmpeg
+      if [ "$STALLS" -ge 3 ]; then
+        STALLS=0
+        prev_fmt=$CAPT_FMT
+        prev_cached=$CAPT_CACHED
+        reprobe_capture_format "gave no frames"
+        if [ "$prev_cached" -eq 1 ] && [ "$PROBE_FRAMES" -eq 0 ]; then
+          # 어느 포맷도 한 장도 못 받음(절전 중이라 신호가 없는 보드 등): mjpeg 로 굳지 않게 원래 포맷 유지
+          echo "encoder: no format gave frames, keeping $prev_fmt"
+          CAPT_FMT=$prev_fmt
+          CAPT_CACHED=1
+          save_capture_cache "$prev_fmt"
+        fi
+      fi
+      start_ffmpeg "$CUR_Q" "$(effective_lowlat "$CUR_LL")"
     fi
   fi
 done

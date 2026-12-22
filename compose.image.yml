@@ -7,7 +7,7 @@
 services:
   # 입력 브리지 + PWA + WHEP 프록시. 기본 0.0.0.0:8080 (HOST=127.0.0.1 이면 앞단 프록시 전용)
   nxbt:
-    image: ghcr.io/seungwook0417/switch2-remote/nxbt:0.7.0
+    image: ghcr.io/seungwook0417/switch2-remote/nxbt:0.7.1
     # HCI 소켓은 호스트 네트워크 네임스페이스에 있음
     network_mode: host
     privileged: true
@@ -45,7 +45,7 @@ services:
   # 캡처보드(1080p60 + USB 오디오) → H.264 + Opus → mediamtx
   # 인코더는 스스로 고름(ENCODER=auto): Intel · AMD VAAPI → NVIDIA NVENC → x264(CPU). 고른 것은 로그와 진단 화면에 나옴
   encoder:
-    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.7.0
+    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.7.1
     network_mode: host
     devices:
       - ${VIDEO_DEVICE:-/dev/video0}
@@ -94,7 +94,7 @@ services:
   # Wolf 가상 패드 → nxbt 입력, nxbt 진동 → 패드
   moonlight-bridge:
     profiles: [moonlight]
-    image: ghcr.io/seungwook0417/switch2-remote/moonlight-bridge:0.7.0
+    image: ghcr.io/seungwook0417/switch2-remote/moonlight-bridge:0.7.1
     network_mode: host
     environment: [HOST, PORT, TOKEN, TURN_FOLLOW]   # 앞 셋은 nxbt 와 같은 값 (TOKEN 을 켰으면 관리자로 붙음)
     volumes:

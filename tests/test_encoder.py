@@ -1,8 +1,10 @@
 """인코더 백엔드(VAAPI · NVENC · x264): 프리셋이 모든 백엔드에서 같은 뜻인지(명령 조립), x264 는 합성 영상으로 실제 인코딩."""
 import json
+import os
 import pathlib
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -98,3 +100,104 @@ def test_x264_really_encodes_each_preset(preset, tmp_path):
     s = json.loads(probe.stdout)["streams"][0]
     assert (s["codec_name"], s["height"], s["avg_frame_rate"], s["has_b_frames"]) == ("h264", height, f"{fps}/1", 0)
     assert int(s["nb_read_frames"]) == fps
+
+
+# 캡처가 프레임을 안 줄 때의 복구: PATH 앞에 둔 가짜 ffmpeg · sleep · date 로 run.sh 를 실제로 돌림.
+# 가짜 sleep 1 은 0.02초만 쉬고 가짜 시계를 1초 돌린다 (sleep · date 모두 T/ticks 를 봄)
+FAKES = {
+    "sleep": """[ "$1" = 0.1 ] || printf x >> "$T/ticks"
+exec "$REAL_SLEEP" 0.02
+""",
+    "date": """wc -c < "$T/ticks"
+""",
+    "ffmpeg": """case " $* " in
+  *" pipe:1 "*) echo probe >> "$T/calls"; echo "frame=$PROBE"; exit 0 ;;  # 캡처 형식 탐색
+  *" null "*) exit 0 ;;                                              # 백엔드 시험
+esac
+echo start >> "$T/calls"
+n=$(grep -c start "$T/calls")
+i=0
+while :; do
+  # 처음 $BAD 번은 $GOOD_FRAMES 장 뒤에 멈춘 채 살아 있음
+  if [ "$n" -gt "$BAD" ] || [ "$i" -lt "$GOOD_FRAMES" ]; then i=$((i + 1)); fi
+  if [ "$i" -gt 0 ]; then
+    case " $* " in *" -stats "*) printf 'frame=%5d fps= 60 q=20.0 size=N/A speed=1x    \\r' "$i" >&2 ;; esac
+  fi
+  if [ "$n" -le "$BAD" ]; then echo "Dequeued v4l2 buffer contains corrupted data (97811 bytes)." >&2; fi
+  "$REAL_SLEEP" 0.02
+done
+""",
+}
+
+
+def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120):
+    """run.sh 를 done(calls, 가짜 초) 이 참이 될 때까지(최대 15초) 돌리고 TERM 으로 끝냄 → (calls, 로그, 종료 코드, 형식 캐시)."""
+    cfg, bin_dir = tmp_path / "config", tmp_path / "bin"
+    cfg.mkdir()
+    bin_dir.mkdir()
+    for name, body in FAKES.items():
+        (bin_dir / name).write_text("#!/bin/sh\n" + body, encoding="utf-8", newline="\n")
+        (bin_dir / name).chmod(0o755)
+    script = tmp_path / "run.sh"
+    script.write_text(RUN_SH.read_text(encoding="utf-8").replace("/config/", f"{cfg.as_posix()}/"), encoding="utf-8", newline="\n")
+    (cfg / "capture_format_detected").write_text("yuyv422\n")
+    calls, ticks, log = tmp_path / "calls", tmp_path / "ticks", tmp_path / "log"
+    calls.touch()
+    ticks.touch()
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "T": tmp_path.as_posix(), "TMPDIR": tmp_path.as_posix(),
+           "REAL_SLEEP": shutil.which("sleep"), "ENCODER": "x264", "CAPTURE_FORMAT": "auto", "LADDER": "auto", "TEST_SOURCE": "",
+           "BAD": str(bad), "GOOD_FRAMES": str(good_frames), "PROBE": str(probe)}
+    with log.open("wb") as f:
+        proc = subprocess.Popen([SH, str(script)], env=env, stdout=f, stderr=f)
+        try:
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and not done(calls.read_text().split(), ticks.stat().st_size):
+                time.sleep(0.02)
+            proc.terminate()
+            code = proc.wait(timeout=10)
+        finally:
+            proc.kill()
+    return calls.read_text().split(), log.read_text(encoding="utf-8"), code, (cfg / "capture_format_detected").read_text().strip()
+
+
+needs_posix = pytest.mark.skipif(os.name == "nt", reason="TERM 신호가 필요함 (CI 에서 실행)")
+
+
+@needs_posix
+@pytest.mark.parametrize("good_frames", [0, 5], ids=["never-starts", "freezes-later"])
+def test_ffmpeg_without_frames_is_restarted_once(tmp_path, good_frames):
+    seen = []
+
+    def recovered(calls, ticks):  # 다시 띄운 뒤 가짜 40초를 더 지켜봄
+        if len(calls) >= 2:
+            seen.append(ticks)
+        return bool(seen) and ticks - seen[0] >= 40
+
+    calls, log, code, _ = _run_until(tmp_path, recovered, bad=1, good_frames=good_frames)
+    assert calls == ["start", "start"]
+    assert log.count("no new video frame") == 1 and "Dequeued v4l2 buffer" in log
+    assert "frame=" not in log  # -stats 줄은 로그에 남기지 않음
+    assert code == 0
+
+
+@needs_posix
+def test_three_stalls_in_a_row_reprobe_the_cached_format(tmp_path):
+    calls, log, _, cache = _run_until(tmp_path, lambda calls, _: len(calls) >= 5, bad=3)
+    assert calls == ["start", "start", "start", "probe", "start"]
+    assert "cached capture format yuyv422 gave no frames 3 times, re-probing" in log and cache == "nv12"
+    assert "(x264, fmt=nv12," in log.splitlines()[-1]
+
+
+@needs_posix
+def test_reprobe_without_any_frame_keeps_the_format(tmp_path):
+    """신호가 없어 어느 포맷도 프레임을 안 주면(절전 등) mjpeg 로 굳지 않고 원래 포맷으로 계속 시도."""
+    calls, log, _, cache = _run_until(tmp_path, lambda calls, _: len(calls) >= 7, bad=3, probe=0)
+    assert calls == ["start"] * 3 + ["probe"] * 3 + ["start"]
+    assert cache == "yuyv422" and "(x264, fmt=yuyv422," in log.splitlines()[-1]
+
+
+@needs_posix
+def test_healthy_ffmpeg_is_left_alone(tmp_path):
+    calls, log, code, _ = _run_until(tmp_path, lambda _, ticks: ticks >= 70)
+    assert calls == ["start"] and "no new video frame" not in log and "frame=" not in log
+    assert code == 0

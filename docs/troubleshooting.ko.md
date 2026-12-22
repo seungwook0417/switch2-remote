@@ -7,6 +7,7 @@
 | 증상 | 원인 | 해결 |
 |---|---|---|
 | 캡처보드 영상이 나오지 않음 | USB 2 포트 연결 또는 장치 경로 불일치 | **USB 3 포트**에 연결. `v4l2-ctl --list-devices`와 `arecord -l`로 확인 후 `VIDEO_DEVICE`·`AUDIO_DEVICE` 지정 |
+| 서버를 재부팅하거나 캡처보드를 다시 꽂은 뒤 영상이 안 나옴 | 캡처보드가 깨진 프레임을 보내 `ffmpeg`는 떠 있지만 영상을 보내지 못함(인코더 로그에 `Dequeued v4l2 buffer contains corrupted data` 반복) | 0.7.1부터는 인코더가 약 20초 뒤 알아채고 스스로 다시 엶. 그 전 버전은 캡처 포맷 캐시를 지우고 인코더를 재시작: `docker compose exec encoder rm -f /config/capture_format_detected` 후 `docker compose restart encoder` |
 | 게임패드 미인식 또는 화면이 꺼짐 | 일반 `http://` 접속 또는 패드 절전 상태 | HTTPS로 접속([HTTPS](configuration.ko.md#https-선택) 참고) 후 패드 버튼을 눌러 깨움. 왼쪽 위 상태 줄의 `보안`·`API`·`이벤트` 진단 값 확인 |
 | 입력이 `UDP` 대신 `WS`로 표시됨 | 호스트 방화벽/NAT가 인바운드 임시 UDP 포트를 차단했거나 `aiortc` 초기화 실패 | LAN/Tailscale에서 클라이언트–호스트 간 UDP를 허용하고 `nxbt` 컨테이너 로그의 `aiortc` 메시지를 확인. 입력 자체는 WebSocket(`WS`) 폴백으로 계속 동작 |
 | 화면과 소리가 약간 어긋남 | **소리 동기화 끄기 (지연 우선)**가 기본 켜짐 | 지연보다 립싱크를 우선하려면 **설정 → 지연 · 끊김 → 소리 동기화 끄기 (지연 우선)**를 끔 |
