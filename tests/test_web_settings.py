@@ -268,11 +268,15 @@ def test_back_escape_and_outside_tap_go_up_one_level(browser, base, safari):
 
 
 def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
+    """폰 가로에서 긴 화면: 끝까지 내려도 닫기 · 뒤로가 보이고, 초점을 받은 칸과 방금 편 칸은 머리줄이나 창 끝에 가리지 않음."""
     ctx, page = _settings(browser, base, size=(800, 360))
     _go(page, "pageSeats")
     on_top = "(id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"
     page.evaluate("settingsDlg.scrollTop = 9999")
     assert page.evaluate("settingsDlg.scrollTop") > 0 and page.evaluate(on_top, "settingsBack") and page.evaluate(on_top, "settingsClose")
+    page.evaluate("settingsDlg.scrollTop = 0")
+    page.click("#slotTypes summary")  # 창 맨 아래 줄을 펴면 내용이 보이는 곳으로 올라옴
+    page.wait_for_function("(r => r.top > settingsClose.getBoundingClientRect().bottom && r.bottom < settingsDlg.getBoundingClientRect().bottom)(document.querySelector('[data-slot-mode]').getBoundingClientRect())")
     page.locator("#slotSources select").first.focus()  # 키보드로 위 칸에 돌아가도 머리줄에 가리지 않음
     assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.querySelector('#settingsDlg .dlg-head').getBoundingClientRect().bottom")
     ctx.close()

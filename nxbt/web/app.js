@@ -515,6 +515,8 @@ settingsDlg.addEventListener('cancel', (e) => {
   if (settingsDlg.querySelector('.page.on')) { e.preventDefault(); settingsUp(); }
 });
 settingsDlg.addEventListener('close', () => showSettingsPage(''));
+// 창 아래쪽의 접힌 칸을 펴면 내용이 안 보이는 곳에 생기므로 그 칸을 끌어올림 (toggle 은 버블하지 않음)
+settingsDlg.addEventListener('toggle', (e) => { if (e.target.matches('details[open]')) e.target.scrollIntoView({ block: 'nearest' }); }, true);
 langSel.value = i18n.getLang();
 langSel.addEventListener('change', () => i18n.setLang(langSel.value));
 
