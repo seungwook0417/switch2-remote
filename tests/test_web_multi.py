@@ -329,6 +329,7 @@ def test_only_the_device_that_loses_packets_changes_quality(browser, srv):
     phone.wait_for_function("window.__whep.at(-1) === 'whep?k=adm&q=1080p60-low'")
     assert phone.evaluate(toast) == ""
 
+    laptop.mouse.move(640, 360)  # 3초 동안 조작이 없으면 숨는 버튼을 다시 보이게
     laptop.click("#settingsBtn")
     laptop.select_option("#qualitySel", "540p30")
     for page in (phone, laptop):

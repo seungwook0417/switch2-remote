@@ -223,8 +223,8 @@ def test_network_warning_hidden_until_bad(browser, base):
 
 
 # 가짜 영상 연결: 통계(window.__stats)를 돌려주고 다시 붙기 요청(retry) 횟수를 셈
-FAKE_VIDEO = """() => { clearTimeout(videoRetryTimer); window.__retried = 0; window.__stats = (lost, received) => new Map([
-    ['v', { type: 'inbound-rtp', kind: 'video', packetsLost: lost, packetsReceived: received }],
+FAKE_VIDEO = """() => { clearTimeout(videoRetryTimer); window.__retried = 0; window.__stats = (lost, received, nacks = 0) => new Map([
+    ['v', { type: 'inbound-rtp', kind: 'video', packetsLost: lost, packetsReceived: received, nackCount: nacks }],
     ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: 0.04 }]]);
   window.__cur = window.__stats(0, 0);
   pc = { connectionState: 'connected', getStats: async () => window.__cur, retry() { window.__retried++; }, close() {} }; }"""
@@ -238,10 +238,17 @@ def test_auto_quality_report_notice_and_switch(browser, base):
     toast = "document.getElementById('slotToast').textContent"
     hint = "document.getElementById('autoqHint').textContent"
 
-    # 5초 구간 손실·왕복 시간을 서버로 보고: 기준이 되는 첫 검사에서는 보내지 않음
+    # 손실·왕복 시간을 서버로 보고: 기준이 되는 첫 검사에서는 보내지 않음
     page.evaluate("async () => { window.__sent.length = 0; await checkNet(); window.__cur = window.__stats(50, 950); await checkNet(); }")
     nets = [json.loads(d)["net"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)]
     assert nets == [{"loss": 0.05, "rtt": 40}]
+    # 다시 받아 메운 손실은 packetsLost 에 남지 않으므로 다시 보내 달라고 한 횟수로 셈.
+    # 최근 두 구간(10초)을 % 단위로 봄: 1.7% 는 기준(2%) 언저리에서 오르내리지 않게 나쁨, 한 구간만 튄 2.4% 는 화질 올림이 미뤄지지 않게 좋음
+    marks = page.evaluate("async () => { window.__sent.length = 0; netSeen = []; const out = []; let got = 0, nacks = 0;"
+                          "for (const lost of [17, 17, 3, 24, 0]) { got += 1000 - lost; nacks += lost;"
+                          "window.__cur = window.__stats(0, got, nacks); await checkNet(); out.push(!netWarnEl.hidden); } return out; }")
+    nets = [json.loads(d)["net"]["loss"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)]
+    assert nets == [0.02, 0.01, 0.01, 0.01] and marks == [False, True, False, False, False]
 
     # 처음 받은 상태는 알리지 않음. 자동으로 내려가면 새 스트림에 다시 붙고 짧게 알리며, 설정에 지금 화질을 보임
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "autoq": "on"})
@@ -764,6 +771,71 @@ def test_quality_change_swaps_the_picture_without_a_restart(browser, base):
     # 인코더가 화질 하나만 내보낼 때(ladder 아님)는 예전처럼 바로 끊고 다시 연결
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": False, "autoq": "on"})
     assert page.evaluate("window.__pcs[3].closed")
+    ctx.close()
+
+
+FREEZE = "clearInterval(pc.timer)"  # 연결은 그대로인데 새 그림이 오지 않음
+# 통계를 읽을 때마다 영상 패킷이 하나씩 더 와 있음 (__cut: 회선이 끊겨 안 옴)
+PACKETS = """const QuietPC = window.RTCPeerConnection; let got = 600;
+window.RTCPeerConnection = class extends QuietPC { async getStats() {
+  return new Map([['v', { type: 'inbound-rtp', kind: 'video', packetsLost: 300, packetsReceived: window.__cut ? got : ++got, nackCount: 100 }]]); } };"""
+
+
+def test_frozen_picture_is_reported_and_reconnected(browser, base):
+    """영상 패킷은 오는데 새 그림이 안 나오면(크롬은 이때도 video.currentTime 이 흐름) 3초쯤 뒤 영상만 다시 연결함. 패킷도 안 오면
+    회선이 잠깐 끊긴 것이라 그대로 둠: 돌아오면 이어지는데 다시 연결하면 더 늦음.
+    그 연결이 5초를 못 채웠어도 끊기 전에 손실을 서버로 보고해야 느린 회선에서 자동 화질이 내려감."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + PACKETS +
+                      "window.setInterval = ((real) => (f, ms) => ms === 5000 ? 0 : real(f, ms))(window.setInterval);",  # 5초 검사가 끼어들지 않게
+                      viewport={"width": 1280, "height": 720})
+    page.wait_for_function("window.__pcs.length === 1 && video.videoWidth > 0")
+    page.evaluate("() => { setInterval(() => ws.onmessage({ data: '{}' }), 1000); }")  # 서버의 1초 상태: 4초 넘게 없으면 WebSocket 을 새로 엶
+    page.wait_for_timeout(4500)
+    assert page.evaluate("window.__pcs.length") == 1  # 그림이 오는 동안은 그대로
+    page.evaluate("window.__cut = true")
+    page.evaluate(FREEZE)
+    page.wait_for_timeout(4500)
+    assert page.evaluate("window.__pcs.length === 1 && !window.__pcs[0].closed")
+    page.evaluate("async () => { netSeen = []; await checkNet(); window.__sent.length = 0; window.__cut = false; }")  # 5초 검사가 막 한 번 지나간 새 연결이어도 처음부터 셈
+    for n in (0, 1):  # 두 번째 연결은 5초 검사가 한 번도 없었던 경우
+        page.wait_for_function(f"window.__pcs[{n}].closed", timeout=9000)
+        assert [json.loads(d)["net"] for _, d in page.evaluate("window.__sent") if "net" in json.loads(d)] == [{"loss": 0.4, "rtt": None}]
+        page.wait_for_function(f"pc && pc === window.__pcs[{n + 1}] && pc.connectionState === 'connected'")
+        page.evaluate("window.__sent.length = 0")
+        page.evaluate(FREEZE)
+    ctx.close()
+
+
+def test_connection_without_a_first_picture_is_retried(browser, base):
+    """연결은 됐는데 첫 그림이 안 나오면 패킷이 안 와도 다시 연결함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO.replace("g.fillRect(0, 0, 64, 36);", ""), viewport={"width": 1280, "height": 720})
+    page.wait_for_function("window.__pcs.length === 2 && window.__pcs[0].closed", timeout=9000)
+    ctx.close()
+
+
+def test_quality_change_on_a_frozen_picture_drops_the_old_stream_first(browser, base):
+    """화면이 이미 멈췄으면 예전 연결을 켜 둔 채 옮기지 않음: 좁은 회선을 예전 영상이 다 써서 새 화질이 들어오지 못함."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + PACKETS, viewport={"width": 1280, "height": 720})
+    page.wait_for_function("window.__pcs.length === 1 && video.videoWidth > 0")
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": True, "autoq": "on"})
+    page.evaluate(FREEZE)
+    page.wait_for_function("stalls === 1", timeout=4000)
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p30", "ladder": True, "autoq": "on"})
+    assert page.evaluate("window.__pcs[0].closed")
+    page.wait_for_function("window.__pcs.length === 2 && pc === window.__pcs[1] && pc.connectionState === 'connected' && !pc.prev")
+    ctx.close()
+
+
+def test_old_picture_that_freezes_during_a_quality_change_is_not_kept(browser, base):
+    """화질 전환 중에 보여 주던 화면이 멈추면: 새 연결을 버리고 멈춘 화면으로 돌아가지 않고, 둘 다 끊고 새 화질로 바로 다시 엶."""
+    still = "const LivePC = window.RTCPeerConnection; window.RTCPeerConnection = class extends LivePC { async setRemoteDescription() { await super.setRemoteDescription(); if (window.__pcs.length === 2) clearInterval(this.timer); } };"
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + PACKETS + still, viewport={"width": 1280, "height": 720})
+    page.wait_for_function("window.__pcs.length === 1 && video.videoWidth > 0")
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": True, "autoq": "on"})
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p30", "ladder": True, "autoq": "on"})
+    page.evaluate("clearInterval(window.__pcs[0].timer)")
+    assert page.wait_for_function("window.__pcs[1]?.closed ? { old: window.__pcs[0].closed } : null", timeout=9000).json_value() == {"old": True}
+    page.wait_for_function("window.__pcs.length === 3 && pc === window.__pcs[2] && pc.connectionState === 'connected' && !pc.prev")
     ctx.close()
 
 
