@@ -46,6 +46,7 @@ Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PR
 - Streams 8-byte Switch rumble reports immediately over a non-blocking pipe (`rumble_pipe`) instead of polling shared state
 - Injects 36-byte IMU data into `0x30` input reports over a non-blocking pipe (`imu_pipe`), fixes the `replace_subarray` length (`49` → `36`), adds the `0x41` IMU sensitivity ACK, and normalizes SPI IMU calibration offsets
 - Keeps the error names of a failed reconnect in the controller state (`reconnect_errors`, without the address), so the server can tell a Switch that gives no answer from one that refuses
+- Reads the player number from the pattern of the player lights (1P to 8P, also the mirrored lights of a sideways Joy-Con R) and keeps it in the controller state (`player`), so the page can show it when it is not the seat's own number
 - Sends the `SL`/`SR` of a sideways Joy-Con as its own buttons (NXBT had the two Joy-Con swapped)
 - Adds a `systemctl` shim to restart `bluetoothd` inside a container without systemd
 

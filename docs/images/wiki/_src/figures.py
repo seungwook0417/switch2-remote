@@ -686,7 +686,7 @@ def fig_links(lang):
     f.flow("M688 160C740 160 740 110 790 110", "v")
     f.flow("M688 230C740 230 740 290 790 290", "i")
     for y, title, sub, oks in ((50, t("Watch link", "관전 링크"), t("friend A", "친구 A"), [(t("video, sound", "영상·소리"), 1), (t("input", "입력"), 0), (t("settings", "설정"), 0)]),
-                               (220, t("Play 2P link", "2P 조작 링크"), t("friend B", "친구 B"), [(t("video, sound", "영상·소리"), 1), (t("seat 2 input", "자리 2 입력"), 1), (t("settings", "설정"), 0)])):
+                               (220, t("Play 2P link", "2P 조작 링크"), t("friend B", "친구 B"), [(t("video, sound", "영상·소리"), 1), (t("2P input", "2P 입력"), 1), (t("settings", "설정"), 0)])):
         f.rect(794, y, 376, 140, "node")
         f.text(818, y + 36, title, "b", 19)
         f.text(1150, y + 36, sub, "r mut", 15)
@@ -755,7 +755,10 @@ def fig_multipad(lang):
         f.pad(56, y, 0.4)
         f.flow(f"M170 {y+30}H290", cols[n - 1])
         seat(300, y + 13, n)
-    f.lines(54, 356, [t("In the order they connect. Same seat after reconnecting.", "붙는 순서대로. 다시 연결해도 같은 자리.")], "mut", 14)
+    if lang == "en":
+        f.lines(54, 348, ["In the order they connect.", "Same seat after reconnecting."], "mut", 14, 19)
+    else:
+        f.lines(54, 356, ["붙는 순서대로. 다시 연결해도 같은 자리."], "mut", 14)
     # 2: 2P 차례 → 2P 패드만 울림
     for n in (1, 2, 3):
         y = 20 + n * 84
