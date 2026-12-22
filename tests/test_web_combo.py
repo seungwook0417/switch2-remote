@@ -64,23 +64,32 @@ def test_next_press_ends_the_minus_still_being_sent(browser, srv):
     assert _sent(page, [0, SEL], [30], [40, SEL, R], [60]) == ["", "MINUS", "", ""] and _seats(page) == [1]
 
 
-def test_minus_released_while_the_page_was_hidden_is_dropped(browser, srv):
+def test_page_hidden_while_select_is_held(browser, srv):
     page = _device(browser, srv, pads=(0,))
-    page.evaluate("""() => { const hide = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true });
+    hide = """([held, now]) => { const hide = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true });
       document.dispatchEvent(new Event('visibilitychange')); };
-      window.__down[0] = [8]; flushInput(); hide(true); window.__down[0] = []; hide(false); }""")
+      window.__down[0] = held; flushInput(); hide(true); window.__down[0] = now; hide(false); }"""
+    page.evaluate(hide, [[SEL], []])  # 가려진 사이에 뗀 − 는 돌아와서 보내지 않음
     page.wait_for_timeout(250)
-    assert srv.presses() == [] and page.errors == []
+    assert srv.presses() == [] and _seats(page) == [0]
+    _play(page, 0, [SEL])
+    page.evaluate(hide, [[SEL, R], [SEL, R]])  # 조합을 누른 채 가려졌다 돌아옴: 한 번 더 바뀌지 않음
+    _play(page, 0, [SEL, R], [])
+    page.wait_for_timeout(150)
+    assert _seats(page) == [1] and srv.presses() == [] and page.errors == []
 
 
 def test_long_press_holds_minus_until_release(browser, srv):
     page = _device(browser, srv, pads=(0,))
-    _play(page, 0, [SEL], ms=700)
+    _play(page, 0, [SEL], ms=1100)
     assert srv.presses() == [[0, "MINUS"]] and srv.pressed()[0]
     page.wait_for_timeout(400)
     assert srv.pressed()[0]
     _play(page, 0, [], ms=250)
     assert srv.presses() == [] and not any(srv.pressed())  # 뗄 때 한 번 더 보내지 않음
+    # 0.8초 안의 조합은 아무것도 새지 않음. 넘기면 − 가 먼저 가고 자리는 그대로 바뀜
+    assert _sent(page, [0, SEL], [790, SEL], [795, SEL, R], [799]) == [""] * 4 and _seats(page) == [1]
+    assert _sent(page, [0, SEL], [810, SEL], [820, SEL, R], [830]) == ["", "MINUS", "", ""] and _seats(page) == [2]
 
 
 def test_combo_only_moves_the_seat(browser, srv):
@@ -95,7 +104,7 @@ def test_combo_only_moves_the_seat(browser, srv):
     _play(page, 0, [SEL], [SEL, LS], [SEL, LS, L], [LS], [])  # 왼쪽 스틱까지 누르던 예전 조합
     assert _seats(page) == [0]
     _play(page, 0, [SEL], [SEL, R])
-    page.wait_for_timeout(600)  # 조합 뒤에도 계속 누르고 있음
+    page.wait_for_timeout(1000)  # 조합 뒤에도 계속 누르고 있음
     _play(page, 0, [], ms=150)
     assert _seats(page) == [1]
     assert srv.presses() == [], "−·L·R 이 어느 자리에도 가지 않아야 함"
@@ -155,19 +164,34 @@ def test_two_pads_skip_each_others_seat(browser, srv):
         _combo(page, pad, shoulder)
         assert _seats(page) == want
     assert srv.presses() == [] and [_press(page, srv, i) for i in (0, 1)] == [[1], [2]]
-    other = _device(browser, srv, pads=(0,))  # 다른 기기가 쓰는 자리로는 갈 수 있음
+    other = _device(browser, srv, pads=(0,))
     assert _seats(other) == [0]
-    _combo(page, 0, L)
-    assert _seats(page) == [0, 2] and page.errors == other.errors == []
+    page.wait_for_function("otherClaimersCount(slotsInfo[0])")
+    _combo(page, 0, L)  # 다른 기기가 하는 1P 도 건너뜀
+    assert _seats(page) == [3, 2]
+    other.evaluate("window.__plug(1)")
+    assert _seats(other) == [0, 1]
+    page.wait_for_function("otherClaimersCount(slotsInfo[1])")
+    _combo(page, 0, R)  # 빈 자리가 없음: 다른 기기의 1P 로 가지 않고 내 패드끼리 맞바꿈
+    assert _seats(page) == [2, 3]
+    third = _device(browser, srv, pads=(0,))
+    assert _seats(third) == [0]
+    _combo(third, 0, R)  # 바꿀 내 패드도 없으면 다른 기기가 하는 자리로
+    assert _seats(third) == [1] and page.errors == other.errors == third.errors == []
 
 
 @pytest.mark.parametrize("srv", [2], indirect=True)
 def test_two_pads_swap_when_there_is_no_other_seat(browser, srv):
     page = _device(browser, srv, pads=(0, 1))
+    toast = "document.getElementById('slotToast').textContent"
+    _combo(page, 0, R)
+    assert _seats(page) == [1, 0] and page.evaluate(toast) == "1P ↔ 2P"
+    page.evaluate("document.querySelector('.seat-btn').click()")  # 맞바꾼 뒤 자리 바에서 1P: 가만히 있던 둘째는 자동 자리 그대로라 비켜 줌
+    assert _seats(page) == [0, 1]
     for pad, shoulder, want in ((0, R, [1, 0]), (0, L, [0, 1]), (1, R, [1, 0])):
         _combo(page, pad, shoulder)
         assert _seats(page) == want
-    assert page.evaluate("document.getElementById('slotToast').textContent") == "2P ↔ 1P"  # 누른 패드가 2P 에서 1P 로
+    assert page.evaluate(toast) == "2P ↔ 1P"  # 누른 패드가 2P 에서 1P 로
     assert srv.presses() == [] and [_press(page, srv, i) for i in (0, 1)] == [[1], [0]]
     page.evaluate("window.__fx = {}")
     srv.rumble([0])  # 진동도 바뀐 자리를 따라감
@@ -207,6 +231,17 @@ def test_every_kind_of_pad(browser, srv, kind):
     page.evaluate("seatHelpBtn.click()")
     assert page.get_attribute('#padTabList [aria-selected="true"]', "data-pad-tab") == tab
     assert page.errors == []
+
+
+def test_pad_with_minus_and_plus_swapped_in_remapping(browser, srv):
+    """선택 버튼이 + 를 내도 조합은 그대로 되고, 나머지 하나(− 를 내는 버튼)와 함께 누르면 HOME."""
+    page = _device(browser, srv, pads=(0,))
+    page.evaluate("(id) => setPadButton(id, 'PLUS', 8)", DUALSENSE)
+    _combo(page, 0, R)
+    assert _seats(page) == [1] and srv.presses() == []
+    _play(page, 0, [SEL], [], [], [SEL], [SEL, PLUS], [], ms=100)
+    page.wait_for_timeout(150)
+    assert srv.presses() == [[1, "PLUS"], [1, "HOME"]] and page.errors == []
 
 
 def test_raw_layout_pad_uses_the_buttons_picked_in_remapping(browser, srv):

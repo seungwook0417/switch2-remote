@@ -1302,15 +1302,15 @@ function cycleSourceSlot(key, delta) {
   const count = slotCount();
   if (count <= 1 || role !== 'admin') return false; // 자리 링크는 서버가 준 자리뿐
   const cur = getSourceSlot(key);
-  // 이 기기의 다른 패드가 맡은 자리는 건너뜀. 갈 곳이 그런 자리뿐이면 옆 자리 패드와 맞바꿈. 키보드 · 터치는 패드와 같은 자리도 고를 수 있음
+  // 빈 자리 → 이 기기의 다른 패드 자리(그 패드와 맞바꿈) → 다른 기기가 하는 자리. 키보드 · 터치에게는 이 기기 패드의 자리도 빈 자리
   const others = key === KBD_TOUCH_KEY ? [] : getPads().map(gpKey).filter((k) => k !== key);
   const taken = others.map(getSourceSlot);
   const order = Array.from({ length: count - 1 }, (_, i) => (cur + delta * (i + 1) + count) % count); // 가는 방향으로 가까운 자리부터
-  const next = order.find((s) => !taken.includes(s)) ?? order[0];
+  const next = order.find((s) => !taken.includes(s) && !otherClaimersCount(slotsInfo[s])) ?? order.find((s) => taken.includes(s)) ?? order[0];
   const swap = others.filter((_, i) => taken[i] === next);
   lastActiveSource = key;
-  for (const k of swap) setSourceSlot(k, cur);
   setSourceSlot(key, next, { save: true, toast: true });
+  for (const k of swap) if (getSourceSlot(k) !== cur) setSourceSlot(k, cur); // 자동 자리인 패드는 위에서 이미 비켜남: 직접 고른 자리로 굳히지 않음
   if (swap.length) showSlotToast(`${slotName(cur)} ↔ ${slotName(next)}`);
   return true;
 }
@@ -2298,7 +2298,7 @@ const withHomeCombo = (b) =>
   b.includes('MINUS') && b.includes('PLUS') ? [...b.filter((x) => x !== 'MINUS' && x !== 'PLUS'), 'HOME'] : b;
 
 // 자리 바꾸기 조합: 선택 버튼(−)을 누른 채 L/R. 조합인지 알 수 없는 동안은 − 를 미룸
-const SELECT_HOLD_MS = 400; // 이만큼 누르고 있으면 그때부터 − 를 누른 것으로 보냄
+const SELECT_HOLD_MS = 800; // 이만큼 누르고 있으면 그때부터 − 를 누른 것으로 보냄
 const SELECT_TAP_MS = 80;   // 그전에 떼면 이만큼 − 를 누른 것으로 보냄
 // 지금 눌린 것: sel 선택 버튼, l · r, ls 왼쪽 스틱, chord 선택 버튼과 다른 조합이 되는 버튼(+ 는 HOME, R3 는 흔들기). 반환값: 옮길 방향 -1 | 0 | 1
 // st.sel: '' 안 누름 | 'wait' 미루는 중 | 'held' 길게 눌러 보내는 중 | 'game' 뗄 때까지 게임 조작 | 'combo' 다 뗄 때까지 안 보냄
@@ -3122,11 +3122,12 @@ function flushInput(tNow = performance.now()) {
     const [iL, iR, iSel, iLS, iRS] = ids;
     const [hasL, hasR, hasMinus, hasLS, hasRS] = ids.map((i) => Boolean(pad.buttons[i]?.pressed));
     if (multi && role === 'admin') { // 자리가 하나이거나 자리 링크로 고정이면 조합이 없으므로 − 를 미루지 않음
-      const dir = seatComboStep(st, { sel: hasMinus, l: hasL, r: hasR, ls: hasLS, chord: hasRS || btns.has('PLUS') }, tNow);
+      const home = activeMap.some((b, i) => i !== iSel && (b === 'PLUS' || b === 'MINUS') && pad.buttons[i]?.pressed); // 선택 버튼을 + 로 바꾼 패드는 − 인 버튼
+      const dir = seatComboStep(st, { sel: hasMinus, l: hasL, r: hasR, ls: hasLS, chord: hasRS || home }, tNow);
       if (dir) cycleSourceSlot(key, dir);
       if (st.sel === 'wait') btns.delete(activeMap[iSel]);
       if (st.sel === 'combo') for (const i of [iL, iR, iSel, iLS]) btns.delete(activeMap[i]);
-      if (btns.has('PLUS')) st.tapUntil = 0; // − 와 겹치면 HOME 이 됨
+      if (home) st.tapUntil = 0; // − 와 겹치면 HOME 이 됨
       if (tNow < st.tapUntil && activeMap[iSel]) btns.add(activeMap[iSel]);
     } else st.sel = '';
     st.prevL = hasL;
@@ -3328,7 +3329,7 @@ document.addEventListener('visibilitychange', () => {
     stopInputLoop();
     stopMotionSendLoop();
     sendNeutral();
-    gpComboState.clear(); // 숨겨진 사이에 뗀 − 를 돌아와서 보내지 않게
+    for (const st of gpComboState.values()) { st.tapUntil = 0; if (st.sel === 'wait') st.sel = 'game'; } // 숨겨진 사이에 뗀 − 를 돌아와서 보내지 않게
     if (motionOn) sendMotionFrame(IMU_REST_SAMPLE, { force: true });
     clearVisualRumble();
     prevStats = null;

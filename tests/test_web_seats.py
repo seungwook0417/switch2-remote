@@ -160,7 +160,13 @@ def test_turn_follow_moves_an_idle_pad_to_the_rumbling_seat(browser, base):
     page.wait_for_timeout(300)
     assert _seat_of_press(page, 0) == 0
     page.wait_for_timeout(1100)
+    page.evaluate("window.__down[0] = [8]")  # 선택 버튼을 누르는 중: 아직 게임에 안 보내도 조작 중
     page.evaluate(RUMBLE, {"s": 2, "rseq": 2})
+    page.wait_for_timeout(300)
+    page.evaluate("window.__down[0] = []")
+    assert _seat_of_press(page, 0) == 0
+    page.wait_for_timeout(1100)
+    page.evaluate(RUMBLE, {"s": 2, "rseq": 3})
     page.wait_for_timeout(300)
     assert _seat_of_press(page, 0) == 2
     assert page.evaluate("turnFollowOpt.checked")

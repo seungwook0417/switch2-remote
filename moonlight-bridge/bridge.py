@@ -31,7 +31,7 @@ SCAN_SEC = 0.1          # Wolf 는 첫 입력 때 패드를 만듦: 그 입력�
 RETRY_SEC, DENIED_RETRY_SEC = 2, 30
 STATE_FILE = "/state/pads.json"  # 컨트롤러 번호 기록(compose 의 bridge 볼륨)
 COMBO = {"MINUS", "LS", "L", "R"}  # −(선택 버튼)를 누른 채 L / R: 자리 바꾸기(브라우저와 같은 조합). LS 는 왼쪽 스틱까지 누르던 예전 조합
-SELECT_HOLD_SEC = 0.4   # 조합인지 알 수 없어 미룬 − 를, 이만큼 누르고 있으면 그때부터 누른 것으로 보냄
+SELECT_HOLD_SEC = 0.8   # 조합인지 알 수 없어 미룬 − 를, 이만큼 누르고 있으면 그때부터 누른 것으로 보냄
 SELECT_TAP_SEC = 0.08   # 그전에 떼면 이만큼 − 를 누른 것으로 보냄
 STICK_IDLE = 20         # 이보다 작은 스틱 기울기(-100..100)는 조작으로 안 봄
 # 차례 따라가기: 이만큼 쉰 패드만, 다른 자리가 이만큼 울린 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
@@ -347,10 +347,10 @@ class Bridge:
             pad.sel, pad.tap, pad.prev = "", False, set(keys)  # 옮길 자리가 없으면 조합도 없으므로 − 를 미루지 않음
             return None
         step = pad.combo_step(now)
-        if step:  # 우리 다른 패드가 맡은 자리는 건너뜀. 갈 곳이 그런 자리뿐이면 옆 자리(move 가 그 패드와 맞바꿈)
+        if step:  # 빈 자리 → 우리 다른 패드의 자리(move 가 그 패드와 맞바꿈) → 다른 접속이 맡은 자리
             ours = {p.seat for p in self.pads.values() if p is not pad}
             order = [(pad.seat + step * i) % n for i in range(1, n)]
-            return next((s for s in order if s not in ours), order[0])
+            return min(order, key=lambda s: 1 if s in ours else 2 * self.taken(s))
         if self.follow and len(self.pads) == 1:
             seat = turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
             if seat is not None and seat < n and not self.taken(seat):  # 다른 접속이 맡은 자리로는 안 넘어감
