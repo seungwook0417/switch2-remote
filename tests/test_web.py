@@ -404,7 +404,7 @@ def _open_diag(browser, url, data, init=INIT + FAKE_NET):
 def test_diagnostics_screen_rows_and_hints(browser, base):
     """진단 화면: 줄마다 정상/주의/문제와 값, 문제·주의 줄에만 해결 힌트와 문서 링크. 서버가 없으면 그 사실을 한 줄로."""
     ctx, page, asked = _open_diag(browser, base + "?k=tok3n", DIAG_OK)
-    home_sum = page.inner_text("#diagSum")
+    home_sum = page.inner_text("#diagSum"), page.evaluate("diagSum.classList.contains('bad')")
     page.click('[data-page="pageDiag"]')
     rows = {k: (level, val) for k, level, val in page.evaluate(DIAG_ROWS)}
     marks = page.evaluate("[...document.querySelectorAll('#diagList .diag-mark')].map((e) => e.textContent)")
@@ -412,7 +412,7 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     fits = page.evaluate(SETTINGS_FIT)
     ctx.close()
     assert asked and all(u.endswith("/diag?k=tok3n") for u in asked)
-    assert home_sum == "주의 2"  # 가장 심한 것 하나만
+    assert home_sum == ("주의 2", False)  # 가장 심한 것 하나만. 노란색은 문제일 때만
     assert rows["capture"] == ("ok", "ShadowCast 3 Pro · nv12 · 59.9 fps")
     assert rows["bluetooth"] == ("ok", "2개")
     assert rows["slot0"] == ("ok", "연결됨 · Pro") and rows["slot1"] == ("warn", "페어링 대기 · 조이콘 L")
@@ -427,6 +427,7 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     broken = {**DIAG_OK, "ice": None, "autoq": {"on": True, "quality": "720p60", "picked": "1080p60"}, "capture": {"devices": [], "format": None}, "bluetooth": {"adapters": 0, "blocked": False},
               "encoder": {"running": False, "fps": None, "preset": None, "lowlat": None}, "stream": {"api": False}}
     ctx, page, _ = _open_diag(browser, base, broken)
+    assert page.inner_text("#diagSum") == "문제 3" and page.evaluate("diagSum.classList.contains('bad')")
     page.click('[data-page="pageDiag"]')
     levels = {k: level for k, level, _ in page.evaluate(DIAG_ROWS)}
     no_ice = page.evaluate("document.querySelector('[data-key=ice] .diag-val').textContent")

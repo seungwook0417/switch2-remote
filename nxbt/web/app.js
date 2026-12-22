@@ -583,9 +583,6 @@ function slotStateKind(info) {
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
 const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
-const isRefused = (info) => !info.pairing && info.fail?.why === 'refused'; // 다시 연결로는 안 되고 다시 페어링해야 함
-// USB 자리에는 다시 연결도 페어링도 없음
-const lostSeats = () => [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && slotStateKind(slotsInfo[i]) === 'disconnected');
 // 설정 → 이 이름: 깨우기 등록 · 다시 페어링이 있는 화면
 const seatsPageName = () => t(isMultiSlot() ? 'secSeats' : 'secSwitch');
 
@@ -613,6 +610,7 @@ const TURN_FOLLOW_KEY = 'turnFollow';
 const TURN_IDLE_MS = 1000, TURN_CONFIRM_MS = 150, TURN_QUIET_MS = 500;
 let turnFollow = readStorage(TURN_FOLLOW_KEY) === '1';
 let lastInputAt = performance.now();
+let pressedAt = -Infinity; // 실제로 누른 때만 (lastInputAt 은 자리를 고를 때도 바뀜)
 const turnRumbles = new Map(); // 자리 → [울리기 시작한 때, 마지막으로 울린 때]
 let turnSeat = null; // 차례 따라가기로 잠시 옮긴 자리 { key, seat }: 직접 고르거나 기능을 끄면 원래 자리로
 let lastActiveSource = null;
@@ -1415,9 +1413,9 @@ function sendReconnect(...sids) {
   if (settingsDlg.open) settingsDlg.close(); // 다시 페어링과 같게: 닫고 결과(상태 줄)를 보게
   showSlotToast(t('reconnecting'));
 }
-// 첫 화면의 다시 연결: 끊긴 자리가 있을 때만 보임. 거절된 자리와 페어링 중인 자리는 뺌
-const fixableSeats = () => lostSeats().filter((i) => !isRefused(slotsInfo[i]) && !slotsInfo[i].pairing);
-reconnectBtn.addEventListener('click', () => sendReconnect(...fixableSeats()));
+// 끊긴 자리: 첫 화면에 글자로 보이고, 있을 때만 나오는 버튼이 모두 다시 이음
+let lostSeats = [];
+reconnectBtn.addEventListener('click', () => sendReconnect(...lostSeats));
 
 // 자리마다 한 줄(이름 · 종류 · 상태 · 고치는 버튼 하나)과, 같은 상태를 줄인 첫 화면의 글자 · 버튼. 줄은 새로 만들지 않고 글자만 고침(초점이 남게)
 function renderSeatLines() {
@@ -1430,7 +1428,7 @@ function renderSeatLines() {
       const el = (tag, className) => Object.assign(document.createElement(tag), { className });
       const li = el('li', 'seat-line'), meta = el('div', 'slot-meta'), btn = el('button', 'action-btn');
       btn.type = 'button';
-      btn.addEventListener('click', () => (isRefused(slotsInfo[i]) ? openSlotPairConfirm(i) : sendReconnect(i)));
+      btn.addEventListener('click', () => sendReconnect(i));
       meta.append(el('span', 'slot-mode-txt'), el('span', 'slot-badge'));
       li.append(el('span', 'slot-tag'), meta, btn);
       seatLines.append(li);
@@ -1439,23 +1437,25 @@ function renderSeatLines() {
     const [modeTxt, badge] = meta.children;
     const kind = slotStateKind(info);
     tag.hidden = modeTxt.hidden = !multi;
-    tag.textContent = slotName(i);
-    modeTxt.textContent = modeLabel(info.mode || 'pro');
+    setText(tag, slotName(i));
+    setText(modeTxt, modeLabel(info.mode || 'pro'));
     badge.className = `slot-badge ${kind}`;
     const why = info.fail && t(`fail_${info.fail.why}`).split(' (')[0]; // 괄호 설명을 뺀 짧은 이유
-    badge.textContent = why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`);
-    const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : isRefused(info) ? ['repair', 'slotRepairAria'] : ['reconnect', 'slotReconnect'];
-    btn.hidden = kind === 'connected' || info.mode === 'usb' || (!multi && isRefused(info)); // 자리가 하나면 다시 페어링은 바로 아래에 늘 있음
+    setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`));
+    const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : ['reconnect', 'slotReconnect']; // 거절도 늘 페어링 문제는 아니라 먼저 다시 연결. 다시 페어링은 이 목록 아래에 있음
+    btn.hidden = kind === 'connected' || info.mode === 'usb';
     btn.disabled = info.state === 'initializing';
-    btn.textContent = t(key);
+    setText(btn, t(key));
     btn.setAttribute('aria-label', t(aria, { slot: slot(i) }).trim());
   });
-  const lost = lostSeats(), fix = fixableSeats();
-  seatsSum.classList.toggle('bad', lost.length > 0);
-  seatsSum.textContent = !lost.length ? t('sumSeats') : lost.length > 1 ? t('seatsLost', { n: lost.length })
-    : t(isRefused(slotsInfo[lost[0]]) ? 'seatRefused' : 'seatLost', { slot: slot(lost[0]) }).trim();
-  reconnectBtn.hidden = !fix.length;
-  reconnectBtn.textContent = fix.length > 1 ? t('slotsReconnect', { n: fix.length }) : multi && fix.length ? t('slotReconnect', { slot: slot(fix[0]) }) : t('reconnectNow');
+  // 페어링 중인 자리와 다시 연결이 없는 USB 자리는 뺌. 자리를 다시 만드는 잠깐(initializing)은 보이던 대로 두어 버튼이 깜빡이지 않게
+  lostSeats = [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && !slotsInfo[i].pairing
+    && (slotStateKind(slotsInfo[i]) === 'disconnected' || (slotsInfo[i].state === 'initializing' && lostSeats.includes(i))));
+  const n = lostSeats.length, [first] = lostSeats;
+  seatsSum.classList.toggle('bad', n > 0);
+  setText(seatsSum, !n ? t('sumSeats') : n > 1 ? t('seatsLost', { n }) : t(slotsInfo[first].fail?.why === 'refused' ? 'seatRefused' : 'seatLost', { slot: slot(first) }).trim());
+  reconnectBtn.hidden = !n;
+  setText(reconnectBtn, n > 1 ? t('slotsReconnect', { n }) : multi && n ? t('slotReconnect', { slot: slot(first) }) : t('reconnectNow'));
   if (focused?.hidden) (settingsBack.offsetParent ? settingsBack : settingsClose).focus(); // 초점이 있던 버튼이 저절로 사라지면 머리줄로
 }
 
@@ -1468,6 +1468,10 @@ const WAKE_WAIT_MS = 20000; // 깨운 뒤 서버의 재접속 두 번(바로, 15
 let wakeInfo = { reg: false, scan: false, asleep: false };
 let wakeSentAt = 0; // 깨우기를 보낸 시각 (0 = 기다리는 것 없음)
 let wakeRegKey = 'wakeRegHint';
+// 상태는 바뀐 것이 없어도 매초 옴. 누르는 동안 버튼의 글자를 다시 쓰면 사파리가 그 눌림을 버리므로 다를 때만 씀
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
 function setI18n(el, key) {
   if (el.dataset.i18n !== key) { el.dataset.i18n = key; el.textContent = t(key); }
 }
@@ -1478,7 +1482,7 @@ function syncWakeUi() {
   wakeBtn.hidden = !(wakeInfo.reg && wakeInfo.asleep);
   wakeBtn.disabled = wakeSentAt > 0;
   setI18n(wakeBtn, wakeSentAt ? 'wakeSending' : 'wakeSwitch');
-  wakeRegVal.textContent = t(wakeInfo.reg ? 'wakeRegOn' : 'wakeRegOff');
+  setText(wakeRegVal, t(wakeInfo.reg ? 'wakeRegOn' : 'wakeRegOff'));
   wakeRegBtn.disabled = wakeInfo.scan;
   setI18n(wakeRegHint, wakeInfo.scan ? 'wakeRegScan' : wakeInfo.reg && wakeRegKey === 'wakeRegHint' ? '' : wakeRegKey); // 방법은 등록 전에만
 }
@@ -1572,7 +1576,7 @@ const LIVE_ROW_MS = 1500; // 방금 누른 패드의 줄을 밝혀 두는 시간
 function syncSlotSourceSelects() {
   if (!slotSourcesEl) return;
   for (const sel of slotSourcesEl.querySelectorAll('select[data-src-key]')) {
-    sel.parentElement.classList.toggle('live', sel.dataset.srcKey === lastActiveSource && performance.now() - lastInputAt < LIVE_ROW_MS);
+    sel.parentElement.classList.toggle('live', sel.dataset.srcKey === lastActiveSource && performance.now() - pressedAt < LIVE_ROW_MS);
     const defOpt = sel.querySelector('option[value="default"]');
     const defLabel = sourceDefLabel(sel.dataset.srcKey);
     if (defOpt && defOpt.textContent !== defLabel) defOpt.textContent = defLabel;
@@ -3213,7 +3217,7 @@ function flushInput(tNow = performance.now()) {
     const gr = [axis(pad.axes[2]), -axis(pad.axes[3])];
     if (btns.size > 0 || padShake || nonZero(gl) || nonZero(gr) || hasMinus) {
       lastActiveSource = key;
-      lastInputAt = tNow;
+      lastInputAt = pressedAt = tNow;
     }
     const bucket = getBucket(buckets, getSourceSlot(key));
     btns.forEach((x) => bucket.buttons.add(x));
@@ -3225,7 +3229,7 @@ function flushInput(tNow = performance.now()) {
   // 화면 컨트롤러 + 키보드 묶음 소스
   if (touching || keying) {
     lastActiveSource = KBD_TOUCH_KEY;
-    lastInputAt = tNow;
+    lastInputAt = pressedAt = tNow;
     const bucket = getBucket(buckets, getSourceSlot(KBD_TOUCH_KEY));
     ti.buttons.forEach((x) => bucket.buttons.add(x));
     ki.buttons.forEach((x) => bucket.buttons.add(x));
@@ -3657,7 +3661,7 @@ function diagRows(d) {
     if (b.blocked || !b.adapters) add('bluetooth', 'bad', t(b.blocked ? 'diagBlocked' : 'diagNone'), 'bluetooth');
     else add('bluetooth', 'ok', t('diagAdapters', { n: b.adapters }));
     d.slots.forEach((sl, i) => {
-      const name = t('diag_slot', { n: i + 1 });
+      const name = t('diag_slot', { slot: slotName(i) });
       const mode = t(`mode_${sl.mode}`);
       if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
       else if (sl.state === 'crashed') add(`slot${i}`, 'bad', t('diagCrashed'), 'crashed', name);
@@ -3723,8 +3727,9 @@ function renderDiag() {
     });
   });
   const count = (level) => rows.filter((r) => r.level === level).length;
-  diagSum.textContent = count('bad') ? `${t('diagBad')} ${count('bad')}` : count('warn') ? `${t('diagWarn')} ${count('warn')}` : t('diagOk'); // 심한 것 하나만
-  diagSum.classList.toggle('bad', count('bad') + count('warn') > 0);
+  const bad = count('bad'), warn = count('warn');
+  setText(diagSum, bad ? `${t('diagBad')} ${bad}` : warn ? t('diagWarnN', { n: warn }) : t('diagOk')); // 심한 것 하나만
+  diagSum.classList.toggle('bad', bad > 0); // 주의는 고칠 것이 없어도 늘 뜰 수 있어(http 주소 등) 끊긴 자리처럼 눈에 띄지 않게
   return rows;
 }
 
@@ -3832,7 +3837,7 @@ const linkLeft = (ln) => (typeof ln.left !== 'number' ? t('linkNoExp')
   : ln.left >= 172800 ? t('linkLeftDays', { n: Math.floor(ln.left / 86400) })
   : ln.left >= 7200 ? t('linkLeftHours', { n: Math.floor(ln.left / 3600) })
   : t('linkLeftMins', { n: Math.max(1, Math.ceil(ln.left / 60)) }));
-const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { n: ln.slot + 1 }));
+const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { slot: slotName(ln.slot) }));
 function renderLinks(links = linksNow) {
   linksNow = Array.isArray(links) ? links : null;
   linkCol.hidden = !linksNow;
@@ -3846,7 +3851,7 @@ function renderLinks(links = linksNow) {
   linksSig = sig;
   const kind = linkKindSel.value || 'watch';
   linkKindSel.replaceChildren(new Option(t('linkWatch'), 'watch'),
-    ...Array.from({ length: slotCount() }, (_, i) => new Option(t('linkSeat', { n: i + 1 }), String(i))));
+    ...Array.from({ length: slotCount() }, (_, i) => new Option(t('linkSeat', { slot: slotName(i) }), String(i))));
   linkKindSel.value = kind;
   const hadFocus = linkList.contains(document.activeElement);
   linkList.replaceChildren(...linksNow.map((ln) => {
@@ -3911,7 +3916,7 @@ const ML_PAIR_WAIT_MS = 10000;
 function syncShareRow() {
   document.getElementById('navShare').hidden = linkCol.hidden && mlCol.hidden;
   setPageName('pageShare', mlCol.hidden ? 'secLinks' : linkCol.hidden ? 'secMlOnly' : 'secShare');
-  document.getElementById('shareSum').textContent = !mlCol.hidden && mlNow?.pending.length ? t('mlWaiting') : '';
+  setText(document.getElementById('shareSum'), !mlCol.hidden && mlNow?.pending.length ? t('mlWaiting') : '');
 }
 function mlSend(msg) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));

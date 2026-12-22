@@ -190,21 +190,27 @@ def test_one_seat_install_has_one_plain_page(browser, base):
     page.evaluate(STATUS, {**page.st, "slots": [{**SLOT, "pairing": True}]})
     assert page.get_attribute("#seatLines button", "aria-label") == "페어링 취소"  # 글자는 "취소" 뿐이라 이름에 무엇인지 넣음
     page.evaluate(STATUS, {**page.st, "slots": [REFUSED]})
-    assert page.evaluate(SEEN, "#pageSeats button") == ["pairBtn", "wakeRegBtn", "wakeHelpBtn"] and page.errors == []  # 다시 페어링은 하나만
+    assert page.evaluate(SEEN, "#pageSeats button") == ["", "pairBtn", "wakeRegBtn", "wakeHelpBtn"] and page.errors == []  # 거절: 다시 연결, 그 아래 다시 페어링
+    assert page.inner_text("#seatLines button") == "다시 연결" and page.text_content("#seatsSum") == "연결 거절"
     ctx.close()
 
 
 def test_lost_seats_show_on_the_first_screen(browser, base):
-    """끊긴 자리: 첫 화면에서 글자로 보이고 한 번에 다시 연결. 거절은 글자로만 알리고 안에서 확인을 거쳐 다시 페어링. 페어링 중 · 기다리는 중 · USB 자리는 세지 않음."""
+    """끊긴 자리: 첫 화면에서 글자로 보이고, 연결이 거절된 자리까지 한 번에 다시 연결. 페어링 중 · 기다리는 중 · USB 자리는 세지 않음."""
     ctx, page = _settings(browser, base)
     other = {**SILENT, "fail": {"why": "other", "errno": "EHOSTUNREACH"}}
     pairing, waiting, usb = {**SLOT, "pairing": True}, SLOT, {**SLOT, "state": "disconnected", "mode": "usb"}
     for slots, text, button in (([UP, UP, SILENT, UP], "3P 끊김", "3P 다시 연결"), ([UP, SILENT, other, UP], "자리 2개 끊김", "끊긴 자리 2개 다시 연결"),
-                                ([UP, UP, REFUSED, UP], "3P 연결 거절", None), ([UP, REFUSED, SILENT, UP], "자리 2개 끊김", "3P 다시 연결"),
+                                ([UP, UP, REFUSED, UP], "3P 연결 거절", "3P 다시 연결"), ([UP, REFUSED, SILENT, UP], "자리 2개 끊김", "끊긴 자리 2개 다시 연결"),
                                 ([UP, pairing, waiting, usb], "페어링 · 깨우기", None), ([UP, UP, UP, UP], "페어링 · 깨우기", None)):
         page.evaluate(STATUS, {**page.st, "slots": slots})
         assert page.inner_text("#seatsSum") == text
         assert (page.inner_text("#reconnectBtn") if page.is_visible("#reconnectBtn") else None) == button, text
+    seen = []
+    for now in ({**SLOT, "state": "crashed"}, {**SLOT, "state": "initializing"}, {**SLOT, "state": "reconnecting"}, SILENT, UP, {**SLOT, "state": "initializing"}):
+        page.evaluate(STATUS, {**page.st, "slots": [UP, UP, now, UP]})
+        seen.append(page.is_visible("#reconnectBtn"))
+    assert seen == [True, True, True, True, False, False]  # 끊긴 자리를 서버가 다시 만드는 동안 깜빡이지 않음
     page.st["slots"] = [UP, SILENT, other, UP]
     _open_settings(page)
     page.evaluate("window.__sent.length = 0")
@@ -215,14 +221,34 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
     _open_settings(page)
     _go(page, "pageSeats")
     rows = "[...seatLines.children].map((li) => [li.innerText.split(/\\s*\\n\\s*/).join(' '), li.querySelector('button').checkVisibility() && li.querySelector('button').ariaLabel])"
-    assert page.evaluate(rows)[:3] == [["1P Pro 연결 거절 다시 페어링", "1P 다시 페어링"], ["2P Pro 페어링 대기 취소", "2P 페어링 취소"], ["3P Pro 연결됨", False]]
+    assert page.evaluate(rows)[:3] == [["1P Pro 연결 거절 다시 연결", "1P 다시 연결"], ["2P Pro 페어링 대기 취소", "2P 페어링 취소"], ["3P Pro 연결됨", False]]
     assert not page.is_visible("#seatLines li:nth-child(4) button")
-    page.evaluate("window.__sent.length = 0")
-    page.click("#seatLines li:nth-child(1) button")
-    assert page.is_visible("#modeDlg") and _sent(page) == []
-    page.click("#modeDlg [value=cancel]")
-    page.click("#seatLines li:nth-child(2) button")
-    assert _sent(page) == [{"pair": False, "s": 1}] and page.errors == []
+    for i, want in ((1, {"reconnect": True, "s": 0}), (2, {"pair": False, "s": 1})):
+        _open_settings(page)
+        _go(page, "pageSeats")
+        page.evaluate("window.__sent.length = 0")
+        page.click(f"#seatLines li:nth-child({i}) button")
+        assert _sent(page) == [want]
+    assert page.errors == []
+    ctx.close()
+
+
+def test_the_same_status_leaves_the_buttons_alone(browser, base):
+    """서버는 바뀐 것이 없어도 매초 상태를 보냄. 누르는 동안 버튼의 글자가 다시 쓰이면 사파리는 그 눌림을 버리므로, 같은 상태로는 버튼 안을 다시 쓰지 않음."""
+    ctx, page = _settings(browser, base)
+    page.wait_for_function("diagSum.textContent !== ''")
+
+    def again():
+        page.evaluate(STATUS, page.st)
+        page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": CLIENTS}})
+    again()
+    page.evaluate("""() => { window.__again = []; new MutationObserver((list) => list.forEach(({ target }) => { const b = (target.closest ? target : target.parentElement)?.closest('button, summary, select, label, a');
+      if (b) __again.push(b.id || b.dataset.page || b.textContent.trim()); })).observe(settingsDlg, { subtree: true, childList: true, characterData: true }); }""")
+    again()
+    assert page.is_visible("#reconnectBtn") and page.inner_text("#shareSum") == "PIN 대기"
+    assert page.evaluate("window.__again") == []
+    page.evaluate(STATUS, {**page.st, "slots": [UP] * 4})
+    page.wait_for_function("window.__again.includes('pageSeats')")  # 바뀌면 다시 씀
     ctx.close()
 
 
@@ -254,7 +280,9 @@ def test_pads_and_seats_fit_and_the_pressed_pad_lights_up(browser, base):
     assert [_seat_of_press(page, i) for i in (1, 0)] == [2, 0]
     page.wait_for_function(f"String({lit}) === 'true,false,false'")
     page.wait_for_function(f"!String({lit}).includes('true')")  # 손을 떼고 조금 지나면 꺼짐
-    assert page.errors == []
+    page.locator("#slotSources select").nth(1).select_option("3")
+    page.evaluate(STATUS, page.st)
+    assert page.evaluate(lit) == [False] * 3 and page.errors == []  # 화면에서 고른 것은 누른 것이 아님: 마지막에 누른 1번 줄이 밝아지지 않음
     ctx.close()
 
 
@@ -283,7 +311,12 @@ def test_back_escape_and_outside_tap_go_up_one_level(browser, base, safari):
             assert page.evaluate(OPEN) == ["첫 화면", group], name
     page.mouse.click(4, 4)
     page.wait_for_timeout(50)
-    assert not page.evaluate("settingsDlg.open") and page.errors == []
+    assert not page.evaluate("settingsDlg.open")
+    _open_settings(page)
+    _go(page, "pageControls pageRemap")
+    page.click("#settingsClose")
+    page.wait_for_function("!settingsDlg.open && !pageWatchers.length")  # 안쪽에서 바로 닫아도 게임 화면의 뒤로 · Esc 를 가로챌 것이 안 남음
+    assert page.errors == []
     ctx.close()
 
 
@@ -303,12 +336,13 @@ def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
     ctx.close()
 
 
-@pytest.mark.parametrize("size,font", [((800, 360), WIDE), ((882, 344), WIDE), ((640, 360), NORMAL), ((360, 800), WIDE)])
+@pytest.mark.parametrize("size,font", [((800, 360), WIDE), ((882, 344), NORMAL), ((640, 360), NORMAL), ((360, 800), WIDE)])
 def test_first_screen_needs_no_scroll(browser, base, size, font):
-    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임. 가장 작은 폰 가로 말고는 글꼴이 넓은 기기에서도."""
+    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임. WIDE: 글꼴이 넓은 기기에서도."""
     for lang in ("ko-KR", "en-US"):
         ctx, page = _settings(browser, base, size, lang, font=font)
-        assert page.is_visible("#reconnectBtn") and page.is_visible("#navShare")
+        page.wait_for_function("diagSum.textContent !== ''")  # 줄마다 상태 글자까지 채워진 뒤에 잼
+        assert page.is_visible("#reconnectBtn") and page.inner_text("#shareSum") == {"ko-KR": "PIN 대기", "en-US": "PIN waiting"}[lang]
         assert page.evaluate("[settingsDlg.scrollHeight - settingsDlg.clientHeight, settingsDlg.scrollWidth - settingsDlg.clientWidth]") == [0, 0], lang
         ctx.close()
 

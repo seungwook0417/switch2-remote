@@ -74,8 +74,8 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin", "links": links})
     page.click("#navShare")
     assert page.text_content("#settingsTitle") == "Share links"  # Moonlight 를 안 켠 서버: 이름에도 없음
-    assert page.evaluate("[...linkList.children].map((li) => li.firstChild.textContent)") == ["Watch · …AAAA", "Play Seat 2 · …BBBB"]
-    assert page.evaluate("[...linkKindSel.options].map((o) => o.textContent)") == ["Watch", "Play Seat 1", "Play Seat 2"]
+    assert page.evaluate("[...linkList.children].map((li) => li.firstChild.textContent)") == ["Watch · …AAAA", "Play 2P · …BBBB"]
+    assert page.evaluate("[...linkKindSel.options].map((o) => o.textContent)") == ["Watch", "Play 1P", "Play 2P"]
     fit = page.evaluate("""() => { const d = settingsDlg.getBoundingClientRect();
       return settingsDlg.scrollWidth <= settingsDlg.clientWidth && [...linkList.querySelectorAll('button')].every((b) => {
         const r = b.getBoundingClientRect(); return r.height >= 44 && r.right <= d.right; }); }""")
@@ -100,7 +100,7 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.click("#linkList li:nth-child(2) [data-link-act=copy]")
     page.wait_for_function("linkMsg.textContent !== ''")
     assert page.evaluate("navigator.clipboard.readText()") == base + "?k=" + links[1]["k"]
-    assert page.text_content("#linkMsg") == "Copied the Play Seat 2 link."
+    assert page.text_content("#linkMsg") == "Copied the Play 2P link."
 
     # 평문 http 처럼 클립보드를 못 쓰면 주소를 보여 주고 골라 둠 (화면을 넘치지 않게)
     page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error('no clipboard'); }; }")

@@ -257,8 +257,9 @@
   .nav-row-val.bad { color: #f2cf66; }
   .nav-row svg { flex: none; color: #999; }
   .nav-pair { display: flex; flex-wrap: wrap; gap: 6px; }
-  .nav-pair > :is(.nav-row, select) { flex: 1 1 0; min-inline-size: max-content; } /* 글자가 길면(영어) 절반보다 넓게, 그래도 넘치면 두 줄 */
-  #reconnectBtn { border-color: #8a6d1f; color: #f2cf66; }
+  .nav-pair > :is(.nav-row, select) { flex: 1 1 0; min-inline-size: max-content; gap: 6px; } /* 글자가 길면(영어) 절반보다 넓게, 그래도 넘치면 두 줄 */
+  .nav-pair select { padding-inline: 8px; }
+  #reconnectBtn { margin-block-start: 8px; border-color: #8a6d1f; color: #f2cf66; }
   /* 버튼 재지정: 누름을 기다리는 줄 (호버 색보다 우선, 고대비에서는 굵은 테두리로 구분) */
   .action-btn.nav-row[aria-pressed="true"] { border-color: #fff; background: #333; box-shadow: inset 0 0 0 1px #fff; }
   @media (forced-colors: active) { .action-btn.nav-row[aria-pressed="true"] { border-width: 3px; } }
