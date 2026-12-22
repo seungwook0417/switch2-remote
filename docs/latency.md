@@ -13,15 +13,15 @@ Open **Settings → Diagnostics**. Two lines show delay, updated every 2 seconds
 | **Video delay** | receive buffer + decode time + half the video round-trip time | `38 ms (buffer 20 + decode 4 + network 14)` |
 | **Input delay (to server)** | half the round-trip time of a small ping sent over the input path (UDP DataChannel, or WebSocket when UDP is blocked) | `6 ms` |
 
-- **buffer**: how long frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount` from WebRTC `getStats`). **Settings → Latency & stutter → Receive buffer** sets its target.
+- **buffer**: how long frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount` from WebRTC `getStats`). **Settings → Video & sound → Receive buffer** sets its target.
 - **decode**: time the browser spends decoding one frame (`totalDecodeTime / framesDecoded`).
 - **network**: half of the round-trip time of the video connection (`currentRoundTripTime`), as an estimate of the one-way trip.
 
-The first reading averages over the whole connection; later readings average the last 2 seconds. A line is left out while it cannot be measured, for example the video line in Controller Only mode. Both lines are part of **Copy Diagnostics**.
+The first reading averages over the whole connection; later readings average the last 2 seconds. A line is left out while it cannot be measured, for example the video line in Controller only mode. Both lines are part of **Copy Diagnostics**.
 
 ### Where the delay comes from: p50 and p95 per segment
 
-Turn on **Settings → Stats overlay**. Its last two lines show each segment's median (p50) and 95th percentile (p95) over the last 60 seconds, in ms:
+Turn on **Settings → Video & sound → Stats overlay**. Its last two lines show each segment's median (p50) and 95th percentile (p95) over the last 60 seconds, in ms:
 
 ```
 60 s p50/p95 ms · RTT 15/34 · Jitter 3.3/11 · Buffer 24/50 · Decode 4.2/7.7 · Input RTT 7.3/17 · Dropped 3
@@ -34,7 +34,7 @@ p50 is the usual value. p95 is the value that the worst 5% of the seconds go abo
 |---|---|---|
 | **RTT** | Round trip of the video connection (`currentRoundTripTime` of the selected candidate pair) | The network between your device and the server: Wi-Fi signal, cellular, a VPN, or a relay. Diagnostics shows the ICE server type |
 | **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high, set **Receive buffer** to `40 ms` |
-| **Buffer** | Time frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount`) | It follows jitter and the **Receive buffer** target. Far above the target means the network is uneven. Check that **Disable A/V sync** is on |
+| **Buffer** | Time frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount`) | It follows jitter and the **Receive buffer** target. Far above the target means the network is uneven. Check that **Keep sound and video in sync** is off |
 | **Decode** | Time to decode one frame (`totalDecodeTime / framesDecoded`) | Your device. Pick a lower quality preset and close other apps. Line 1 of the overlay names the decoder in use |
 | **Input RTT** | Round trip of a ping over the input path (the whole round trip, not half) | The same network as RTT. If it is far above RTT, line 5 probably shows `WS`: UDP is blocked and input goes over WebSocket |
 | **Dropped** | Frames the browser dropped in the 60 seconds (`framesDropped`). A count, not ms | Your device cannot keep up: pick a lower quality preset |

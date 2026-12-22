@@ -233,6 +233,19 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
     ctx.close()
 
 
+@pytest.mark.parametrize("lang, row", [("ko-KR", "스위치에서는 {}번"), ("en-US", "Player {} on the Switch")])
+def test_seat_rows_show_the_number_the_switch_gave(browser, base, lang, row):
+    """스위치가 준 번호는 자리 번호와 다른 줄에만, 하나라도 다르면 목록 아래에 맞추는 법도. 자리가 1개면 번호를 쓰지 않으므로 없음."""
+    ctx, page = _settings(browser, base, lang=lang)
+    _go(page, "pageSeats")
+    look = "[[...document.querySelectorAll('.slot-game')].map((e) => (e.checkVisibility() ? e.innerText : '')), numberHint.checkVisibility()]"
+    for given, shown in (((4, 2, None, 1), (4, 0, 0, 1)), ((1, 2, 3, 4), (0, 0, 0, 0)), ((1, 3, None, None), (0, 3, 0, 0)), ((2,), (0,))):
+        page.evaluate(STATUS, {**page.st, "slots": [{**UP, **({"player": n} if n else {})} for n in given]})
+        assert page.evaluate(look) == [[row.format(n) if n else "" for n in shown], any(shown)], given
+    assert page.errors == []
+    ctx.close()
+
+
 def test_a_seat_the_game_does_not_take(browser, base):
     """게임이 받지 않는 자리는 다시 이어도 그대로라 끊김으로 세지 않음. 이 기기가 쓰는 자리면 첫 화면에 알리고, 안에서 고치는 법을 보임."""
     held = {**KICKED, "state": "initializing"}  # 서버는 다음에 다시 이을 때(최대 5분 뒤)까지 이 상태로 보냄

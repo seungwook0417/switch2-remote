@@ -149,10 +149,10 @@ The host needs `/dev/uinput` and `/dev/uhid` (`sudo modprobe uinput uhid` if the
 
 ### 2. Pair with a PIN
 
-<img src="images/wiki/fig-moonlight-pair.svg" alt="Add the server in the Moonlight app, which shows a 4-digit PIN. Type that PIN into the waiting request under Settings, Moonlight Pairing in the web app and press Pair. Then start the app Switch 2." width="100%">
+<img src="images/wiki/fig-moonlight-pair.svg" alt="Add the server in the Moonlight app, which shows a 4-digit PIN. Type that PIN into the waiting request under Settings, Share links · Moonlight in the web app and press Pair. Then start the app Switch 2." width="100%">
 
 1. **In Moonlight, add the server.** On the same LAN it shows up by itself as **Switch 2**. Otherwise add the host by hand (the **+** button) and type the server's LAN or Tailscale address. Moonlight shows a 4-digit PIN.
-2. **In the web app, open Settings → Moonlight Pairing.** The request appears within a few seconds. Type the PIN and press **Pair**.
+2. **In the web app, open Settings → Share links · Moonlight.** The request appears within a few seconds. Type the PIN and press **Pair**.
 3. **Back in Moonlight, start the app Switch 2** and press a button on the gamepad.
 
 Keep Moonlight's PIN window open until you have pressed **Pair**. A request stays in the list after Moonlight stops waiting for it (you closed the PIN window, or the app was put in the background for too long). A PIN typed into such a leftover request does nothing, and Moonlight's next attempt then fails once with **error 400**. The easy way is a second device for the web app; on one phone, switch to the browser, enter the PIN, and switch straight back.
@@ -172,13 +172,13 @@ If a host firewall is on, allow these from your LAN or tailnet: `47984/tcp` and 
 
 Seats follow the Moonlight controller number: controller 1 is the first free seat, controller 2 the next, up to the number of Bluetooth adapters. A gamepad that disconnects and reconnects gets its number, and so its seat, back. Seats taken by browsers are skipped while free ones remain. Rumble goes only to the gamepad on that seat.
 
-One gamepad can play several seats: hold − + left stick click and press L / R to change seat (the same shortcut as in the browser), or set `TURN_FOLLOW=1` so an idle gamepad moves to the seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
+One gamepad can play several seats: hold − and press L / R to change seat (the same shortcut as in the browser), or set `TURN_FOLLOW=1` so an idle gamepad moves to the seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). The shortcut goes to the next free seat. When no seat is free, it swaps with another Moonlight gamepad, and only when there is none it joins a seat a browser is playing. Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
 
 ### What is different from the browser
 
 - **Rumble:** two-motor rumble (low and high band strength) instead of HD rumble.
 - **Touch:** our on-screen controller is not there. Moonlight's own on-screen controls work as a gamepad. Keyboard and mouse are not sent to the Switch.
-- **Buttons:** by position (the bottom button is B) until you change it. An admin remaps them per Moonlight controller number under **Settings → Moonlight Pairing → Button remapping**: pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. The table is saved on the server (`switch2-remote.json` in the `bt` volume) and `moonlight-bridge` applies it within a second, with no restart. The seat shortcut (− + left stick click, L / R) keeps using the gamepad's own buttons. Capture works only if the gamepad shows up as a Nintendo type.
+- **Buttons:** by position (the bottom button is B) until you change it. An admin remaps them per Moonlight controller number under **Settings → Share links · Moonlight → Moonlight button remapping**: pick which gamepad button sends each Switch button, or press **Match Xbox letters** once to swap A/B and X/Y. The table is saved on the server (`switch2-remote.json` in the `bt` volume) and `moonlight-bridge` applies it within a second, with no restart. The seat shortcut (hold −, press L / R) keeps using the gamepad's own buttons. Capture works only if the gamepad shows up as a Nintendo type.
 - **Access:** PIN pairing per device instead of an address or a link. There is no watch-only mode.
 - **Motion:** the gyro of a gamepad that Moonlight reports with motion sensors, such as a DualSense. Experimental: the axes are not yet checked with a real controller.
 - **Video:** it depends on the **Video codec** you pick in the Moonlight app. With **H.264**, `wolf` sends the encoder's H.264 as it is, with no second encode: less delay, no second quality loss, and less GPU load. In return, the resolution, frame rate, and bitrate are those of the stream `wolf` reads (Moonlight's own values are ignored): always 1080p60 at 10 Mbps when the encoder sends all presets at once (GPU encoders, see [Changing quality without a pause](#changing-quality-without-a-pause)), otherwise the quality preset in Settings, and then a change of preset or auto quality reaches Moonlight too, and after packet loss that error correction cannot repair the picture can freeze until the next keyframe, up to 2 seconds. With **HEVC** or **AV1**, `wolf` decodes the picture and encodes it again as before: Moonlight's resolution and bitrate apply, lost frames recover at once, and the stream `wolf` reads is the upper limit. Moonlight's automatic setting usually picks HEVC, so choose H.264 yourself to skip the second encode, and go back to HEVC on a network that drops packets. HEVC and AV1 depend on the GPU and are not tested. In our one test on a LAN (made with the second encode), Moonlight showed the picture 40 to 58 ms earlier than the browser (median 55 ms over 22 runs, compared by screen capture on one PC). Glass-to-glass delay has not been measured.
@@ -218,12 +218,12 @@ The token travels in the address, so on plain `http://` other devices on the sam
 
 ### Links for Friends (Watch / Seat)
 
-The token above gives full control: input on every seat, settings, pairing. To let a friend in without that, create a link with a narrower role under **Settings → Share Links**. This is available only when `TOKEN` is set. Without `TOKEN` everyone who can reach the page is an admin, as before, and there are no links.
+The token above gives full control: input on every seat, settings, pairing. To let a friend in without that, create a link with a narrower role under **Settings → Share links · Moonlight**. This is available only when `TOKEN` is set. Without `TOKEN` everyone who can reach the page is an admin, as before, and there are no links.
 
 | Link | Can do | Cannot do |
 |---|---|---|
 | **Watch** | Video and sound | Send any input, take a seat, change settings |
-| **Play Seat N** | Video and sound, input on seat N only | Input on other seats, the HOME and Capture Buttons, change settings |
+| **Play 1P** to **Play 4P** | Video and sound, input on that seat only | Input on other seats, the HOME and Capture Buttons, change settings |
 
 - Only someone who opened the page with `TOKEN` (the admin) can create, copy, and delete links. Each link gets its own random token: `http://<server-ip>:8080/?k=<link token>`.
 - The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
