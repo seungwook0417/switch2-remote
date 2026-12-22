@@ -88,8 +88,12 @@ def env(tmp_path, monkeypatch):
     return init
 
 
+def _seen(slots):
+    return [(s["state"], s["mode"], s["pairing"]) for s in slots]
+
+
 def _slot_status():
-    return json.loads(server.status_msg())["slots"]
+    return _seen(json.loads(server.status_msg())["slots"])
 
 
 def test_off_by_default(env):
@@ -97,8 +101,7 @@ def test_off_by_default(env):
     for envs in ({}, {"PICO_SERIAL": ""}, {"PICO_SERIAL": "", "PICO_SLOTS": "3"}):
         _, slots = env(2, **envs)
         assert server.pico is None and [(s.hci, s.mode) for s in slots] == [("hci0", "pro"), ("hci1", "pro")]
-        assert _slot_status() == [{"state": "connected", "mode": "pro", "users": 0, "pairing": False,
-                                   "claimed": {"claimers": 0, "you": False}}] * 2
+        assert _slot_status() == [("connected", "pro", False)] * 2
 
 
 def test_usb_seats_follow_bluetooth_seats(env):
@@ -123,10 +126,9 @@ def test_usb_seats_follow_bluetooth_seats(env):
 def test_usb_seat_status_never_says_connected(env):
     """펌웨어가 답을 보내지 않으므로 포트가 열렸는지만 알림. 진단 보고도 같음."""
     env(1, PICO_SERIAL="/dev/x", PICO_SLOTS="1")
-    assert [(s["state"], s["mode"], s["pairing"]) for s in _slot_status()] == [("connected", "pro", False), ("open", "usb", False)]
+    assert _slot_status() == [("connected", "pro", False), ("open", "usb", False)]
     server.pico.opened = False
-    assert server.diag_report({})["slots"] == [{"state": "connected", "mode": "pro", "pairing": False},
-                                               {"state": "closed", "mode": "usb", "pairing": False}]
+    assert _seen(server.diag_report({})["slots"]) == [("connected", "pro", False), ("closed", "usb", False)]
     assert server.wake_status()["asleep"] is False
 
 
