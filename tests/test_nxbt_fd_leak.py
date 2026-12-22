@@ -1,6 +1,6 @@
 """자리 재생성(컨트롤러 제거 → 생성)을 반복해도 nxbt 관리 프로세스의 FD 가 늘지 않는지 확인.
 
-Dockerfile 의 nxbt.py sed 패치를 설치된 nxbt 0.1.4 복사본에 그대로 적용하고, 블루투스 없이
+Dockerfile 의 sed 패치를 설치된 nxbt 0.1.4 복사본에 그대로 적용하고, 블루투스 없이
 ControllerServer 만 잠자는 가짜로 바꿔 _ControllerManager 를 직접 돌린다. 리눅스 전용(/proc, sed).
 """
 import importlib.metadata
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="리눅스 전용 (/proc/self/fd, sed)")
 
-SCRIPT = r"""
+STUBS = r"""
 import importlib.abc, importlib.machinery, os, sys, time, types, multiprocessing as mp
 
 class _Any:
@@ -35,6 +35,9 @@ class _Stubs(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def exec_module(self, m): pass
 
 sys.meta_path.insert(0, _Stubs())
+"""
+
+SCRIPT = STUBS + r"""
 import nxbt.nxbt as N
 
 class FakeServer:
@@ -68,15 +71,14 @@ def _patched_nxbt(tmp_path):
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("nxbt 0.1.4 미설치 (pip install --no-deps nxbt==0.1.4)")
     shutil.copytree(src, tmp_path / "nxbt")
-    target = tmp_path / "nxbt" / "nxbt.py"
-    cur = None
+    target = None
     for line in (ROOT / "nxbt" / "Dockerfile").read_text(encoding="utf-8").splitlines():
-        if m := re.search(r"f=(\S+)", line):
-            cur = m.group(1)
-        if cur and cur.endswith("/nxbt/nxbt.py") and "sed -i" in line:
+        if m := re.search(r"f=\S+/site-packages/(\S+)", line):
+            target = tmp_path / m.group(1)
+        if target and "sed -i" in line:
             cmd = line.strip().removeprefix("&&").removesuffix("\\").strip()
             subprocess.run(["sh", "-c", cmd], env={"f": str(target)}, check=True)
-    assert "_controller_queues.pop(index).close()" in target.read_text()
+    assert "_controller_queues.pop(index).close()" in (tmp_path / "nxbt" / "nxbt.py").read_text()
     return tmp_path
 
 

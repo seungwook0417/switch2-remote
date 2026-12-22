@@ -538,9 +538,13 @@ function makeDemoSlots(count) {
 function slotStateKind(info) {
   if (!info) return 'disconnected';
   if (info.state === 'connected') return 'connected';
+  if (info.fail) return 'disconnected'; // 이유를 아는 동안은 재시도로 상태가 오가도 그대로
   if (info.pairing || info.state === 'connecting' || info.state === 'initializing') return 'waiting';
   return 'disconnected';
 }
+// 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
+const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
+const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
 
 function otherClaimersCount(info) {
   if (!info) return 0;
@@ -977,7 +981,7 @@ function updateSeatBarInPlace(pads = getPads()) {
       layoutChanged = true;
     }
     const srEl = btn.querySelector('.seat-sr-state');
-    const srText = `, ${t(`slotState_${kind}`)}`;
+    const srText = `, ${slotStateText(info)}`;
     if (srEl && srEl.textContent !== srText) srEl.textContent = srText;
     const others = otherClaimersCount(info);
     const othersEl = btn.querySelector('.seat-others');
@@ -1178,7 +1182,7 @@ function updateSeatPickerInPlace() {
     const badge = card.querySelector('.slot-badge');
     if (badge) {
       badge.className = `slot-badge ${kind}`;
-      badge.textContent = t(`slotState_${kind}`);
+      badge.textContent = slotStateText(info);
     }
     const modeTxt = card.querySelector('.seat-pick-mode');
     if (modeTxt) modeTxt.textContent = modeLabel(info.mode || 'pro');
@@ -1379,8 +1383,9 @@ function setI18n(el, key) {
   if (el.dataset.i18n !== key) { el.dataset.i18n = key; el.textContent = t(key); }
 }
 function syncWakeUi() {
-  if (wakeSentAt && !wakeInfo.asleep) { wakeSentAt = 0; showSlotToast(t('wakeDone'), 3000); }
-  if (wakeSentAt && performance.now() - wakeSentAt >= WAKE_WAIT_MS) { wakeSentAt = 0; showSlotToast(t('wakeNoConn'), 4000); }
+  const refused = !wakeInfo.asleep && slotsInfo.find((s) => s.fail?.why === 'refused'); // 깨어났지만 거절한 자리: 다시 눌러도 소용없음
+  if (wakeSentAt && !wakeInfo.asleep && !refused && slotsInfo.some((s) => s.state === 'connected')) { wakeSentAt = 0; showSlotToast(t('wakeDone'), 3000); }
+  if (wakeSentAt && performance.now() - wakeSentAt >= WAKE_WAIT_MS) { wakeSentAt = 0; showSlotToast(refused ? failText(refused.fail) : t('wakeNoConn'), 4000); }
   wakeBtn.hidden = !(wakeInfo.reg && wakeInfo.asleep);
   wakeBtn.disabled = wakeSentAt > 0;
   setI18n(wakeBtn, wakeSentAt ? 'wakeSending' : 'wakeSwitch');
@@ -1540,7 +1545,7 @@ function updateSlotCardsInPlace() {
     const badge = card.querySelector('.slot-badge');
     if (badge) {
       badge.className = `slot-badge ${kind}`;
-      badge.textContent = t(`slotState_${kind}`);
+      badge.textContent = slotStateText(info);
     }
     const modeTxt = card.querySelector('.slot-mode-txt');
     if (modeTxt) modeTxt.textContent = modeLabel(info.mode || 'pro');
@@ -2552,10 +2557,10 @@ function connectWs() {
     if (m.ml) renderMoonlight(m.ml);
     if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
     if (typeof m.wake_reg === 'string') { wakeRegKey = `wakeReg_${m.wake_reg}`; syncWakeUi(); }
-    if (m.wake && typeof m.wake === 'object') { wakeInfo = m.wake; syncWakeUi(); }
     if (Array.isArray(m.slots)) {
       applySlotsInfo(demoSlotsCount > 0 ? makeDemoSlots(demoSlotsCount) : m.slots);
     }
+    if (m.wake && typeof m.wake === 'object') { wakeInfo = m.wake; syncWakeUi(); } // 방금 받은 자리 상태(slotsInfo)를 봄
     if (m.state) {
       switchState = m.state;
       if (!Array.isArray(m.slots) && m.state !== 'connected') stopAllRumble();
@@ -3233,9 +3238,10 @@ function renderFrame(tNow) {
   let sw, padText, text;
   if (multi) {
     const mySeat = slotName(getSourceSlot(barSourceKey(pads)));
+    const fails = slotsInfo.map((s) => s.fail && failText(s.fail)); // 같은 이유가 이어지는 자리는 이름만 모음: 함께 자는 자리마다 되풀이하면 길어져 버튼을 덮음
     sw = switchState === 'bridge_closed' && demoSlotsCount === 0
       ? t('sw_bridge_closed')
-      : slotsInfo.map((s, i) => `${slotName(i)} ${t(`slotShort_${slotStateKind(s)}`)}`).join(' · ');
+      : slotsInfo.map((s, i) => (fails[i] && fails[i] === fails[i + 1] ? slotName(i) : `${slotName(i)} ${fails[i] || t(`slotShort_${slotStateKind(s)}`)}`)).join(' · ');
     if (pads.length > 0) {
       padText = pads.map((g) => `${slotName(getSourceSlot(gpKey(g)))} ${gpShortName(g)}`).join(' · ');
     } else if (document.body.classList.contains('tp-on')) {
@@ -3247,7 +3253,8 @@ function renderFrame(tNow) {
   } else {
     padText = gp ? gpShortName(gp)
       : document.body.classList.contains('tp-on') ? t('touchpad') : t('padNone', { diag });
-    const swText = i18n.has(`sw_${switchState}`) ? t(`sw_${switchState}`) : switchState;
+    const fail = slotsInfo[0]?.state === switchState && slotsInfo[0].fail; // 브리지가 끊기면 switchState 만 바뀜: 그때는 옛 이유를 보이지 않음
+    const swText = fail ? failText(fail) : i18n.has(`sw_${switchState}`) ? t(`sw_${switchState}`) : switchState;
     sw = `${swText}${mode && mode !== 'pro' ? ` (${modeLabel(mode)})` : ''}`;
     text = t('statusLine', { sw, video: videoText, path, pad: padText });
   }
@@ -3542,6 +3549,7 @@ function diagRows(d) {
       const mode = t(`mode_${sl.mode}`);
       if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
       else if (sl.state === 'crashed') add(`slot${i}`, 'bad', t('diagCrashed'), 'crashed', name);
+      else if (sl.fail) add(`slot${i}`, 'warn', join(t(`fail_${sl.fail.why}`, sl.fail), mode), sl.fail.why === 'refused' ? 'pair' : `fail_${sl.fail.why}`, name);
       else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
     });
     if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
