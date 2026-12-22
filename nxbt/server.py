@@ -66,6 +66,7 @@ TURN_SEC = 10  # 앞 자리의 재접속이 이보다 오래 걸리면 기다리
 STABLE_SEC = 10  # 붙은 지 이 안에 끊기면 스위치가 받지 않는 화면(다른 종류만 받는 게임 등)일 수 있음
 FLAP_FREE = 2  # 그런 끊김이 이보다 이어지면 다음 재연결을 FLAP_SEC 부터 두 배씩 RETRY_MAX_SEC 까지 미룸
 FLAP_SEC = 15
+SETTLE_SEC = 1  # 앞 자리가 붙고 이만큼 지나야 다음 자리를 시작: 재시작 직후에는 이전 프로세스가 남긴 링크로 붙었다가 약 0.5초 뒤 끊김
 WAKE_HOLD_SEC = 20  # 깨운 뒤 이 시간 동안은 스위치가 덜 깨 답이 없어도 낮은 자리가 먼저 붙기를 기다림
 WAKE_SCAN_SEC = 30  # 깨우기 등록: 컨트롤러의 깨우기 광고를 기다리는 최대 시간
 # 재연결 실패의 errno 이름 → 이유. 리눅스 bt_to_errno()(net/bluetooth/lib.c)에서 뜻이 분명한 것만 나누고, 여기 없으면 "other"
@@ -1412,7 +1413,8 @@ def my_turn(slot, now):
         s = slot_state(o)
         if (s in ("initializing", "reconnecting") and now - o.last_seen < TURN_SEC) or quick_left(o, s):
             return False
-        if o.slot_id < slot.slot_id and s != "connected" and waking(o):
+        if o.slot_id < slot.slot_id and (
+                (not o.was_connected or now - o.connected_at < SETTLE_SEC) if s == "connected" else waking(o)):
             return False
     return True
 

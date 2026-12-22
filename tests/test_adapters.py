@@ -277,6 +277,25 @@ def test_seats_reconnect_in_order_after_restart_and_mass_disconnect(host, monkey
     _run_pump(monkeypatch, steps)
 
 
+def test_restart_over_a_stale_link_keeps_the_order(host, monkeypatch):
+    """실기에서 본 일: 재시작 직후 1P 가 이전 프로세스의 링크로 바로 붙었다가 0.5초 뒤 끊김. 마지막에 붙은 순서가 1, 2, 3, 4."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        first = server.slots[0]
+        switch.calls.clear()
+        host.fake.state[first.idx]["state"] = "connected"
+        for _ in range(5):
+            await advance(0.1)
+        host.fake.state[first.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+        await switch.play(advance, 16)
+        assert switch.players == [0, 1, 2, 3]
+
+    _run_pump(monkeypatch, steps)
+
+
 def _drop_all(host):
     for slot in server.slots:
         host.fake.state[slot.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
