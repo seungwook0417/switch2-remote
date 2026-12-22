@@ -45,6 +45,7 @@ if __name__ == "__main__":
         v = getattr(server, name)
         if isinstance(v, Path) and v.parts[1:2] == ("config",):
             setattr(server, name, cfg / v.name)
+    server.CFG = cfg / server.CFG.name  # 자리별 종류도: 이 PC 에 남아 있는 파일을 읽지 않게
     server.static = static
     n = int(os.environ.get("SLOTS", "3"))
     server.init(nx_inst=test_slots.FakeNxbt(adapters=[f"/org/bluez/hci{i}" for i in range(n)]))

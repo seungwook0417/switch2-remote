@@ -68,8 +68,8 @@ def test_pads_get_seats_in_order_and_keep_them(browser, base):
     page.evaluate("window.__plug(0)")
     assert _seat_of_press(page, 0) == 1
     page.click("#settingsBtn")
-    page.click('[data-page="slotsFieldset"]')
-    assert page.locator("#slotSources select").nth(1).locator("option").first.inner_text() == "자동 (1P)"
+    page.click('[data-page="pageSeats"]')
+    assert page.locator("#slotSources select").first.locator("option").first.inner_text() == "자동 (1P)"
     ctx.close()
 
 
@@ -95,8 +95,8 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     page.evaluate("selectBarSlot(1)")  # 자리 바에서 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
     assert [_seat_of_press(page, i) for i in (0, 1)] == [1, 0]
     page.click("#settingsBtn")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
-    page.click('[data-page="slotsFieldset"]')
-    page.locator("#slotSources select").nth(1).select_option("default")
+    page.click('[data-page="pageSeats"]')
+    page.locator("#slotSources select").first.select_option("default")
     page.keyboard.press("Escape")
     assert sorted(_seat_of_press(page, i) for i in (0, 1)) in ([0, 1], [0, 2])
 

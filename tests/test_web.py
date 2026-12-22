@@ -253,7 +253,7 @@ def test_auto_quality_report_notice_and_switch(browser, base):
     # 처음 받은 상태는 알리지 않음. 자동으로 내려가면 새 스트림에 다시 붙고 짧게 알리며, 설정에 지금 화질을 보임
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "autoq": "on"})
     assert page.evaluate(toast) == "" and page.evaluate("window.__retried") == 0
-    assert page.evaluate("autoqOpt.checked") and "one step" in page.evaluate(hint)
+    assert page.evaluate("autoqOpt.checked") and page.evaluate(hint) == ""  # 안내는 화질이 내려가 있는 동안만
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60-low", "autoq": "on"})
     assert page.evaluate(toast) == "Auto quality: 1080p 60fps · 6Mbps" and page.evaluate("window.__retried") == 1
     assert "1080p 60fps · 6Mbps" in page.evaluate(hint) and page.evaluate("qualitySel.value") == "1080p60"
@@ -262,7 +262,7 @@ def test_auto_quality_report_notice_and_switch(browser, base):
     page.evaluate("hideSlotToast()")
     page.evaluate(STATUS, {"quality": "720p60", "qualityNow": "720p60", "autoq": "on"})
     assert page.evaluate(toast) == "" and page.evaluate("window.__retried") == 2
-    assert page.evaluate("qualitySel.value") == "720p60" and "one step" in page.evaluate(hint)
+    assert page.evaluate("qualitySel.value") == "720p60" and page.evaluate(hint) == ""
 
     # 스위치를 끄면 서버로 보내고, 서버 값이 다른 기기에서 바뀌면 스위치에 반영
     page.click("#settingsBtn")
@@ -288,7 +288,7 @@ def test_settings_home_and_pages(browser, base, size):
     page.click("#settingsBtn")
     title = page.locator("#settingsTitle")
     assert title.inner_text() == "설정" and page.evaluate(SETTINGS_FIT)
-    for cid in ("qualitySel", "autoqOpt", "statsOpt", "videoOffOpt"):  # 홈에서 바로
+    for cid in ("qualitySel", "autoqOpt", "videoOffOpt", "langSel"):  # 홈에서 바로
         assert page.evaluate(VISIBLE, cid)
     assert not page.evaluate(VISIBLE, "settingsBack") and not page.evaluate(VISIBLE, "jbufSel")
     rows = page.locator("#settingsHome [data-page]:not([hidden])")  # 링크 공유 줄은 서버가 목록을 줄 때만 보임
@@ -299,20 +299,21 @@ def test_settings_home_and_pages(browser, base, size):
         assert page.evaluate(SETTINGS_FIT) and not page.evaluate(VISIBLE, "qualitySel")
         page.click("#settingsBack")
         assert title.inner_text() == "설정"
-    page.click('[data-page="pageLatency"]')
+    page.click('[data-page="pageVideo"]')
     assert page.evaluate(VISIBLE, "jbufSel")
     page.keyboard.press("Escape")  # 뒤로 한 단계 = 홈, 한 번 더 = 닫힘
     assert page.evaluate("settingsDlg.open") and page.evaluate(VISIBLE, "qualitySel")
     page.keyboard.press("Escape")
     assert not page.evaluate("settingsDlg.open")
     page.click("#settingsBtn")  # 묶음 화면에서 닫아도 다음엔 홈부터, 슬라이더 하위 화면도 그대로
-    page.click('[data-page="pageController"]')
+    page.click('[data-page="pageControls"]')
     page.click("#deadzoneBtn")
     assert page.evaluate("deadzoneDlg.open")
     page.click("#deadzoneBack")
     page.click("#settingsClose")
     page.click("#settingsBtn")
     assert page.evaluate(VISIBLE, "qualitySel")
+    page.click('[data-page="pageControls"]')
     page.click("#tpLayoutBtn")
     assert page.evaluate("document.getElementById('tpLayoutDlg').open")
     ctx.close()
@@ -321,11 +322,12 @@ def test_settings_home_and_pages(browser, base, size):
 def test_settings_title_follows_language(browser, base):
     ctx, page = _open(browser, base, viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, locale="ko-KR")
     page.click("#settingsBtn")
-    page.click('[data-page="pageDisplay"]')
     page.select_option("#langSel", "en")
     title = page.locator("#settingsTitle").inner_text()
+    page.click('[data-page="pageVideo"]')
+    sub = page.locator("#settingsTitle").inner_text()
     ctx.close()
-    assert title == "Display & language"
+    assert title == "Settings" and sub == "Video & sound"
 
 
 def test_every_i18n_key_in_page_exists(browser, base):
@@ -337,7 +339,7 @@ def test_every_i18n_key_in_page_exists(browser, base):
     assert missing == []
 
 
-SUMS = "Object.fromEntries([...document.querySelectorAll('#settingsHome [data-sum]')].map((e) => [e.dataset.sum, e.textContent]))"
+SUMS = "Object.fromEntries([...document.querySelectorAll('#pageControls [data-sum]')].map((e) => [e.dataset.sum, e.textContent]))"
 
 
 def test_settings_rows_show_current_values(browser, base):
@@ -346,25 +348,23 @@ def test_settings_rows_show_current_values(browser, base):
     page.wait_for_timeout(200)
     page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     first = page.evaluate(SUMS)
-    page.click('[data-page="pageLatency"]')
-    page.select_option("#jbufSel", "40")
-    page.click("#settingsBack")
     page.click('[data-page="pageKeyboard"]')
     page.click("label[for=kbdOpt]")
     page.click("#settingsBack")
     changed = page.evaluate(SUMS)
-    page.click('[data-page="pageDisplay"]')
-    page.select_option("#langSel", "en")
     page.click("#settingsBack")
+    page.select_option("#langSel", "en")
+    page.click('[data-page="pageControls"]')
     en = page.evaluate(SUMS)
-    page.evaluate("document.querySelector('[data-sum=langSel]').textContent = 'x'.repeat(200)")
-    fits = page.evaluate("""[...document.querySelectorAll('#settingsHome .nav-row')].every((r) => r.scrollWidth <= r.clientWidth
+    page.evaluate("document.querySelector('[data-sum=kbdOpt]').textContent = 'x'.repeat(200)")
+    fits = page.evaluate("""[...document.querySelectorAll('#pageControls .nav-row')].every((r) => r.scrollWidth <= r.clientWidth
       && r.getBoundingClientRect().height < 60)""") and page.evaluate(SETTINGS_FIT)
     ctx.close()
-    assert first == {"deviceSeatSel": "미선택", "mode": "", "motionOpt": "꺼짐", "kbdOpt": "켜짐", "jbufSel": "자동", "langSel": "한국어"}
-    assert changed["jbufSel"] == "40ms" and changed["kbdOpt"] == "꺼짐"
-    assert en["kbdOpt"] == "Off" and en["motionOpt"] == "Off" and en["langSel"] == "English"
+    assert first == {"motionOpt": "꺼짐", "kbdOpt": "켜짐"}
+    assert changed["kbdOpt"] == "꺼짐"
+    assert en["kbdOpt"] == "Off" and en["motionOpt"] == "Off"
     assert fits
 
 
@@ -373,12 +373,12 @@ def test_every_toggle_is_a_switch(browser, base):
     ctx, page = _open(browser, base, viewport={"width": 844, "height": 390})
     roles = page.evaluate("[...document.querySelectorAll('#settingsDlg input[type=checkbox]')].map((e) => e.hasAttribute('switch') && e.role === 'switch')")
     page.click("#settingsBtn")
-    page.keyboard.press("Tab")  # 닫기 → 화질 프리셋 → 자동 화질 조절 → 통계
+    page.keyboard.press("Tab")  # 닫기 → 화질 → 자동 화질 → 영상 끄고 패드만
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
-    ring = page.evaluate("document.activeElement === statsOpt && statsOpt.matches(':focus-visible') && getComputedStyle(statsOpt).outlineStyle !== 'none' && statsOpt.offsetWidth >= 40")
+    ring = page.evaluate("document.activeElement === videoOffOpt && videoOffOpt.matches(':focus-visible') && getComputedStyle(videoOffOpt).outlineStyle !== 'none' && videoOffOpt.offsetWidth >= 40")
     page.keyboard.press("Space")
-    on = page.evaluate("statsOpt.checked")
+    on = page.evaluate("videoOffOpt.checked")
     ctx.close()
     assert len(roles) == 12 and all(roles) and ring and on
 
@@ -411,7 +411,7 @@ def _open_diag(browser, url, data, init=INIT + FAKE_NET):
 def test_diagnostics_screen_rows_and_hints(browser, base):
     """진단 화면: 줄마다 정상/주의/문제와 값, 문제·주의 줄에만 해결 힌트와 문서 링크. 서버가 없으면 그 사실을 한 줄로."""
     ctx, page, asked = _open_diag(browser, base + "?k=tok3n", DIAG_OK)
-    home_sum = page.inner_text("#diagSum")
+    home_sum = page.inner_text("#diagSum"), page.evaluate("diagSum.classList.contains('bad')")
     page.click('[data-page="pageDiag"]')
     rows = {k: (level, val) for k, level, val in page.evaluate(DIAG_ROWS)}
     marks = page.evaluate("[...document.querySelectorAll('#diagList .diag-mark')].map((e) => e.textContent)")
@@ -419,7 +419,7 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     fits = page.evaluate(SETTINGS_FIT)
     ctx.close()
     assert asked and all(u.endswith("/diag?k=tok3n") for u in asked)
-    assert home_sum == "문제 0 · 주의 2"
+    assert home_sum == ("주의 2", False)  # 가장 심한 것 하나만. 노란색은 문제일 때만
     assert rows["capture"] == ("ok", "ShadowCast 3 Pro · nv12 · 59.9 fps")
     assert rows["bluetooth"] == ("ok", "2개")
     assert rows["slot0"] == ("ok", "연결됨 · Pro") and rows["slot1"] == ("warn", "페어링 대기 · 조이콘 L")
@@ -434,6 +434,7 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     broken = {**DIAG_OK, "ice": None, "autoq": {"on": True, "quality": "720p60", "picked": "1080p60"}, "capture": {"devices": [], "format": None}, "bluetooth": {"adapters": 0, "blocked": False},
               "encoder": {"running": False, "fps": None, "preset": None, "lowlat": None}, "stream": {"api": False}}
     ctx, page, _ = _open_diag(browser, base, broken)
+    assert page.inner_text("#diagSum") == "문제 3" and page.evaluate("diagSum.classList.contains('bad')")
     page.click('[data-page="pageDiag"]')
     levels = {k: level for k, level, _ in page.evaluate(DIAG_ROWS)}
     no_ice = page.evaluate("document.querySelector('[data-key=ice] .diag-val').textContent")
@@ -561,10 +562,10 @@ def test_wake_button_shows_first_when_asleep_and_registers(browser, base):
     assert page.is_enabled("#wakeBtn") and page.evaluate(toast) == "Try again in a moment"
     page.evaluate("hideSlotToast()")
 
-    # 등록: 설정 → 컨트롤러. 현재 값과 진행 상태를 보임
+    # 등록: 설정 → 스위치 연결. 현재 값과 진행 상태를 보임
     status(False, True)
     page.click("#settingsBtn")
-    page.click("[data-page=pageController]")
+    page.click("[data-page=pageSeats]")
     assert page.text_content("#wakeRegVal") == "Not registered"
     page.evaluate("window.__sent.length = 0")
     page.click("#wakeRegBtn")
@@ -580,11 +581,11 @@ def test_wake_button_shows_first_when_asleep_and_registers(browser, base):
 
 @pytest.mark.parametrize("size", [(390, 844), (844, 390)])
 def test_wake_help_opens_and_closes_by_click_and_keyboard(browser, base, size):
-    """설정 → 컨트롤러의 ! 버튼이 깨우기 등록 방법(그림 · 단계)을 열고 닫음. 키보드로도 되고, 닫으면 초점이 ! 버튼으로 돌아오며 등록은 시작하지 않음."""
+    """설정 → 스위치 연결의 ! 버튼이 깨우기 등록 방법(그림 · 단계)을 열고 닫음. 키보드로도 되고, 닫으면 초점이 ! 버튼으로 돌아오며 등록은 시작하지 않음."""
     ctx, page = _open(browser, base, INIT + FAKE_NET, viewport={"width": size[0], "height": size[1]}, locale="en-US")
     page.wait_for_timeout(300)
     page.click("#settingsBtn")
-    page.click("[data-page=pageController]")
+    page.click("[data-page=pageSeats]")
     assert page.get_attribute("#wakeHelpBtn", "aria-label") == "How to register Switch Wake"
     box = page.locator("#wakeHelpBtn").bounding_box()
     assert box["width"] >= 44 and box["height"] >= 44
@@ -641,6 +642,7 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     assert _sent_buttons(page, lambda: _pad_tap(page, 2)) == {("Y",)}
 
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     assert page.locator("#remapSum").inner_text() == "기본값"
     page.click('[data-page="pageRemap"]')
     row_x = page.locator('[data-remap="X"]')
@@ -689,6 +691,7 @@ def test_button_remap_keyboard_and_gamepad(browser, base):
     assert stored == ["remap:kbd", "remap:pad:Fake Xbox Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)"]
 
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     page.click('[data-page="pageRemap"]')
     page.click("#remapReset")
     page.click("#settingsBack")
