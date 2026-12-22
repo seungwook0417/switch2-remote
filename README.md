@@ -32,7 +32,7 @@ A Switch is a handheld, but there is only one of it. Docked at home, it can be p
 
 | Play in a browser | Play in the Moonlight app |
 |---|---|
-| Open `http://<server-ip>:8080` and press **Start**. | Add the server in [Moonlight](https://moonlight-stream.org), enter its PIN under **Settings → Moonlight Pairing**, start **Switch 2**. |
+| Open `http://<server-ip>:8080` and press **Start**. | Add the server in [Moonlight](https://moonlight-stream.org), enter its PIN under **Settings → Share links · Moonlight**, start **Switch 2**. |
 | Good for: no install, phones (touch controller), keyboard, HD rumble, watch and seat links for friends. | Good for: a native app on a PC, TV, phone, or handheld, played with a physical gamepad. |
 | Always on. | Off until you add one line to `.env` ([Play with Moonlight](#play-with-moonlight)). |
 
@@ -66,9 +66,9 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 
 | Stats overlay | Settings | Phone (portrait) |
 |---|---|---|
-| <img src="docs/images/stats-overlay.webp" alt="Stats overlay at the top left showing resolution, frame rate, bitrate, delays, packet loss, and input round-trip time" width="320"> | <img src="docs/images/settings-home.webp" alt="Settings home in two columns: quality preset, stats overlay, controller only, and reconnect on the left, the list of sections with current values on the right" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="Phone in portrait: video at the top, status line and buttons below it, and the on-screen controller underneath" width="150"> |
+| <img src="docs/images/stats-overlay.webp" alt="Stats overlay at the top left showing resolution, frame rate, bitrate, delays, packet loss, and input round-trip time" width="320"> | <img src="docs/images/settings-home.webp" alt="Settings first screen in two columns: quality, auto quality, video off, and reconnect on the left, four groups on the right" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="Phone in portrait: video at the top, status line and buttons below it, and the on-screen controller underneath" width="150"> |
 
-More views (foldable, controller only, section screens) are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki). The UI is shown in English; Korean is also available.
+More views (foldable, controller only, settings group screens) are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki). The UI is shown in English; Korean is also available.
 
 ## What you need
 
@@ -111,7 +111,7 @@ Then, the first time only:
 
 If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and the GPU: `docker compose down && docker compose run --rm nxbt check`.
 
-To pair again later, use **Settings → Controller → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.7.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
+To pair again later, use **Settings → Switch connection → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.7.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
 Every step with pictures: [Installation on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/Installation#install-with-the-prebuilt-images).
 
@@ -134,7 +134,7 @@ The step-by-step guides are on the [Wiki](https://github.com/seungwook0417/switc
 - [Troubleshooting](docs/troubleshooting.md) and [Measuring latency](docs/latency.md)
 - [Architecture](docs/architecture.md): services, NXBT patches, file layout
 
-The gear button opens settings. The first screen holds what you change most (quality preset, auto quality, stats overlay, controller only, reconnect now). **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen, each marked OK, Check, or Fail.
+The gear button opens settings. The first screen holds what you change most (quality, auto quality, video off) and the language, and while a seat is lost it shows a button that reconnects it. The rest is in four groups: Seats & Switch connection, Controls, Video & sound, and Share links · Moonlight. **Diagnostics** shows the capture device, Bluetooth adapter, Switch connection, encoder, video stream, input path, and access method on one screen, each marked OK, Check, or Fail.
 
 Every screen, step by step: [User Guide on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide).
 
@@ -155,7 +155,7 @@ When the Switch 2 is asleep, the page shows a **Wake Switch** button in the midd
 <img src="docs/images/wake-help.webp" alt="The in-page help for Register Switch Wake: what you need, a drawing of the three steps (console asleep, press Register Switch Wake, press the HOME Button within 30 seconds), and what to do when it does not work" width="300" align="right">
 
 1. Put the Switch 2 to sleep.
-2. On the page, open **Settings → Controller** and press **Register Switch Wake**. The **!** button next to it shows these steps with a drawing.
+2. On the page, open **Settings → Switch connection** and press **Register Switch Wake**. The **!** button next to it shows these steps with a drawing.
 3. Within 30 seconds, press the HOME Button on that controller. The console turns on, and the row changes from **Not registered** to **Registered**.
 
 The signal is saved in the `bt` volume, so it survives restarts and works from every device that opens the page. To use a different controller, register again.
@@ -194,11 +194,11 @@ More on HTTPS and playing away from home: [Installation on the Wiki](https://git
 
 The [Moonlight](https://moonlight-stream.org) apps can connect too. It is optional, and the browser keeps working next to it.
 
-<p align="center"><img src="docs/images/wiki/fig-moonlight-pair.svg" alt="Add the server in the Moonlight app, which shows a 4-digit PIN. Type that PIN into the waiting request under Settings, Moonlight Pairing in the web app and press Pair. Then start the app Switch 2." width="820"></p>
+<p align="center"><img src="docs/images/wiki/fig-moonlight-pair.svg" alt="Add the server in the Moonlight app, which shows a 4-digit PIN. Type that PIN into the waiting request under Settings, Share links · Moonlight in the web app and press Pair. Then start the app Switch 2." width="820"></p>
 
 1. **Turn it on.** Uncomment `COMPOSE_PROFILES=moonlight` in `.env` and run `docker compose up -d`. Set `TOKEN` too: without it, anyone who can open the web app can pair a device.
 2. **Add the server in Moonlight.** On the same LAN it shows up as **Switch 2**; otherwise type the server's address. Moonlight shows a 4-digit PIN.
-3. **Enter the PIN** in the web app under **Settings → Moonlight Pairing** and press **Pair**.
+3. **Enter the PIN** in the web app under **Settings → Share links · Moonlight** and press **Pair**.
 4. **Start the app Switch 2** in Moonlight and press a button on the gamepad. Controller 1 takes the first free seat, controller 2 the next, and each keeps its seat when it reconnects.
 
 Use it on your LAN or over Tailscale only, and do not forward its ports on your router. Compared with the browser: rumble is two-motor instead of HD rumble, Moonlight's own overlay replaces our touch controller, and devices pair with a PIN instead of opening a link.
@@ -221,7 +221,7 @@ Video is a 20-second average while only receiving video. Input is half the media
 - **Not sure what is wrong**: open **Settings → Diagnostics**. Each failing line shows a one-line fix, and **Copy Diagnostics** gives you text for a bug report.
 - **No picture**: plug the capture card into a USB 3 port and check `VIDEO_DEVICE` / `AUDIO_DEVICE`.
 - **Gamepad not detected**: open the page over HTTPS and press a button on the gamepad to wake it.
-- **Switch does not see the controller**: open **Change Grip/Order** on the Switch, then **Settings → Controller → Re-pair**.
+- **Switch does not see the controller**: open **Change Grip/Order** on the Switch, then **Settings → Switch connection → Re-pair**.
 - **Do not run "Update Controllers"** on the Switch while this controller is connected. It stalls at 0%.
 
 - **Moonlight does not find the server, or pairing does not finish**: see [If it does not work](docs/configuration.md#if-it-does-not-work).

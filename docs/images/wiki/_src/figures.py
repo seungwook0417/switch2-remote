@@ -295,8 +295,8 @@ def fig_pairing(lang):
     f.flow(f"M{cols[0]+364} 180H{cols[1]-4}", "h", animate=False)
     f.flow(f"M{cols[1]+364} 180H{cols[2]-4}", "h", animate=False)
     f.rect(40, 352, 1120, 76, "tint", 12)
-    f.lines(64, 384, [t("Later restarts reconnect by themselves. To pair again: open Change Grip/Order, then Settings → Controller → Re-pair,",
-                        "다시 시작하면 저절로 다시 붙습니다. 다시 페어링하려면 잡는 방법/순서 변경을 열고 설정 → 컨트롤러 → 다시 페어링,"),
+    f.lines(64, 384, [t("Later restarts reconnect by themselves. To pair again: open Change Grip/Order, then Settings → Switch connection → Re-pair,",
+                        "다시 시작하면 저절로 다시 붙습니다. 다시 페어링하려면 잡는 방법/순서 변경을 열고 설정 → 스위치 연결 → 다시 페어링,"),
                       t("or run PAIR=1 docker compose up -d once. Do not run Update Controllers on the Switch.",
                         "또는 PAIR=1 docker compose up -d를 한 번 실행. Switch에서 컨트롤러 업데이트는 하지 마세요.")], "", 17, 26)
     return f
@@ -379,8 +379,8 @@ def fig_playscreen(lang):
 
 def fig_touch(lang):
     f = Fig("touch-controller", 1200, 400, lang, f_t(lang, "On-screen controller gestures", "화면 컨트롤러 조작"),
-            f_t(lang, "Slide a finger across the D-pad for eight directions, drag a stick, press several buttons at once, and hold Shake. Size and opacity are under Settings, On-screen controller.",
-                "D-pad는 손가락을 밀어 8방향, 스틱은 끌기, 버튼은 여러 개를 동시에, 흔들기는 누르고 있기. 크기와 불투명도는 설정 → 화면 컨트롤러에서 바꿉니다."))
+            f_t(lang, "Slide a finger across the D-pad for eight directions, drag a stick, press several buttons at once, and hold Shake. Size and opacity are under Settings, Controls, On-screen controller.",
+                "D-pad는 손가락을 밀어 8방향, 스틱은 끌기, 버튼은 여러 개를 동시에, 흔들기는 누르고 있기. 크기와 불투명도는 설정 → 조작 → 화면 컨트롤러에서 바꿉니다."))
     t = f.t
     f.css.append("@keyframes slide{0%,10%{transform:translate(0,-34px)}30%{transform:translate(34px,0)}55%{transform:translate(0,34px)}80%,100%{transform:translate(-34px,0)}}"
                  "@keyframes drag{0%,15%{transform:translate(0,0)}40%{transform:translate(26px,-18px)}65%{transform:translate(-22px,20px)}90%,100%{transform:translate(0,0)}}"
@@ -414,8 +414,8 @@ def fig_touch(lang):
             f.add(f'<g class="sh"><rect x="{cx-14}" y="{cy+46}" width="28" height="48" rx="6" class="dev"/></g>')
         f.text(cx, 252, a, "c b", 18)
         f.text(cx, 276, b, "c mut", 16)
-    f.lines(30, 340, [t("Settings → On-screen controller: button size 70–140% (default 100%), opacity 20–100% (default 60%).",
-                        "설정 → 화면 컨트롤러: 버튼 크기 70–140% (기본 100%), 불투명도 20–100% (기본 60%)."),
+    f.lines(30, 340, [t("Settings → Controls → On-screen controller: button size 70–140% (default 100%), opacity 20–100% (default 60%).",
+                        "설정 → 조작 → 화면 컨트롤러: 버튼 크기 70–140% (기본 100%), 불투명도 20–100% (기본 60%)."),
                       t("It shows by itself on touch screens without a gamepad, and hides when a gamepad connects.",
                         "패드가 없는 터치 화면에서 저절로 나오고, 패드를 연결하면 숨습니다.")], "", 17, 28)
     return f
@@ -481,8 +481,8 @@ def fig_keyboard(lang):
         x += 44 + tw(s, 16)
     f.lines(30, 384, [t("Shift+F or Alt+Enter toggles fullscreen. Keys are ignored while a dialog or text field has focus, or with Ctrl, Alt, or Meta held.",
                         "Shift+F나 Alt+Enter로 전체 화면. 대화 상자·입력란에 초점이 있거나 Ctrl·Alt·Meta를 누르고 있으면 무시합니다."),
-                      t("Settings → Button remapping changes any button key; sticks, M, and the brackets stay fixed.",
-                        "설정 → 버튼 재지정으로 버튼 키를 바꿀 수 있습니다. 스틱 키, M, 대괄호는 고정입니다.")], "mut", 16, 26)
+                      t("Settings → Controls → Button remapping changes any button key; sticks, M, and the brackets stay fixed.",
+                        "설정 → 조작 → 버튼 재지정으로 버튼 키를 바꿀 수 있습니다. 스틱 키, M, 대괄호는 고정입니다.")], "mut", 16, 26)
     return f
 
 
@@ -558,7 +558,7 @@ def fig_rumble(lang):
         f.text(714, 144 + i * 30, a, "mut", 16)
         f.text(830, 144 + i * 30, b, "b", 16)
     f.text(714, 260, t("Tilt control (HTTPS)", "기울여 조작 (HTTPS)"), "b", 18)
-    f.lines(714, 290, [t("Settings → Motion → Tilt device to control.", "설정 → 모션 → 기기 기울여 조작."), t("Calibrate zero sets the angle you hold as level.", "영점 맞추기는 지금 각도를 수평으로."), t("A gamepad's own gyro cannot be read.", "패드 자체 자이로는 못 읽습니다.")], "", 15, 24)
+    f.lines(714, 290, [t("Settings → Controls → Motion → Tilt device to control.", "설정 → 조작 → 모션 → 기기 기울여 조작."), t("Calibrate zero sets the angle you hold as level.", "영점 맞추기는 지금 각도를 수평으로."), t("A gamepad's own gyro cannot be read.", "패드 자체 자이로는 못 읽습니다.")], "", 15, 24)
     f.add('<g class="tl"><rect x="1010" y="120" width="120" height="66" rx="14" class="dev"/></g>')
     f.text(1070, 222, t("tilt", "기울이기"), "c mut", 15)
     return f
@@ -586,7 +586,7 @@ def fig_quality(lang):
     f.add(f'<rect x="620" y="{Y0+5*dy-10}" width="260" height="40" rx="8" class="cok" opacity=".14"/>')
     f.text(750, Y0 + 5 * dy + 16, t("60 s stable → one step up", "60초 안정 → 한 단계 올림"), "c cok b", 15)
     f.text(750, Y0 + 5 * dy + 42, t("never above the preset you picked", "고른 프리셋보다 높이지 않음"), "c mut", 15)
-    f.text(1160, 30, t("Settings home → Auto quality (on by default). With a GPU encoder, each device on its own", "설정 홈 → 자동 화질 조절 (기본 켜짐). GPU 인코더에서는 기기마다 따로"), "r mut", 16)
+    f.text(1160, 30, t("Settings → Auto quality (on by default). With a GPU encoder, each device on its own", "설정 → 자동 화질 (기본 켜짐). GPU 인코더에서는 기기마다 따로"), "r mut", 16)
     return f
 
 
@@ -624,13 +624,13 @@ def fig_latency(lang):
 
 def fig_wake(lang):
     f = Fig("wake", 1200, 470, lang, f_t(lang, "Register once, then wake from the page", "한 번 등록하고 페이지에서 깨우기"),
-            f_t(lang, "Register once: put the Switch 2 to sleep, press Register Switch Wake in Settings, Controller, and within 30 seconds press HOME on a Switch 2 controller registered on that console. Then the Wake Switch button turns the console on and the controller reconnects, usually within 10 seconds.",
-                "한 번 등록: Switch 2를 절전으로 두고, 설정 → 컨트롤러에서 스위치 깨우기 등록을 누르고, 30초 안에 그 본체에 등록된 Switch 2 컨트롤러의 HOME을 누릅니다. 그 뒤 스위치 깨우기 버튼이 본체를 켜고 컨트롤러가 보통 10초 안에 다시 붙습니다."))
+            f_t(lang, "Register once: put the Switch 2 to sleep, press Register Switch Wake in Settings, Switch connection, and within 30 seconds press HOME on a Switch 2 controller registered on that console. Then the Wake Switch button turns the console on and the controller reconnects, usually within 10 seconds.",
+                "한 번 등록: Switch 2를 절전으로 두고, 설정 → 스위치 연결에서 스위치 깨우기 등록을 누르고, 30초 안에 그 본체에 등록된 Switch 2 컨트롤러의 HOME을 누릅니다. 그 뒤 스위치 깨우기 버튼이 본체를 켜고 컨트롤러가 보통 10초 안에 다시 붙습니다."))
     t = f.t
     f.steps_css(6, 1.5)
     f.text(30, 50, t("Register once", "한 번 등록"), "b", 22)
     reg = [(t("Put the Switch 2 to sleep", "Switch 2를 절전으로"), ""),
-           (t("Settings → Controller", "설정 → 컨트롤러"), t("Register Switch Wake", "스위치 깨우기 등록")),
+           (t("Settings → Switch connection", "설정 → 스위치 연결"), t("Register Switch Wake", "스위치 깨우기 등록")),
            (t("Within 30 s press HOME", "30초 안에 HOME"), t("on a Switch 2 controller", "Switch 2 컨트롤러에서"))]
     for i, (a, b) in enumerate(reg):
         x = 30 + i * 384
@@ -673,20 +673,20 @@ def fig_wake(lang):
 
 def fig_links(lang):
     f = Fig("share-links", 1200, 450, lang, f_t(lang, "Links for friends", "친구용 링크"),
-            f_t(lang, "With TOKEN set, the admin creates a Watch link or a Play Seat link under Settings, Share Links. The server checks the role on every request: a watcher gets video and sound only, a seat player controls one seat, and neither can change settings. Deleting a link disconnects everyone on it.",
-                "TOKEN이 있으면 관리자가 설정 → 링크 공유에서 관전 링크나 자리 조작 링크를 만듭니다. 서버가 요청마다 권한을 확인해 관전자는 영상·소리만, 자리 링크는 그 자리만 조작하고, 둘 다 설정은 못 바꿉니다. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다."))
+            f_t(lang, "With TOKEN set, the admin creates a Watch link or a Play 2P link under Settings, Share links · Moonlight. The server checks the role on every request: a watcher gets video and sound only, a seat player controls one seat, and neither can change settings. Deleting a link disconnects everyone on it.",
+                "TOKEN이 있으면 관리자가 설정 → 링크 공유 · Moonlight에서 관전 링크나 2P 조작 링크를 만듭니다. 서버가 요청마다 권한을 확인해 관전자는 영상·소리만, 자리 링크는 그 자리만 조작하고, 둘 다 설정은 못 바꿉니다. 링크를 지우면 그 링크로 들어온 모두가 끊깁니다."))
     t = f.t
     f.rect(30, 40, 300, 300, "node")
     f.text(54, 80, t("You (admin)", "나 (관리자)"), "b", 20)
     f.text(54, 108, "?k=<TOKEN>", "m mut", 15)
     f.phone(54, 130, 150, 84, "dark")
-    f.lines(54, 250, [t("Settings → Share Links", "설정 → 링크 공유"), t("Create · Copy · Delete", "만들기 · 복사 · 지우기")], "", 16, 26)
+    f.lines(54, 250, [t("Settings → Share links · Moonlight", "설정 → 링크 공유 · Moonlight"), t("Create · Copy · Delete", "만들기 · 복사 · 지우기")], "", 14, 26)
     f.flow("M334 190H430", "h")
     f.server(434, 110, 250, 170, t("Server", "서버"), [t("checks the role", "권한을 확인"), t("on every request", "요청마다"), t("links in /config/links", "/config/links에 저장")])
     f.flow("M688 160C740 160 740 110 790 110", "v")
     f.flow("M688 230C740 230 740 290 790 290", "i")
     for y, title, sub, oks in ((50, t("Watch link", "관전 링크"), t("friend A", "친구 A"), [(t("video, sound", "영상·소리"), 1), (t("input", "입력"), 0), (t("settings", "설정"), 0)]),
-                               (220, t("Play Seat 2 link", "자리 2 조작 링크"), t("friend B", "친구 B"), [(t("video, sound", "영상·소리"), 1), (t("seat 2 input", "자리 2 입력"), 1), (t("settings", "설정"), 0)])):
+                               (220, t("Play 2P link", "2P 조작 링크"), t("friend B", "친구 B"), [(t("video, sound", "영상·소리"), 1), (t("seat 2 input", "자리 2 입력"), 1), (t("settings", "설정"), 0)])):
         f.rect(794, y, 376, 140, "node")
         f.text(818, y + 36, title, "b", 19)
         f.text(1150, y + 36, sub, "r mut", 15)
@@ -724,8 +724,8 @@ def fig_seats(lang):
         f.add(f'<path d="M728 {y+24}Q860 {y+24} 900 {210}" class="ln li dash" style="stroke-width:2.2"/>')
     f.console(900, 150, 220)
     f.text(1010, 340, "Switch 2", "c b", 18)
-    f.lines(30, 410, [t("Experimental, tested with one adapter. One device taking turns: the 1P–4P bar, [ and ] on the keyboard, or − + left stick click + L / R.",
-                        "실험적, 어댑터 하나로만 확인. 기기 하나로 번갈아: 1P–4P 바, 키보드 [ ], 패드 − + 왼쪽 스틱 누르기 + L / R.")], "mut", 15)
+    f.lines(30, 410, [t("Experimental, tested with 4 adapters. One device taking turns: the 1P–4P bar, [ and ] on the keyboard, or hold − and press L / R.",
+                        "실험적, 어댑터 4개로 확인. 기기 하나로 번갈아: 1P–4P 바, 키보드 [ ], 패드 − 누른 채 L / R.")], "mut", 15)
     return f
 
 
@@ -771,8 +771,8 @@ def fig_multipad(lang):
     f.flow("M896 237H1030", "r")
     seat(1040, 220, 2)
     f.text(963, 226, t("2P rumbles", "2P 가 울림"), "c cr", 14)
-    f.lines(834, 290, [t("Off by default. Settings → Slots →", "기본은 꺼짐. 설정 → 자리 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14)
-    f.lines(834, 338, [t("Moves only while the gamepad is idle and", "패드를 쉬는 동안, 다른 자리 하나만"), t("only one other seat rumbles.", "울릴 때만 넘어갑니다.")], "mut", 14)
+    f.lines(834, 278, [t("Off by default.", "기본은 꺼짐."), t("Settings → Seats & Switch connection →", "설정 → 자리 · 스위치 연결 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14, 19)
+    f.lines(834, 344, [t("Moves only while the gamepad is idle and", "패드를 쉬는 동안, 다른 자리 하나만"), t("only one other seat rumbles.", "울릴 때만 넘어갑니다.")], "mut", 14, 19)
     f.lines(30, 420, [t("One Bluetooth adapter on the server per seat. iPad Safari has no gamepad rumble: use the Moonlight app there.",
                         "자리마다 서버의 블루투스 어댑터 하나. iPad Safari 는 패드 진동이 없습니다: iPad 에서는 Moonlight 앱을 쓰세요."),
                       t("Browser: press a gamepad button on the start screen (Chrome, Edge); other browsers need one tap. Moonlight: no tap.",
@@ -799,8 +799,8 @@ def fig_types(lang):
         f.text(x + 120, 84, "SL", "c b chi", 15)
         f.text(x + 220, 84, "SR", "c b chi", 15)
         f.text(x + 180, 254, name, "c b", 18)
-    f.lines(30, 322, [t("Settings → Controller → Controller type. The seat then waits for registration: open Change Grip/Order on the Switch and press L + R.",
-                        "설정 → 컨트롤러 → 컨트롤러 종류. 그 자리가 등록을 기다리면 Switch에서 잡는 방법/순서 변경을 열고 L + R."),
+    f.lines(30, 322, [t("Settings → Switch connection → Controller type. The seat then waits for registration: open Change Grip/Order on the Switch and press L + R.",
+                        "설정 → 스위치 연결 → 컨트롤러 종류. 그 자리가 등록을 기다리면 Switch에서 잡는 방법/순서 변경을 열고 L + R."),
                       t("Sideways: L, ZL → SL and R, ZR → SR. Buttons the Joy-Con lacks are ignored. Input stays screen-relative.",
                         "옆으로: L·ZL → SL, R·ZR → SR. 조이콘에 없는 버튼은 무시. 입력은 화면 기준 그대로.")], "mut", 16, 26)
     return f
@@ -819,7 +819,7 @@ def fig_trouble(lang):
         (t("Switch does not see the controller", "Switch가 컨트롤러를 못 찾음"), t("Change Grip/Order → Re-pair → L + R; adapter closer", "잡는 방법/순서 변경 → 다시 페어링 → L + R; 어댑터를 가까이")),
         (t("Gamepad not detected", "패드가 안 잡힘"), t("Open over HTTPS, then press a button on the pad", "HTTPS로 열고 패드 버튼 누르기")),
         (t("Input shows WS, not UDP", "입력이 UDP가 아니라 WS"), t("Allow UDP between client and host; it still works", "클라이언트·호스트 사이 UDP 허용; 그래도 동작함")),
-        (t("Sound slightly out of sync", "소리가 조금 어긋남"), t("Latency & stutter → turn off Disable A/V sync", "지연 · 끊김 → 소리 동기화 끄기 해제")),
+        (t("Sound slightly out of sync", "소리가 조금 어긋남"), t("Video & sound → turn on Keep sound and video in sync", "영상 · 소리 → 소리와 화면 맞추기 켜기")),
         (t("nxbt check fails while running", "실행 중 nxbt check 실패"), t("docker compose down, then run the check", "docker compose down 뒤 점검")),
     ]
     for i, (q, a) in enumerate(rows):
@@ -836,20 +836,20 @@ def fig_trouble(lang):
 
 def fig_moonlight(lang):
     f = Fig("moonlight", 1200, 480, lang, f_t(lang, "Connect with Moonlight", "Moonlight로 연결"),
-            f_t(lang, "Four steps: turn on the compose profile moonlight, add the host in the Moonlight app, which shows a 4-digit PIN, enter the PIN in Settings, Moonlight Pairing, then start the app Switch 2. Below, the path: the Moonlight app sends gamepad input to wolf, moonlight-bridge passes it to nxbt, and nxbt sends it to the Switch 2 over Bluetooth. Video and sound go from the encoder through wolf to the Moonlight app.",
-                "네 단계: compose 프로필 moonlight를 켜고, Moonlight 앱에서 호스트를 추가하면 PIN 4자리가 나오고, 설정 → Moonlight 페어링에 PIN을 넣은 뒤, 앱 Switch 2를 시작합니다. 아래는 경로: Moonlight 앱이 패드 입력을 wolf로 보내고, moonlight-bridge가 nxbt로 넘기고, nxbt가 블루투스로 Switch 2에 보냅니다. 영상과 소리는 인코더에서 wolf를 거쳐 Moonlight 앱으로 갑니다."))
+            f_t(lang, "Four steps: turn on the compose profile moonlight, add the host in the Moonlight app, which shows a 4-digit PIN, enter the PIN in Settings, Share links · Moonlight, then start the app Switch 2. Below, the path: the Moonlight app sends gamepad input to wolf, moonlight-bridge passes it to nxbt, and nxbt sends it to the Switch 2 over Bluetooth. Video and sound go from the encoder through wolf to the Moonlight app.",
+                "네 단계: compose 프로필 moonlight를 켜고, Moonlight 앱에서 호스트를 추가하면 PIN 4자리가 나오고, 설정 → 링크 공유 · Moonlight에 PIN을 넣은 뒤, 앱 Switch 2를 시작합니다. 아래는 경로: Moonlight 앱이 패드 입력을 wolf로 보내고, moonlight-bridge가 nxbt로 넘기고, nxbt가 블루투스로 Switch 2에 보냅니다. 영상과 소리는 인코더에서 wolf를 거쳐 Moonlight 앱으로 갑니다."))
     t = f.t
     f.steps_css(4, 1.6)
     steps = [(t("Turn on the profile", "프로필 켜기"), "COMPOSE_PROFILES=moonlight", True),
              (t("Add the host", "호스트 추가"), t("Moonlight shows a 4-digit PIN", "Moonlight에 PIN 4자리가 나옴"), False),
-             (t("Enter the PIN", "PIN 넣기"), t("Settings → Moonlight Pairing", "설정 → Moonlight 페어링"), False),
+             (t("Enter the PIN", "PIN 넣기"), t("Settings → Share links · Moonlight", "설정 → 링크 공유 · Moonlight"), False),
              (t("Start “Switch 2”", "“Switch 2” 시작"), t("with a gamepad plugged in", "패드를 연결한 채로"), False)]
     for i, (a, b, mono) in enumerate(steps):
         x = 30 + i * 288
         f.rect(x, 30, 276, 110, f"node st{i}")
         f.num(x + 32, 66, i + 1)
         f.text(x + 60, 72, a, "b", 17)
-        f.text(x + 22, 114, b, "mut m" if mono else "mut", 15 if mono else 16)
+        f.text(x + 22, 114, b, "mut m" if mono else "mut", 15 if mono else (13 if i == 2 and lang == "en" else 16))
         if i < 3:
             f.flow(f"M{x+278} 85H{x+286}", "h", animate=False, marker=False)
     f.text(30, 190, t("What runs", "동작 경로"), "b", 22)
@@ -922,8 +922,8 @@ def fig_twoways(lang):
 
 def fig_mlpair(lang):
     f = Fig("moonlight-pair", 1200, 400, lang, f_t(lang, "Pair a Moonlight device with a PIN", "Moonlight 기기를 PIN으로 페어링"),
-            f_t(lang, "Three steps. One: add the server in the Moonlight app, and it shows a 4-digit PIN. Two: in the web app open Settings, Moonlight Pairing, type that PIN into the waiting request and press Pair. Three: Moonlight moves on, the device is in the paired list, and you start the app Switch 2.",
-                "세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch 2를 시작합니다."))
+            f_t(lang, "Three steps. One: add the server in the Moonlight app, and it shows a 4-digit PIN. Two: in the web app open Settings, Share links · Moonlight, type that PIN into the waiting request and press Pair. Three: Moonlight moves on, the device is in the paired list, and you start the app Switch 2.",
+                "세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → 링크 공유 · Moonlight에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch 2를 시작합니다."))
     t = f.t
     f.steps_css(3, 2.4)
     # the four digits appear one by one in step 2, then the check in step 3
@@ -931,7 +931,7 @@ def fig_mlpair(lang):
         a = 34 + i * 6
         f.css.append(f"@keyframes ty{i}{{0%,{a}%{{opacity:0}}{a+1}%,96%{{opacity:1}}100%{{opacity:0}}}}.ty{i}{{animation:ty{i} 7.2s linear infinite}}")
     heads = [(t("In the Moonlight app", "Moonlight 앱에서"), t("add the server", "서버를 추가")),
-             (t("In the web app", "웹 앱에서"), t("Settings → Moonlight Pairing", "설정 → Moonlight 페어링")),
+             (t("In the web app", "웹 앱에서"), t("Settings → Share links · Moonlight", "설정 → 링크 공유 · Moonlight")),
              (t("Paired", "페어링 끝"), t("start the app “Switch 2”", "앱 “Switch 2” 시작"))]
     for i, (a, b) in enumerate(heads):
         x = 30 + i * 390
