@@ -129,11 +129,12 @@ def test_seat_cards_show_the_reason(browser, base):
     ctx.close()
 
 
+@pytest.mark.parametrize("state", ["initializing", "reconnecting"])  # 차례를 기다림 · 스위치를 부름
 @pytest.mark.parametrize("lang, connecting, pairing", [("en-US", "Connecting", "Waiting to pair"), ("ko-KR", "연결 중", "페어링 대기")])
-def test_registered_seat_waiting_for_its_turn_is_not_pairing(browser, base, lang, connecting, pairing):
-    """서버가 자리를 하나씩 다시 잇는 동안 차례를 기다리는 자리는 연결 중. 페어링 대기는 정말 등록을 기다리는 자리만, 색은 둘 다 같음."""
+def test_registered_seat_being_reconnected_says_connecting(browser, base, lang, connecting, pairing, state):
+    """서버가 자리를 하나씩 다시 잇는 동안 차례를 기다리거나 부르는 자리는 연결 중. 페어링 대기는 정말 등록을 기다리는 자리만, 색은 둘 다 같음."""
     ctx, page = _page(browser, base, lang)
-    turn = {**SLOT, "state": "initializing"}
+    turn = {**SLOT, "state": state}
     _show(page, UP, turn, {**SLOT, "pairing": True}, {**turn, "pairing": True})
     for sel in ("#seatPickGrid .slot-badge", "#seatLines .slot-badge", "#slotCards .slot-badge"):
         seen = page.evaluate("(sel) => [...document.querySelectorAll(sel)].map((b) => [b.className, b.textContent])", sel)

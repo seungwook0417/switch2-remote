@@ -202,7 +202,8 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
     pairing, waiting, usb = {**SLOT, "pairing": True}, SLOT, {**SLOT, "state": "disconnected", "mode": "usb"}
     for slots, text, button in (([UP, UP, SILENT, UP], "3P 끊김", "3P 다시 연결"), ([UP, SILENT, other, UP], "자리 2개 끊김", "끊긴 자리 2개 다시 연결"),
                                 ([UP, UP, REFUSED, UP], "3P 연결 거절", "3P 다시 연결"), ([UP, REFUSED, SILENT, UP], "자리 2개 끊김", "끊긴 자리 2개 다시 연결"),
-                                ([UP, pairing, waiting, usb], "페어링 · 깨우기", None), ([UP, UP, UP, UP], "페어링 · 깨우기", None)):
+                                ([UP, pairing, waiting, usb], "페어링 · 깨우기", None), ([UP, UP, UP, UP], "페어링 · 깨우기", None),
+                                ([UP, UP, {**SLOT, "state": "reconnecting"}, UP], "페어링 · 깨우기", None)):  # 처음 부르는 중: 아직 끊김이 아님
         page.evaluate(STATUS, {**page.st, "slots": slots})
         assert page.inner_text("#seatsSum") == text
         assert (page.inner_text("#reconnectBtn") if page.is_visible("#reconnectBtn") else None) == button, text
