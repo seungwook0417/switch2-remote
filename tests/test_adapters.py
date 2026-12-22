@@ -277,6 +277,52 @@ def test_seats_reconnect_in_order_after_restart_and_mass_disconnect(host, monkey
     _run_pump(monkeypatch, steps)
 
 
+def _drop_all(host):
+    for slot in server.slots:
+        host.fake.state[slot.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+
+
+def test_first_seat_keeps_its_turn_when_an_awake_switch_misses_one_call(host, monkeypatch):
+    """실기에서 본 일: 넷을 한꺼번에 끊은 직후 1P 의 첫 시도만 EHOSTDOWN."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        await switch.play(advance, 12)
+        switch.players, switch.silent = [], {0}
+        first = server.slots[0].idx
+        _drop_all(host)
+        while server.slots[0].idx in (first, None) or server.slots[0].idx in switch.calls:
+            await switch.play(advance, 0.25)
+        await advance(0)
+        assert server.slots[0].fail["errno"] == "EHOSTDOWN"
+        switch.silent = set()
+        await switch.play(advance, 13)
+        assert switch.players == [0, 1, 2, 3]
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_sleeping_switch_gets_one_extra_call_per_seat(host, monkeypatch):
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        await switch.play(advance, 12)
+        assert switch.players == [0, 1, 2, 3]
+        switch.silent = {0, 1, 2, 3}
+        made = len(host.fake.created)
+        _drop_all(host)
+        await switch.play(advance, 44)
+        assert len(host.fake.created) - made == 8, "끊긴 뒤 첫 시도와 한 번 더"
+        await switch.play(advance, 45)
+        assert len(host.fake.created) - made == 12, "그 뒤 45초 재시도에는 붙지 않음"
+
+    _run_pump(monkeypatch, steps)
+
+
 def test_seat_dropped_right_after_connecting_backs_off(host, monkeypatch):
     """조이콘만 받는 화면 등: 스위치가 받자마자 끊는 자리는 점점 드물게 다시 걸고, 그동안 다른 자리를 막지 않음."""
     switch = Switch(host, monkeypatch)

@@ -171,6 +171,7 @@ class Slot:
     quick: int = 0  # 연결이 끊긴 뒤 쓴 빠른 재시도(QUICK_RETRY_GAPS) 횟수
     due: tuple | None = None  # 재연결할 차례를 기다리는 중 (이 시각부터, 이유)
     turns: int = 0  # 끊긴 뒤 받은 차례 수: 답 없는 앞 자리가 거듭 줄을 서도 뒤 자리가 막히지 않게 적게 받은 자리부터
+    dropped: bool = False  # 연결돼 있다가 끊긴 뒤 아직 빠른 재시도를 하지 않음
     queued: list = field(default_factory=list, repr=False)  # 재생성하는 동안 사용자가 내린 명령 (끝나는 대로 실행)
     connected_at: float = float("-inf")
     flaps: int = 0  # 붙자마자(STABLE_SEC) 끊긴 일이 이어진 횟수
@@ -1382,8 +1383,9 @@ def reconnect(slot, reason, delay=0):
 
 
 def quick_left(slot, state):
-    """스위치가 답은 했으므로 곧 다시 시도할 자리."""
-    return state == "connecting" and bool(slot.fail) and slot.fail["why"] != "silent" and slot.quick < len(QUICK_RETRY_GAPS)
+    """곧 다시 시도할 자리: 스위치가 답은 했거나, 연결돼 있다가 끊긴 뒤의 첫 시도 (자리를 모두 끊은 직후의 스위치는 깨어 있어도 호출 하나를 놓침)."""
+    return (state == "connecting" and bool(slot.fail) and slot.quick < len(QUICK_RETRY_GAPS)
+            and (slot.fail["why"] != "silent" or slot.dropped))
 
 
 def my_turn(slot, now):
@@ -1702,6 +1704,7 @@ async def pump():
                     if slot.was_connected:
                         slot.connected_at = now
                     else:
+                        slot.dropped = s == "crashed"  # 스위치가 끊으면 nxbt 는 늘 crashed 를 거침
                         slot.flaps = slot.flaps + 1 if now - slot.connected_at < STABLE_SEC else 0
                     print(f"slot {slot.slot_id} ({slot.hci}) {'연결됨' if slot.was_connected else '연결 끊김'}", flush=True)
                 if (slot.idx, s) != slot.seen:  # nx.state 는 읽을 때마다 프로세스 사이를 오가므로 바뀔 때만 이유를 읽음
@@ -1745,6 +1748,7 @@ async def pump():
                     continue
                 elif (quick_left(slot, s) and now - slot.last_seen >= QUICK_RETRY_GAPS[slot.quick]
                         and not any(o.recreating for o in slots)):
+                    slot.dropped = False
                     slot.quick += 1  # 다 쓸 때까지 다음 자리는 기다리므로(my_turn) 줄을 서지 않고 바로
                     schedule_recreate(slot, recreate_slot, slot, reason="quick-retry")
                     continue
