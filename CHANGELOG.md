@@ -10,6 +10,11 @@
 - When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback
 - With a GPU encoder, auto quality now works per device: only the device with the bad connection goes down, and only that device shows the notice. Before, the worst connection lowered the quality for everyone. Devices on a watch link are included now, for their own picture only. When it goes down and up is unchanged. The preset picked in Settings and the auto quality switch are still server-wide: the preset is the ceiling for every device, and changing either one brings every device back to it. A lowered device keeps its step when it reconnects or reloads the page within 8 minutes. For this the page keeps a random number in the browser, and the server holds it in memory only. Diagnostics shows how many devices are on each preset. With x264 or `LADDER=off` every device still changes together, as before. A page that was open during the update stays on the picked preset until you reload it
 
+### Fixed
+- With several Bluetooth adapters, a seat now stays with its adapter. Seats were given out by `hci` number, which can change on a reboot, so 1P could move to another adapter together with the wrong controller type. The server now remembers each adapter's address in its settings file (`bt` volume only, never in logs or diagnostics). An unplugged adapter keeps its seat, and the seat comes back by itself within about a minute after you plug the adapter in again. The first start after this update keeps the order of that moment, so update before you reboot the server
+- **Wake Switch** and its registration use the first seat adapter that supports extended advertising, instead of always the 1P adapter. Before, they failed when 1P was a Bluetooth 4.0 dongle
+- When the Switch answers but the reconnect fails, as often happens right after a restart, the seat tries again after 3, 6, and 12 seconds instead of waiting 45. After that, and when the Switch does not answer, the wait is as before (45 seconds, doubling up to 300)
+
 ## v0.7.1 — 2026-12-22
 
 ### Fixed

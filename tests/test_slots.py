@@ -1258,7 +1258,7 @@ def test_wake_register_status_and_rate_limit():
 
         orig = (server.asyncio.create_subprocess_exec, server._hci, server.send_wake, server.WAKE_SCAN_SEC)
         server.asyncio.create_subprocess_exec = _spawn
-        server._hci = lambda hci, args: hci_calls.append(args[1] + ":" + args[2])
+        server._hci = lambda hci, args: hci_calls.append(":".join(args[1:3])) or ["FF"] * 8  # 응답: 모든 LE 기능 지원
         try:
             # 광고가 안 오면 시간 초과: 검색을 끄고 아무것도 저장하지 않음
             server.WAKE_SCAN_SEC = 0.05
