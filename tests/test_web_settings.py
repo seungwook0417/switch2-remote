@@ -1,0 +1,395 @@
+"""설정 창의 묶음 배치: 첫 화면 → 묶음 → 하위 화면, 옛 설정 창의 조작이 모두 남아 있는지, 역할 · 언어 · 화면 크기별 모양 (가짜 게임패드 · 가짜 전송로)."""
+import json
+import re
+
+import pytest
+
+from test_web import DIAG_OK, FAKE_NET, INIT, STATUS, WEB, base, browser  # noqa: F401 (base · browser 는 픽스처)
+from test_web_fail_reason import REFUSED, SILENT, SLOT, UP
+from test_web_seats import FAKE_PADS, _seat_of_press
+
+PAD = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)"
+RAW = "(m) => ws.onmessage({ data: JSON.stringify(m) })"  # Moonlight 응답은 상태 없이 옴
+LINKS = [{"k": "w" * 18 + "AAAA", "role": "watch"}, {"k": "s" * 18 + "BBBB", "role": "seat", "slot": 2}]
+CLIENTS = [{"id": "3194099194728284253", "ip": None}, {"id": "5494086340665792620", "ip": "192.0.2.7"}]
+REQ = {"secret": "8C0C74A1BC4C86F2", "ip": "192.0.2.9"}
+FOUR = [UP, UP, SILENT, UP]  # 3P 만 끊김
+ROLES = {"admin4": {}, "admin1": {"slots": [SILENT], "full": False}, "seat": {"role": "seat", "full": False}, "watch": {"role": "watch", "full": False}}
+SEEN = "(sel) => [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility()).map((e) => e.dataset.page || e.id)"
+
+
+def _settings(browser, base, size=(360, 800), lang="ko-KR", slots=FOUR, role="admin", full=True, extra=""):
+    """패드 2개를 꽂고 설정 첫 화면을 연 페이지. full: 링크 공유(토큰)와 Moonlight 를 켠 서버."""
+    ctx = browser.new_context(viewport={"width": size[0], "height": size[1]}, locale=lang)
+    ctx.add_init_script(INIT + FAKE_NET + FAKE_PADS + "try { localStorage.getItem('seat:default') ?? localStorage.setItem('seat:default', '0'); } catch {}" + extra)
+    page = ctx.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.route("**/diag*", lambda r: r.fulfill(json=DIAG_OK))
+    page.goto(base)
+    page.click("#start")
+    page.wait_for_timeout(100)
+    page.st = {"slots": slots, "state": slots[0]["state"], "role": role, "own": 1 if role == "seat" else 0, "wake": {"reg": False, "scan": False, "asleep": False},
+               **({"links": LINKS, "moonlight": True} if full else {})}
+    for _ in range(2):  # 서버는 매초 보냄
+        page.evaluate(STATUS, page.st)
+    for i in (0, 1):
+        page.evaluate("(i) => window.__plug(i)", i)
+    page.wait_for_timeout(100)
+    _open_settings(page)
+    return ctx, page
+
+
+def _open_settings(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+    page.evaluate(STATUS, page.st)
+    page.evaluate("settingsBtn.click()")
+    if page.st.get("moonlight"):
+        page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": CLIENTS}})
+
+
+def _go(page, path):
+    """줄(data-page)을 누르고, 접힌 칸(details)은 폄."""
+    for step in path.split():
+        if step.startswith("page"):
+            page.click(f'#settingsDlg [data-page="{step}"]')
+        else:
+            page.click(f"{step}:not([open]) > summary")
+
+
+def _sent(page):
+    """조작이 보낸 것. 늘 오가는 것(입력 · 시각 재기 · 자리 차지 · 목록 물음)은 뺌."""
+    return [m for via, d in page.evaluate("window.__sent") if via == "ws" and not {"b", "m", "ping", "net", "seat"} & (m := json.loads(d)).keys() and m != {"ml": "list"}]
+
+
+SEAT_FOLD = "pageSeats details:has(#deviceSeatSel)"
+REST = ["L", "R", "ZL", "ZR", "MINUS", "PLUS", "LS", "RS", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "HOME", "CAPTURE"]
+# 옛 설정 창(메뉴 11개)에 있던 조작: 가는 길, {누를 것: 고르거나 넣을 값 · 누를 키}, 결과.
+# 결과는 옛 창에서 같은 조작을 했을 때와 같음 — dict: 서버로 보낸 것, 짝: 이 기기에 저장한 것(키 이름을 바꾸면 쓰던 설정이 사라짐), 글자: 나타나는 것
+OPS = [
+    ("", {"#qualitySel": "720p60"}, {"quality": "720p60"}),
+    ("", {"#autoqOpt": None}, {"autoq": "off"}),
+    ("", {"#videoOffOpt": None}, ("videoOff", "1")),
+    ("", {"#reconnectBtn": None}, {"reconnect": True, "s": 2}),
+    ("pageSeats", {"#slotSources .field:nth-child(2) select": "2"}, (f"slot:{PAD}#1", "2")),
+    ("pageSeats", {"#settingsSeatHelpBtn": None}, "#seatHelpDlg"),
+    ("pageSeats", {"#turnFollowOpt": None}, ("turnFollow", "1")),
+    ("pageSeats", {"#wakeRegBtn": None}, {"wake_reg": True}),
+    ("pageSeats", {"#wakeHelpBtn": None}, "#wakeHelpDlg"),
+    ("pageSeats", {"#seatLines li:nth-child(3) button": None}, {"reconnect": True, "s": 2}),
+    (SEAT_FOLD, {"#deviceSeatSel": "2"}, ("seat:default", "2")),
+    ("pageSeats", {"#seatResetBtn": None, "#modeDlg [value=cancel]": None}, ("seat:default", "2")),  # 확인을 거침 (칸은 앞에서 편 대로)
+    ("pageSeats", {"#seatResetBtn": None, "#modeOk": None}, "#seatDlg"),
+    ("pageSeats #slotTypes", {"[data-slot-mode='1']": "joycon_l", "#modeOk": None}, {"mode": "joycon_l", "s": 1}),
+    ("pageSeats", {"[data-slot-mode='1'] + button": None, "#modeOk": None}, {"pair": True, "s": 1}),
+    ("pageControls", {"#tpLayoutBtn": None, "#tpScaleOpt": "ArrowRight"}, ("tpScale", "101")),
+    ("pageControls", {"#tpLayoutBtn": None, "#tpOpacityOpt": "ArrowRight"}, ("tpOpacity", "61")),
+    ("pageControls", {"#tpLayoutBtn": None, "#tpLayoutBack": None}, "#swapAbOpt"),
+    ("pageControls", {"#deadzoneBtn": None, "#deadzoneOpt": "ArrowRight"}, ("deadzone", "9")),
+    ("pageControls", {"#deadzoneBtn": None, "#deadzoneBack": None}, "#swapAbOpt"),
+    ("pageControls", {"#swapAbOpt": None}, ("swapAB", "1")),
+    ("pageControls pageRemap", {"[data-remap=X]": None, "[data-remap=X][aria-pressed=true]": "KeyJ"}, ("remap:kbd", '{"Y":"KeyI","X":"KeyJ"}')),
+    ("pageControls pageRemap", {"#remapReset": None}, ("remap:kbd", None)),
+    ("pageControls pageMotion", {"#motionOpt": None}, "#motionZeroBtn"),
+    ("pageControls pageMotion", {"#motionZeroBtn": None}, "#motionStatus"),
+    ("pageControls pageMotion", {"#motionHelpBtn": None}, "#motionHelpDlg"),
+    ("pageControls pageKeyboard", {"#kbdOpt": None}, ("keyboard", "0")),
+    ("pageControls pageKeyboard", {"#kbdMapSummary": None}, "#kbdFig"),
+    ("pageVideo", {"#jbufSel": "40"}, ("jbuf", "40")),
+    ("pageVideo", {"#lowlatOpt": None}, {"lowlat": "off"}),
+    ("pageVideo", {"#avUnsyncOpt": None}, ("avUnsync", "0")),  # 이름을 "소리와 화면 맞추기" 로 뒤집어도 저장된 값의 뜻은 그대로: 0 = 맞춤
+    ("pageVideo", {"#sharpenOpt": None}, ("sharpen", "1")),
+    ("pageVideo", {"#sharpenAmt": "ArrowRight"}, ("sharpenAmt", "55")),
+    ("pageVideo", {"#autoFullscreenOpt": None}, ("autoFullscreen", "1")),
+    ("pageVideo", {"#rumbleVisOpt": None}, ("rumbleVisual", "1")),
+    ("pageVideo", {"#statsOpt": None}, ("stats", "1")),
+    ("pageShare", {"#linkKindSel": "2", "#linkTtlSel": "86400", "#linkAddBtn": None}, {"link_add": 2, "ttl": 86400}),
+    ("pageShare", {"#linkList li:nth-child(2) [data-link-act=copy]": None}, "#linkText"),
+    ("pageShare", {"#linkList li:nth-child(1) [data-link-act=del]": None, "#modeOk": None}, {"link_del": LINKS[0]["k"]}),
+    ("pageShare", {"#mlPin0": "4821"}, {"ml": "pair", "secret": REQ["secret"], "pin": "4821"}),
+    ("pageShare", {"#mlList li:nth-child(2) button": None, "#modeOk": None}, {"ml": "unpair", "id": CLIENTS[1]["id"]}),
+    ("pageShare pageMlMap", {"#mlPadSel": "1", "#mlMapSwap": None}, {"mlmap": ["A", "B", "X", "Y", *REST], "n": 1}),
+    ("pageShare pageMlMap", {"#mlMap_L": "5"}, {"mlmap": ["B", "A", "Y", "X", "R", "L", *REST[2:]], "n": 1}),
+    ("pageShare pageMlMap", {"#mlMapReset": None}, {"mlmap": None, "n": 1}),
+    ("pageDiag", {"#diagCopyBtn": None}, "#diagText"),
+    ("pageDiag", {"#diagBundleBtn": None}, "#diagBundleMsg"),
+    ("", {"#langSel": "en"}, ("lang", "en")),
+    ("pageControls", {"#tpLayoutBtn": None, "#tpEditBtn": None}, "#tpEditBar"),
+]
+NO_CLIPBOARD = "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('막힘'); } } });"
+SENSOR = "DeviceMotionEvent.requestPermission = async () => 'granted';"
+
+
+OLD_IDS = """qualitySel autoqOpt statsOpt videoOffOpt reconnectBtn deviceSeatSel seatResetBtn settingsSeatHelpBtn turnFollowOpt mode pairBtn wakeRegBtn wakeHelpBtn
+  swapAbOpt deadzoneBtn deadzoneBack deadzoneOpt motionOpt motionZeroBtn padMotionBtn padMotionOffBtn motionHelpBtn tpLayoutBtn tpLayoutBack tpScaleOpt tpOpacityOpt tpEditBtn
+  kbdOpt kbdMapSummary remapReset jbufSel lowlatOpt avUnsyncOpt autoFullscreenOpt rumbleVisOpt sharpenOpt sharpenAmt langSel linkText linkKindSel linkTtlSel linkAddBtn
+  mlPadSel mlMapSwap mlMapReset diagCopyBtn diagText diagBundleBtn""".split()
+
+
+def test_every_old_control_still_does_the_same(browser, base):
+    """옛 창의 조작이 모두 새 창 어딘가에서 눌리고, 보내는 명령 · 저장하는 값 · 여는 창이 그대로."""
+    left = [i for i in OLD_IDS if f"'#{i}'" not in str(OPS)]
+    assert left == ["mode", "pairBtn", "padMotionBtn", "padMotionOffBtn"]  # 자리 1개는 아래 시험이, 패드 자이로는 test_web_padmotion 이 누름
+    ctx, page = _settings(browser, base, extra=NO_CLIPBOARD + SENSOR)
+    page.set_default_timeout(3000)
+    for path, steps, want in OPS:
+        _open_settings(page)
+        _go(page, path)
+        page.evaluate("window.__sent.length = 0")
+        for sel, val in steps.items():
+            el = page.locator(sel)
+            kind = el.evaluate("(e) => e.type ?? e.tagName")
+            if val is None:
+                el.click()
+            elif kind == "select-one":
+                el.select_option(val)
+            elif kind == "text":
+                el.fill(val)
+                el.press("Enter")
+            else:
+                el.press(val)
+        where = f"{path or '첫 화면'}: {list(steps)}"
+        if isinstance(want, str):
+            page.locator(want).wait_for()
+        elif isinstance(want, tuple):
+            page.wait_for_timeout(30)
+            assert page.evaluate("(k) => localStorage.getItem(k)", want[0]) == want[1], where
+        else:
+            for _ in range(20):  # 확인 창을 거치는 것은 창이 닫힌 뒤에 보냄
+                if _sent(page):
+                    break
+                page.wait_for_timeout(50)
+            assert _sent(page) == [want], where
+    assert page.errors == []
+    ctx.close()
+
+
+def test_one_seat_install_has_one_plain_page(browser, base):
+    """자리가 1개면 자리 이야기 없이 스위치 연결 한 단: 상태 · 다시 연결 → 종류 → 다시 페어링 → 깨우기."""
+    ctx, page = _settings(browser, base, **ROLES["admin1"])
+    assert page.evaluate(SEEN, "#settingsHome :is(select, input, button)") == [
+        "qualitySel", "autoqOpt", "videoOffOpt", "reconnectBtn", "pageSeats", "pageControls", "pageVideo", "pageDiag", "langSel"]
+    assert page.inner_text('[data-page="pageSeats"]').split("\n") == ["스위치 연결", "끊김"] and page.inner_text("#reconnectBtn") == "지금 다시 연결"
+    for steps, want in (({"#reconnectBtn": None}, {"reconnect": True}), ({'[data-page="pageSeats"]': None, "#seatLines button": None}, {"reconnect": True}),
+                        ({'[data-page="pageSeats"]': None, "#mode": "joycon_r", "#modeOk": None}, {"mode": "joycon_r"}),
+                        ({'[data-page="pageSeats"]': None, "#pairBtn": None, "#modeOk": None}, {"pair": True})):
+        _open_settings(page)
+        page.evaluate("window.__sent.length = 0")
+        for sel, val in steps.items():
+            page.select_option(sel, val) if val else page.click(sel)
+        page.wait_for_timeout(100)
+        assert _sent(page) == [want], steps
+    _open_settings(page)
+    _go(page, "pageSeats")
+    assert page.inner_text("#settingsTitle") == "스위치 연결"
+    assert page.evaluate(SEEN, "#pageSeats :is(select, input, button, summary)") == ["", "mode", "pairBtn", "wakeRegBtn", "wakeHelpBtn"]
+    assert page.evaluate(SEEN, "#padCol, .slot-subhead, .slot-tag, #slotTypes") == [] and page.errors == []
+    ctx.close()
+
+
+def test_lost_seats_show_on_the_first_screen(browser, base):
+    """끊긴 자리: 첫 화면에서 글자로 보이고 한 번에 다시 연결. 거절은 글자로만 알리고 안에서 확인을 거쳐 다시 페어링. 페어링 중 · 기다리는 중 · USB 자리는 세지 않음."""
+    ctx, page = _settings(browser, base)
+    other = {**SILENT, "fail": {"why": "other", "errno": "EHOSTUNREACH"}}
+    pairing, waiting, usb = {**SLOT, "pairing": True}, SLOT, {**SLOT, "state": "disconnected", "mode": "usb"}
+    for slots, text, button in (([UP, UP, SILENT, UP], "3P 끊김", "3P 다시 연결"), ([UP, SILENT, other, UP], "자리 2개 끊김", "끊긴 자리 2개 다시 연결"),
+                                ([UP, UP, REFUSED, UP], "3P 연결 거절", None), ([UP, REFUSED, SILENT, UP], "자리 2개 끊김", "3P 다시 연결"),
+                                ([UP, pairing, waiting, usb], "페어링 · 깨우기", None), ([UP, UP, UP, UP], "페어링 · 깨우기", None)):
+        page.evaluate(STATUS, {**page.st, "slots": slots})
+        assert page.inner_text("#seatsSum") == text
+        assert (page.inner_text("#reconnectBtn") if page.is_visible("#reconnectBtn") else None) == button, text
+    page.st["slots"] = [UP, SILENT, other, UP]
+    _open_settings(page)
+    page.evaluate("window.__sent.length = 0")
+    page.click("#reconnectBtn")
+    assert _sent(page) == [{"reconnect": True, "s": 1}, {"reconnect": True, "s": 2}] and not page.evaluate("settingsDlg.open")
+
+    page.st["slots"] = [REFUSED, pairing, UP, usb]  # 줄마다 고치는 버튼 하나, 고칠 것이 없는 줄에는 없음
+    _open_settings(page)
+    _go(page, "pageSeats")
+    rows = "[...seatLines.children].map((li) => [li.innerText.split(/\\s*\\n\\s*/).join(' '), li.querySelector('button').checkVisibility() && li.querySelector('button').ariaLabel])"
+    assert page.evaluate(rows)[:3] == [["1P Pro 연결 거절 다시 페어링", "1P 다시 페어링"], ["2P Pro 페어링 대기 취소", "2P 페어링 취소"], ["3P Pro 연결됨", False]]
+    assert not page.is_visible("#seatLines li:nth-child(4) button")
+    page.evaluate("window.__sent.length = 0")
+    page.click("#seatLines li:nth-child(1) button")
+    assert page.is_visible("#modeDlg") and _sent(page) == []
+    page.click("#modeDlg [value=cancel]")
+    page.click("#seatLines li:nth-child(2) button")
+    assert _sent(page) == [{"pair": False, "s": 1}] and page.errors == []
+    ctx.close()
+
+
+def test_pads_and_seats_fit_and_the_pressed_pad_lights_up(browser, base):
+    """폰 가로: 패드 줄 · 자리 4줄 · 끊긴 3P 의 버튼이 스크롤 없이 보임. 누른 패드의 줄이 밝아지고, 그 패드만 옮겨짐."""
+    ctx, page = _settings(browser, base, size=(800, 360))
+    _go(page, "pageSeats")
+    shown = "(sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).every((r) => r.height > 0 && r.top >= settingsClose.getBoundingClientRect().bottom && r.bottom <= settingsDlg.getBoundingClientRect().bottom)"
+    assert page.evaluate(shown, "#slotSources .field, #seatLines li, #seatLines li:nth-child(3) button")
+    names = page.evaluate("[...slotSources.children].map((f) => f.querySelector('label').textContent)")
+    assert names == ["DualSense #1", "DualSense #2", "화면 컨트롤러 · 키보드"]
+    lit = "[...slotSources.children].map((f) => f.classList.contains('live'))"
+    assert _seat_of_press(page, 1) == 1
+    page.wait_for_function(f"String({lit}) === 'false,true,false'")
+    page.locator("#slotSources select").nth(1).select_option("2")  # 2번 패드를 3P 로: 1번 패드는 그대로
+    assert [_seat_of_press(page, i) for i in (1, 0)] == [2, 0]
+    page.wait_for_function(f"String({lit}) === 'true,false,false'")
+    page.wait_for_function(f"!String({lit}).includes('true')")  # 손을 떼고 조금 지나면 꺼짐
+    assert page.errors == []
+    ctx.close()
+
+
+FOCUS = "document.activeElement.dataset.page || document.activeElement.id"
+OPEN = "[settingsDlg.open && (settingsDlg.querySelector('.page.on')?.id ?? '첫 화면'), %s]" % FOCUS
+
+
+@pytest.mark.parametrize("safari", [False, True])
+def test_back_escape_and_outside_tap_go_up_one_level(browser, base, safari):
+    """뒤로 · Esc · 바깥 누르기는 한 단계씩만 올라가고, 초점은 들어갈 때 누른 줄로 돌아옴. safari: closedby 와 CloseWatcher 가 없는 브라우저."""
+    ctx, page = _settings(browser, base, size=(360, 800), extra="delete HTMLDialogElement.prototype.closedBy; delete window.CloseWatcher;" if safari else "")
+    if safari:
+        page.evaluate("document.querySelectorAll('dialog[closedby]').forEach((d) => d.removeAttribute('closedby'))")
+    ups = {"뒤로": lambda: page.click("#settingsBack"), "바깥": lambda: page.mouse.click(4, 4)}
+    if not safari:  # CloseWatcher 가 없으면 이어 누른 Esc 를 Chromium 이 막게 두지 않음(Safari 에는 없는 제한)
+        ups["Esc"] = lambda: page.keyboard.press("Escape")
+    for name, up in ups.items():
+        for group, sub in (("pageControls", "pageRemap"), ("pageShare", "pageMlMap")):
+            _go(page, f"{group} {sub}")
+            assert page.evaluate(OPEN) == [sub, "settingsBack"], name
+            up()
+            page.wait_for_timeout(50)
+            assert page.evaluate(OPEN) == [group, sub], name
+            up()
+            page.wait_for_timeout(50)
+            assert page.evaluate(OPEN) == ["첫 화면", group], name
+    page.mouse.click(4, 4)
+    page.wait_for_timeout(50)
+    assert not page.evaluate("settingsDlg.open") and page.errors == []
+    ctx.close()
+
+
+def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
+    ctx, page = _settings(browser, base, size=(800, 360))
+    _go(page, "pageSeats")
+    on_top = "(id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"
+    page.evaluate("settingsDlg.scrollTop = 9999")
+    assert page.evaluate("settingsDlg.scrollTop") > 0 and page.evaluate(on_top, "settingsBack") and page.evaluate(on_top, "settingsClose")
+    page.locator("#slotSources select").first.focus()  # 키보드로 위 칸에 돌아가도 머리줄에 가리지 않음
+    assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.querySelector('#settingsDlg .dlg-head').getBoundingClientRect().bottom")
+    ctx.close()
+
+
+@pytest.mark.parametrize("size", [(800, 360), (882, 344), (640, 360), (360, 800)])
+def test_first_screen_needs_no_scroll(browser, base, size):
+    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임."""
+    for lang in ("ko-KR", "en-US"):
+        ctx, page = _settings(browser, base, size, lang)
+        assert page.is_visible("#reconnectBtn") and page.is_visible("#navShare")
+        assert page.evaluate("[settingsDlg.scrollHeight - settingsDlg.clientHeight, settingsDlg.scrollWidth - settingsDlg.clientWidth]") == [0, 0], lang
+        ctx.close()
+
+
+# 지금 화면에서 잘못된 곳: 창이나 칸이 넘침, 누르는 곳이 44px 보다 작음, 이름 · 상태가 잘림, 빈 상자
+WRONG = """() => { const box = settingsDlg.getBoundingClientRect(), bad = [], seen = (sel) => [...settingsDlg.querySelectorAll(sel)].filter((e) => e.checkVisibility());
+  if (settingsDlg.scrollWidth > settingsDlg.clientWidth || box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) bad.push('창이 넘침');
+  for (const e of seen('button, select, summary, .toggle-field, input:not([type=checkbox])')) { const r = e.getBoundingClientRect();
+    if (Math.min(r.width, r.height) < 43.9 || r.left < box.left || r.right > box.right) bad.push(`크기 ${e.id || e.textContent.trim()} ${r.width}x${r.height}`); }
+  for (const e of seen('.nav-row > span, h1, h2, button, summary, .slot-badge, .slot-tag, .slot-mode-txt')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(`잘림 ${e.textContent.trim()}`);
+  const pen = document.createElement('canvas').getContext('2d');
+  for (const e of seen('select')) { const c = getComputedStyle(e); pen.font = c.font;  // 16: 화살표
+    if (pen.measureText(e.selectedOptions[0].text).width > e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - 16) bad.push(`잘림 ${e.selectedOptions[0].text}`); }
+  for (const e of seen('fieldset, .col, details, .nav-list')) if (![...e.querySelectorAll('button, select, input, li')].some((c) => c.checkVisibility())) bad.push(`빈 상자 ${e.id || e.className}`);
+  return bad; }"""
+
+
+@pytest.mark.parametrize("size", [(360, 800), (640, 360)])
+@pytest.mark.parametrize("who", ROLES)
+def test_every_page_fits_for_every_role(browser, base, who, size):
+    """관리자(자리 4개 · 1개), 자리 링크, 관전 × 한국어 · 영어: 모든 화면에서 넘침 · 작은 버튼 · 잘린 글자 · 빈 상자가 없음."""
+    want = {"admin4": "pageSeats pageControls pageRemap pageMotion pageKeyboard pageVideo pageShare pageMlMap pageDiag", "admin1": "pageSeats pageControls pageRemap pageMotion pageKeyboard pageVideo pageDiag",
+            "seat": "pageControls pageRemap pageMotion pageKeyboard pageVideo", "watch": "pageVideo"}[who].split()
+    for lang in ("ko-KR", "en-US"):
+        ctx, page = _settings(browser, base, size, lang, **ROLES[who])
+        page.wait_for_function("diagSum.textContent !== ''")
+        wrong, been = {"첫 화면": page.evaluate(WRONG)}, []
+
+        def visit(rows):
+            for name in rows:
+                page.click(f'#settingsDlg [data-page="{name}"]')
+                page.evaluate("settingsDlg.querySelectorAll('.page.on details').forEach((d) => { d.open = true; })")
+                been.append(name)
+                wrong[name] = page.evaluate(WRONG)
+                visit(page.evaluate(SEEN, ".page.on [data-page]"))
+                page.click("#settingsBack")
+        visit(page.evaluate(SEEN, "#settingsHome [data-page]"))
+        assert been == want and {k: v for k, v in wrong.items() if v} == {}, lang
+        if who == "watch":  # 진동이 없는 기기에서는 관전 화면에도 테두리가 뜨므로 끌 곳이 있어야 함
+            page.click('[data-page="pageVideo"]')
+            page.click("#rumbleVisOpt")
+            assert page.evaluate("localStorage.getItem('rumbleVisual')") in ("0", "1")
+        assert page.errors == []
+        ctx.close()
+
+
+def test_tab_order_follows_the_layout(browser, base):
+    """넓은 화면의 두 단에서도 Tab 은 왼쪽 단 위에서 아래로, 그다음 오른쪽 단."""
+    ctx, page = _settings(browser, base, size=(1180, 820))
+
+    def tabs(n):
+        out = []
+        for _ in range(n):
+            page.keyboard.press("Tab")
+            out.append(page.evaluate(FOCUS))
+        return out
+    page.focus("#settingsClose")
+    assert tabs(9) == ["qualitySel", "autoqOpt", "videoOffOpt", "reconnectBtn", "pageSeats", "pageControls", "pageVideo", "pageShare", "pageDiag"]
+    _go(page, "pageControls")
+    assert tabs(7) == ["settingsClose", "tpLayoutBtn", "pageRemap", "pageMotion", "pageKeyboard", "swapAbOpt", "deadzoneBtn"]
+    page.click("#settingsBack")
+    _go(page, "pageVideo")
+    assert tabs(8) == ["settingsClose", "jbufSel", "lowlatOpt", "avUnsyncOpt", "sharpenOpt", "autoFullscreenOpt", "rumbleVisOpt", "statsOpt"]
+    ctx.close()
+
+
+def test_moonlight_request_shows_without_opening_its_page(browser, base):
+    """PIN 요청: 첫 화면 줄에 뜨고, 합친 화면 · 재지정 화면을 열어 둔 동안에도 계속 물어서 그 자리에 뜸."""
+    ctx, page = _settings(browser, base)
+    asked = "window.__sent.some(([, d]) => d === '{\"ml\":\"list\"}')"
+    assert page.evaluate(asked) and page.inner_text("#shareSum") == "PIN 대기"
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": CLIENTS}})
+    assert page.text_content("#shareSum") == ""
+    _go(page, "pageShare")
+    assert page.inner_text("#settingsTitle") == "링크 공유 · Moonlight" and not page.is_visible("#mlPin0")
+    for path in ("", "pageMlMap"):
+        _go(page, path)
+        page.evaluate("window.__sent.length = 0")
+        page.wait_for_function(asked, timeout=4000)
+    page.click("#settingsBack")
+    page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": CLIENTS}})
+    assert page.is_visible("#mlPin0")
+    ctx.close()
+
+
+@pytest.mark.parametrize("lang, arrow", [("ko-KR", "설정 → "), ("en-US", "Settings → ")])
+def test_paths_in_the_texts_match_the_menu(browser, base, lang, arrow):
+    """화면 글자에 적힌 "설정 → ○○ → ○○" 를 그대로 따라가면 그 이름의 줄 · 칸 · 버튼이 있음 (자리 4개 · 1개)."""
+    keys = sorted(set(re.findall(rf"^ +(\w+): .*{arrow}", (WEB / "i18n.js").read_text(encoding="utf-8"), re.M)))
+    assert len(keys) >= 6
+    # 지금 화면에서 이름이 이 글자로 시작하는(접힌 칸은 품은) 것. 다음 화면으로 가는 줄이면 그 화면 이름을 돌려줌
+    step = """(seg) => { const low = seg.toLowerCase(), name = (e) => (e.matches('.nav-row, .toggle-field') ? e.firstElementChild : e).textContent.trim().toLowerCase();
+      const hit = [...settingsDlg.querySelectorAll('.nav-row, .toggle-field, .action-btn, summary')].filter((e) => e.checkVisibility())
+        .find((e) => (e.matches('summary') ? name(e).split(' · ') : [name(e)]).some((n) => low.startsWith(n)));
+      return hit ? hit.dataset.page ?? '' : null; }"""
+    for slots in (FOUR, [SILENT]):
+        ctx, page = _settings(browser, base, lang=lang, slots=slots)
+        for key in keys:
+            text = page.evaluate("(k) => t(k, { page: seatsPageName() })", key)
+            if len(slots) == 1 and key.startswith("seatHelp"):  # 자리 도움말은 자리가 2개 이상일 때만 열림
+                continue
+            for seg in text.split(arrow)[1].split(" → "):
+                go = page.evaluate(step, seg)
+                assert go is not None, f"{key}: '{seg}' 이(가) 화면에 없음"
+                if go:
+                    page.click(f'#settingsDlg [data-page="{go}"]')
+            while page.is_visible("#settingsBack"):
+                page.click("#settingsBack")
+        ctx.close()

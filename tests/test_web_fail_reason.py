@@ -109,7 +109,7 @@ def test_diagnostics_show_reason_and_hint(browser, base):
 
 
 def test_seat_cards_show_the_reason(browser, base):
-    """자리 고르기 창과 설정의 자리 카드 뱃지: 이유를 보이고, 폰 폭에서 카드 밖으로 넘치지 않음."""
+    """자리 고르기 창과 설정의 자리 카드 뱃지: 이유를 보이고, 폰 폭에서 카드 밖으로 넘치지 않음. 자리마다 한 줄인 목록에는 짧은 이유."""
     ctx, page = _page(browser, base, size=(390, 844))
     _show(page, SILENT, REFUSED, UP)
     look = """(sel) => [...document.querySelectorAll(sel)].map((b) => [b.className, b.textContent,
@@ -119,6 +119,8 @@ def test_seat_cards_show_the_reason(browser, base):
     assert page.evaluate(look, "#seatPickGrid .slot-badge") == want
     page.click("#seatPickGrid .seat-pick-card:nth-child(3)")
     page.click("#settingsBtn")
-    page.click("#navSlots")
+    page.click('[data-page="pageSeats"]')
+    assert page.evaluate("[...document.querySelectorAll('#seatLines .slot-badge')].map((b) => b.textContent)") == ["No answer", "Refused", "Connected"]
+    page.click("#slotTypes summary")
     assert page.evaluate(look, "#slotCards .slot-badge") == want
     ctx.close()

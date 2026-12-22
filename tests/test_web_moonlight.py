@@ -20,13 +20,13 @@ def test_admin_pairs_and_unpairs_moonlight(browser, base):
     page.wait_for_timeout(300)
     page.evaluate(STATUS, ST)
     page.click("#settingsBtn")
-    assert not page.is_visible("#navMoonlight") and {"ml": "list"} not in _sent(page)  # Moonlight 를 안 켠 설치: 지금과 같음
+    assert not page.is_visible("#navShare") and {"ml": "list"} not in _sent(page)  # Moonlight 를 안 켠 설치: 지금과 같음
     page.evaluate(STATUS, {**ST, "moonlight": True})
     assert {"ml": "list"} in _sent(page)
     page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV[:1]}})
-    assert page.text_content("#mlSum") == "1"
-    page.click("#navMoonlight")
-    assert page.text_content("#settingsTitle") == "Moonlight Pairing"
+    assert page.text_content("#shareSum") == ""
+    page.click("#navShare")
+    assert page.text_content("#settingsTitle") == "Moonlight"  # 토큰 없는 서버: 이름에 링크 공유가 없음
     assert page.text_content("#mlPending") == "No requests waiting. Pick this server in Moonlight and it appears here."
     assert page.evaluate("[...mlList.children].map((li) => li.firstChild.textContent)") == ["Device 1 · …4253"]
 
@@ -45,11 +45,11 @@ def test_admin_pairs_and_unpairs_moonlight(browser, base):
     assert _sent(page) == [{"ml": "pair", "secret": REQ["secret"], "pin": "4821"}]
     assert page.text_content("#mlMsg").startswith("PIN sent.")
     page.evaluate(RAW, {"ml": {"ok": True, "pending": [], "clients": DEV}})
-    assert page.text_content("#mlMsg") == "Device paired." and page.text_content("#mlSum") == "2"
+    assert page.text_content("#mlMsg") == "Device paired."
     assert page.evaluate("[...mlList.children].map((li) => li.firstChild.textContent)") == [
         "Device 1 · …4253", "Device 2 · …2620 · streaming (192.0.2.7)"]
     fit = page.evaluate("""() => { const d = settingsDlg.getBoundingClientRect();
-      return settingsDlg.scrollWidth <= settingsDlg.clientWidth && [...pageMoonlight.querySelectorAll('button, input')].every((b) => {
+      return settingsDlg.scrollWidth <= settingsDlg.clientWidth && [...mlCol.querySelectorAll('button, input')].every((b) => {
         const r = b.getBoundingClientRect(); return r.height >= 44 && r.right <= d.right; }); }""")
     assert fit
 
@@ -74,7 +74,7 @@ def test_moonlight_pairing_hidden_from_links(browser, base):
     page.wait_for_timeout(300)
     page.evaluate(STATUS, {**ST, "role": "seat", "own": 0, "moonlight": True})
     page.click("#settingsBtn")
-    assert not page.is_visible("#navMoonlight")
+    assert page.is_visible('[data-page="pageControls"]') and not page.is_visible("#navShare")
     ctx.close()
 
 
@@ -84,7 +84,7 @@ def test_moonlight_says_what_to_do_when_pairing_does_not_finish(browser, base):
     page.wait_for_timeout(300)
     page.evaluate(STATUS, {**ST, "moonlight": True})
     page.click("#settingsBtn")
-    page.click("#navMoonlight")
+    page.click("#navShare")
     page.evaluate(RAW, {"ml": {"ok": True, "pending": [REQ], "clients": []}})
     page.clock.install()
     page.fill("#mlPin0", "4821")
@@ -107,7 +107,8 @@ def test_admin_remaps_moonlight_buttons(browser, base):
     st = {**ST, "moonlight": True}
     page.evaluate(STATUS, st)
     page.click("#settingsBtn")
-    page.click("#navMoonlight")
+    page.click("#navShare")
+    page.click('[data-page="pageMlMap"]')
     base_map = page.evaluate("MAP")
     swap = ["A", "B", "X", "Y", *base_map[4:]]
     val = "(b) => document.getElementById('mlMap_' + b).selectedOptions[0].text"

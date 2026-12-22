@@ -101,6 +101,7 @@ def test_each_pads_gyro_goes_to_that_pads_seat(browser, base):
     page.evaluate("window.__plug(0); window.__plug(1)")
     page.wait_for_timeout(100)
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     page.click('[data-page="pageMotion"]')
     assert page.is_visible("#padMotionBtn") and not page.is_visible("#padMotionOffBtn")
     page.evaluate("window.__pick = [window.__dev(0x054c, 0x0ce6, 'DualSense A'), window.__dev(0x054c, 0x0ce6, 'DualSense B')]")
@@ -160,6 +161,7 @@ def test_without_webhid_the_button_is_hidden_and_says_why(browser, base, ua, tex
     ctx, page = _page(browser, base, "delete Navigator.prototype.hid;", **({"user_agent": ua} if ua else {}))
     assert page.evaluate("'hid' in navigator") is False
     page.click("#settingsBtn")
+    page.click('[data-page="pageControls"]')
     page.click('[data-page="pageMotion"]')
     assert not page.is_visible("#padMotionBtn") and page.inner_text("#padMotionHint") == text
     ctx.close()

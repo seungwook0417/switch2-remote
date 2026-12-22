@@ -389,7 +389,10 @@ setInterval(() => {
 const settingsBtn = document.getElementById('settingsBtn');
 const settingsDlg = document.getElementById('settingsDlg');
 const settingsClose = document.getElementById('settingsClose');
-const slotsFieldset = document.getElementById('slotsFieldset');
+const padCol = document.getElementById('padCol');
+const seatLines = document.getElementById('seatLines');
+const slotTypes = document.getElementById('slotTypes');
+const seatsSum = document.getElementById('seatsSum');
 const deviceSeatSel = document.getElementById('deviceSeatSel');
 const seatResetBtn = document.getElementById('seatResetBtn');
 const slotSourcesEl = document.getElementById('slotSources');
@@ -452,16 +455,17 @@ settingsBtn.addEventListener('click', () => {
   if (quality) qualitySel.value = quality;
   syncAutoqUi();
   if (lowlat && lowlatOpt) lowlatOpt.checked = lowlat === 'on';
-  if (avUnsyncOpt) avUnsyncOpt.checked = avUnsync;
+  if (avUnsyncOpt) avUnsyncOpt.checked = !avUnsync;
   syncFullscreenUi();
   syncMotionUi();
   syncRumbleVisOpt();
   renderSlotsPanel(true);
   syncSettingsSums();
+  if (!mlCol.hidden) mlSend({ ml: 'list' }); // 첫 화면의 "PIN 대기"
   settingsDlg.showModal();
 });
 settingsClose.addEventListener('click', () => settingsDlg.close());
-// 설정 홈 ↔ 묶음별 화면. 한 번에 한 묶음만 보여 스크롤 거리와 잘못 건드릴 일을 줄임
+// 설정 홈 ↔ 묶음별 화면 ↔ 하위 화면(data-up). 한 번에 한 화면만 보여 스크롤 거리와 잘못 건드릴 일을 줄임
 const settingsTitle = document.getElementById('settingsTitle');
 const settingsBack = document.getElementById('settingsBack');
 function showSettingsPage(id) {
@@ -472,27 +476,43 @@ function showSettingsPage(id) {
   settingsTitle.textContent = i18n.t(settingsTitle.dataset.i18n);
   settingsDlg.scrollTop = 0;
   syncSettingsSums();
-  if (id === 'pageMoonlight') { mlMsg.textContent = ''; mlSend({ ml: 'list' }); }
+  syncPageWatchers(!id ? 0 : document.getElementById(id).dataset.up ? 2 : 1);
+  if (id === 'pageShare' && !mlCol.hidden) { mlMsg.textContent = ''; mlSend({ ml: 'list' }); }
   if (id === 'pageRemap' || from === 'pageRemap') renderRemap(); // 들어올 때 새로 그리고, 나갈 때 잡는 중이면 취소
-  if (settingsDlg.open) (id ? settingsBack : settingsDlg.querySelector(`[data-page="${from}"]:not([hidden])`) || settingsClose).focus();
+  if (!settingsDlg.open) return;
+  const opener = settingsDlg.querySelector(`[data-page="${from}"]`); // 돌아온 화면에 보이면 그 화면을 연 줄
+  (opener?.offsetParent ? opener : id ? settingsBack : settingsClose).focus();
+}
+const settingsUp = () => showSettingsPage(settingsDlg.querySelector('.page.on')?.dataset.up ?? '');
+// Chromium 은 화면을 누르지 않고 이어 누른 Esc · 안드로이드 뒤로를 cancel 로 두 번은 못 막게 함(창이 통째로 닫힘): 들어간 단계마다 CloseWatcher 를 둠
+const pageWatchers = [];
+function syncPageWatchers(depth) {
+  while (pageWatchers.length > depth) pageWatchers.pop().destroy();
+  while (window.CloseWatcher && pageWatchers.length < depth) {
+    const w = new CloseWatcher();
+    w.onclose = settingsUp;
+    pageWatchers.push(w);
+  }
 }
 settingsDlg.addEventListener('click', (e) => {
   const row = e.target.closest('[data-page]');
   if (row) showSettingsPage(row.dataset.page);
 });
-settingsBack.addEventListener('click', () => showSettingsPage(''));
-// 홈의 항목 줄 오른쪽에 그 항목의 대표 값(선택지는 괄호 설명을 뺀 이름, 스위치는 켜짐/꺼짐)을 보임
+settingsBack.addEventListener('click', settingsUp);
+// 하위 화면으로 가는 줄 오른쪽에 그 화면의 대표 스위치가 켜졌는지 보임
 function syncSettingsSums() {
-  for (const el of settingsDlg.querySelectorAll('[data-sum]')) {
-    const c = document.getElementById(el.dataset.sum);
-    el.textContent = c.closest('[hidden]') ? '' // 여러 자리일 때의 컨트롤러 종류처럼 숨은 칸은 비움
-      : c.type === 'checkbox' ? t(c.checked ? 'valOn' : 'valOff') : (c.selectedOptions[0]?.textContent || '').split(' (')[0];
-  }
+  for (const el of settingsDlg.querySelectorAll('[data-sum]')) el.textContent = t(document.getElementById(el.dataset.sum).checked ? 'valOn' : 'valOff');
+}
+// 묶음 이름은 설치에 있는 것만 담음: 여는 줄 · 화면 제목이 같은 이름을 씀
+function setPageName(id, key) {
+  const page = document.getElementById(id);
+  for (const el of [settingsDlg.querySelector(`[data-page="${id}"] > span`), page.querySelector('legend')]) setI18n(el, key);
+  if (page.classList.contains('on')) setI18n(settingsTitle, key);
 }
 settingsDlg.addEventListener('change', syncSettingsSums);
-// Esc · 안드로이드 뒤로 · 바깥 탭은 묶음 화면에서 홈으로 한 단계만 (하위 대화상자와 같게)
+// Esc · 안드로이드 뒤로 · 바깥 탭도 한 단계만 (하위 대화상자와 같게)
 settingsDlg.addEventListener('cancel', (e) => {
-  if (settingsDlg.querySelector('.page.on')) { e.preventDefault(); showSettingsPage(''); }
+  if (settingsDlg.querySelector('.page.on')) { e.preventDefault(); settingsUp(); }
 });
 settingsDlg.addEventListener('close', () => showSettingsPage(''));
 langSel.value = i18n.getLang();
@@ -507,7 +527,9 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
     let downOutside = false;
     dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e, dlg); });
-    dlg.addEventListener('pointerup', (e) => { if (downOutside && outside(e, dlg)) dlg.close(); });
+    dlg.addEventListener('pointerup', (e) => { // 다른 브라우저처럼 cancel 부터: 설정 창은 한 단계만 돌아감
+      if (downOutside && outside(e, dlg) && dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close();
+    });
   }
 }
 
@@ -559,6 +581,11 @@ function slotStateKind(info) {
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
 const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
+const isRefused = (info) => info.fail?.why === 'refused'; // 다시 연결로는 안 되고 다시 페어링해야 함
+// USB 자리에는 다시 연결도 페어링도 없음
+const lostSeats = () => [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && slotStateKind(slotsInfo[i]) === 'disconnected');
+// 설정 → 이 이름: 깨우기 등록 · 다시 페어링이 있는 화면
+const seatsPageName = () => t(isMultiSlot() ? 'secSeats' : 'secSwitch');
 
 function otherClaimersCount(info) {
   if (!info) return 0;
@@ -1369,20 +1396,58 @@ function openSlotPairConfirm(slotId) {
 modeSel.addEventListener('change', () => openSlotModeConfirm(0, modeSel.value));
 pairBtn.addEventListener('click', () => openSlotPairConfirm(0));
 
-// 지금 다시 연결 / 페어링 취소: 한 버튼이 자리 상태에 따라 바뀜. 연결된 자리는 끊을 이유가 없어 비활성
-function syncReconnectBtn(btn, info) {
-  const key = info?.pairing ? 'pairCancel' : 'reconnectNow';
-  if (btn.dataset.i18n !== key) { btn.dataset.i18n = key; btn.textContent = t(key); }
-  btn.disabled = !info || info.state === 'connected' || info.state === 'initializing';
-}
-function sendReconnect(sid) {
+// 페어링 중인 자리는 페어링을 취소
+function sendReconnect(...sids) {
   if (ws?.readyState !== WebSocket.OPEN) return;
-  const msg = slotsInfo[sid]?.pairing ? { pair: false } : { reconnect: true };
-  ws.send(JSON.stringify(isMultiSlot() ? { ...msg, s: sid } : msg));
+  for (const sid of sids) {
+    const msg = slotsInfo[sid]?.pairing ? { pair: false } : { reconnect: true };
+    ws.send(JSON.stringify(isMultiSlot() ? { ...msg, s: sid } : msg));
+  }
   if (settingsDlg.open) settingsDlg.close(); // 다시 페어링과 같게: 닫고 결과(상태 줄)를 보게
   showSlotToast(t('reconnecting'));
 }
-reconnectBtn.addEventListener('click', () => sendReconnect(0));
+// 첫 화면의 다시 연결: 끊긴 자리가 있을 때만 보임. 거절된 자리와 페어링 중인 자리는 뺌
+const fixableSeats = () => lostSeats().filter((i) => !isRefused(slotsInfo[i]) && !slotsInfo[i].pairing);
+reconnectBtn.addEventListener('click', () => sendReconnect(...fixableSeats()));
+
+// 자리마다 한 줄(이름 · 종류 · 상태 · 고치는 버튼 하나)과, 같은 상태를 줄인 첫 화면의 글자 · 버튼. 줄은 새로 만들지 않고 글자만 고침(초점이 남게)
+function renderSeatLines() {
+  const multi = isMultiSlot();
+  while (seatLines.children.length > slotsInfo.length) seatLines.lastChild.remove();
+  slotsInfo.forEach((info, i) => {
+    if (!seatLines.children[i]) {
+      const el = (tag, className) => Object.assign(document.createElement(tag), { className });
+      const li = el('li', 'seat-line'), meta = el('div', 'slot-meta'), btn = el('button', 'action-btn');
+      btn.type = 'button';
+      btn.addEventListener('click', () => (isRefused(slotsInfo[i]) ? openSlotPairConfirm(i) : sendReconnect(i)));
+      meta.append(el('span', 'slot-mode-txt'), el('span', 'slot-badge'));
+      li.append(el('span', 'slot-tag'), meta, btn);
+      seatLines.append(li);
+    }
+    const [tag, meta, btn] = seatLines.children[i].children;
+    const [modeTxt, badge] = meta.children;
+    const kind = slotStateKind(info);
+    tag.hidden = modeTxt.hidden = !multi;
+    tag.textContent = slotName(i);
+    modeTxt.textContent = modeLabel(info.mode || 'pro');
+    badge.className = `slot-badge ${kind}`;
+    const why = info.fail && t(`fail_${info.fail.why}`).split(' (')[0]; // 괄호 설명을 뺀 짧은 이유
+    badge.textContent = why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`);
+    const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : isRefused(info) ? ['repair', 'slotRepairAria'] : ['reconnect', 'slotReconnect'];
+    btn.hidden = kind === 'connected' || info.mode === 'usb';
+    btn.disabled = info.state === 'initializing';
+    btn.textContent = t(key);
+    if (multi) btn.setAttribute('aria-label', t(aria, { slot: slotName(i) }));
+    else btn.removeAttribute('aria-label');
+  });
+  const lost = lostSeats(), fix = fixableSeats();
+  const slot = (i) => (multi ? slotName(i) : '');
+  seatsSum.classList.toggle('bad', lost.length > 0);
+  seatsSum.textContent = !lost.length ? t('sumSeats') : lost.length > 1 ? t('seatsLost', { n: lost.length })
+    : t(isRefused(slotsInfo[lost[0]]) ? 'seatRefused' : 'seatLost', { slot: slot(lost[0]) }).trim();
+  reconnectBtn.hidden = !fix.length;
+  reconnectBtn.textContent = fix.length > 1 ? t('slotsReconnect', { n: fix.length }) : multi && fix.length ? t('slotReconnect', { slot: slot(fix[0]) }) : t('reconnectNow');
+}
 
 // 스위치 깨우기: 서버가 절전(재접속 주소는 있는데 연결 안 됨)으로 보고 깨우기가 등록돼 있으면 버튼을 화면 가운데에 보임
 const wakeBtn = document.getElementById('wakeBtn');
@@ -1405,7 +1470,7 @@ function syncWakeUi() {
   setI18n(wakeBtn, wakeSentAt ? 'wakeSending' : 'wakeSwitch');
   wakeRegVal.textContent = t(wakeInfo.reg ? 'wakeRegOn' : 'wakeRegOff');
   wakeRegBtn.disabled = wakeInfo.scan;
-  setI18n(wakeRegHint, wakeInfo.scan ? 'wakeRegScan' : wakeRegKey);
+  setI18n(wakeRegHint, wakeInfo.scan ? 'wakeRegScan' : wakeInfo.reg && wakeRegKey === 'wakeRegHint' ? '' : wakeRegKey); // 방법은 등록 전에만
 }
 wakeBtn.addEventListener('click', () => {
   if (ws?.readyState !== WebSocket.OPEN) return;
@@ -1426,7 +1491,7 @@ document.getElementById('wakeHelpClose').addEventListener('click', () => wakeHel
 window.addEventListener('langchange', syncWakeUi);
 syncWakeUi();
 
-// 설정 패널 '자리' fieldset: 2자리 이상일 때만 표시, 1자리일 때는 기존 단일 컨트롤러 UI 유지
+// 설정의 '이 기기의 패드' 단과 자리별 종류: 2자리 이상일 때만 표시, 1자리일 때는 단일 컨트롤러 UI
 let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
 let lastCardsSig = '';
@@ -1468,21 +1533,22 @@ if (deviceSeatSel) {
   });
 }
 
-if (seatResetBtn) {
-  seatResetBtn.addEventListener('click', () => {
-    removeStorage(SEAT_DEFAULT_KEY);
-    clearAllSourceOverrides();
-    seatPromptDone = false;
-    const pads = getPads();
-    refreshRumbleForAllPads(pads);
-    updateSeatBarInPlace(pads);
-    syncDeviceSeatSelect();
-    syncSlotSourceSelects();
-    syncSeatClaim(true, pads);
-    if (settingsDlg.open) settingsDlg.close();
-    if (isMultiSlot()) openSeatPicker();
-  });
+function resetSeatChoices() {
+  removeStorage(SEAT_DEFAULT_KEY);
+  clearAllSourceOverrides();
+  seatPromptDone = false;
+  const pads = getPads();
+  refreshRumbleForAllPads(pads);
+  updateSeatBarInPlace(pads);
+  syncDeviceSeatSelect();
+  syncSlotSourceSelects();
+  syncSeatClaim(true, pads);
+  if (settingsDlg.open) settingsDlg.close();
+  if (isMultiSlot()) openSeatPicker();
 }
+seatResetBtn.addEventListener('click', () => openConfirm({
+  title: t('seatResetTitle'), msg: t('seatResetMsg'), okLabel: t('seatResetOk'), action: { type: 'seatReset' },
+}));
 
 // 직접 고르지 않았을 때의 자리: 패드는 자동 자리, 터치 · 키보드는 이 기기 기본 자리
 function sourceDefLabel(key) {
@@ -1492,9 +1558,11 @@ function sourceDefLabel(key) {
   return t('slotAutoOpt', { slot: slotName(seat) });
 }
 
+const LIVE_ROW_MS = 1500; // 방금 누른 패드의 줄을 밝혀 두는 시간
 function syncSlotSourceSelects() {
   if (!slotSourcesEl) return;
   for (const sel of slotSourcesEl.querySelectorAll('select[data-src-key]')) {
+    sel.parentElement.classList.toggle('live', sel.dataset.srcKey === lastActiveSource && performance.now() - lastInputAt < LIVE_ROW_MS);
     const defOpt = sel.querySelector('option[value="default"]');
     const defLabel = sourceDefLabel(sel.dataset.srcKey);
     if (defOpt && defOpt.textContent !== defLabel) defOpt.textContent = defLabel;
@@ -1508,8 +1576,8 @@ function renderSlotSources(force = false, pads = getPads()) {
   if (!slotSourcesEl || !isMultiSlot()) return;
   const count = slotsInfo.length;
   const list = [
-    { key: KBD_TOUCH_KEY, label: t('sourceKbdTouch') },
     ...pads.map((g) => ({ key: gpKey(g), label: gpDisplayName(g, pads) })),
+    { key: KBD_TOUCH_KEY, label: t('sourceKbdTouch') },
   ];
   const sig = `${i18n.getLang()}|${count}|${list.map((x) => `${x.key}=${x.label}`).join('|')}`;
   if (!force && sig === lastSourcesSig) {
@@ -1575,8 +1643,6 @@ function updateSlotCardsInPlace() {
     if (sel && !modeDlg.open && document.activeElement !== sel && info.mode) {
       sel.value = info.mode;
     }
-    const rc = card.querySelector('button[data-reconnect]');
-    if (rc) syncReconnectBtn(rc, info);
   }
 }
 
@@ -1632,12 +1698,7 @@ function renderSlotCards(force = false) {
     btn.setAttribute('aria-label', t('slotRepairAria', { slot: slotName(i) }));
     btn.addEventListener('click', () => openSlotPairConfirm(i));
 
-    const rc = document.createElement('button');
-    rc.type = 'button';
-    rc.dataset.reconnect = String(i);
-    rc.addEventListener('click', () => sendReconnect(i));
-
-    actions.append(sel, btn, rc);
+    actions.append(sel, btn);
     card.append(head, actions);
     frag.appendChild(card);
   }
@@ -1656,14 +1717,11 @@ function renderSlotShortcutHint(pads = getPads()) {
 
 function renderSlotsPanel(force = false) {
   const multi = isMultiSlot();
-  if (slotsFieldset) slotsFieldset.hidden = !multi;
-  document.getElementById('navSlots').hidden = !multi;
-  queueMicrotask(syncSettingsSums); // 아래에서 자리 선택지·숨김이 바뀐 뒤의 값을 항목 줄에 반영
-  if (!multi && slotsFieldset.classList.contains('on')) showSettingsPage(''); // 자리 화면을 보던 중 1자리로 바뀌면 홈으로
+  padCol.hidden = slotTypes.hidden = !multi;
+  setPageName('pageSeats', multi ? 'secSeats' : 'secSwitch');
+  renderSeatLines();
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
-  reconnectBtn.hidden = multi;
-  if (!multi) syncReconnectBtn(reconnectBtn, slotsInfo[0]);
   if (!multi) {
     lastDeviceSeatSig = '';
     lastSourcesSig = '';
@@ -1691,7 +1749,7 @@ function qualityLabel(q) { return t(`qualityOpt_${q.replace('-', '_')}`).split('
 function syncAutoqUi() {
   autoqOpt.checked = (autoq ?? 'on') === 'on';
   const lowered = autoqOpt.checked && quality && qualityNow && qualityNow !== quality;
-  autoqHint.textContent = lowered ? t('autoqNow', { q: qualityLabel(qualityNow) }) : t('autoqHint');
+  autoqHint.textContent = lowered ? t('autoqNow', { q: qualityLabel(qualityNow) }) : '';
 }
 autoqOpt.addEventListener('change', () => {
   if (ws?.readyState !== WebSocket.OPEN) { syncAutoqUi(); return; }
@@ -1712,10 +1770,10 @@ lowlatOpt?.addEventListener('change', () => {
   pc?.retry();
 });
 
-if (avUnsyncOpt) {
-  avUnsyncOpt.checked = avUnsync;
+if (avUnsyncOpt) { // 스위치는 "소리와 화면 맞추기": 저장하는 값(맞추지 않으면 1)과 반대
+  avUnsyncOpt.checked = !avUnsync;
   avUnsyncOpt.addEventListener('change', () => {
-    avUnsync = avUnsyncOpt.checked;
+    avUnsync = !avUnsyncOpt.checked;
     writeStorage('avUnsync', avUnsync ? '1' : '0');
     renderStats();
     restartVideo(0);
@@ -1761,6 +1819,8 @@ modeDlg.addEventListener('close', () => {
     if (ok) ws.send(JSON.stringify({ link_del: action.value }));
   } else if (action.type === 'tpReset') {
     if (choice === 'ok') window.resetTouchLayout?.(); // 이 기기 안의 일이라 서버 연결과 무관
+  } else if (action.type === 'seatReset') {
+    if (choice === 'ok') resetSeatChoices();
   } else if (action.type === 'mlUnpair') {
     if (ok) ws.send(JSON.stringify({ ml: 'unpair', id: action.value }));
   } else if (action.type === 'pair' && ok) {
@@ -2565,12 +2625,13 @@ function connectWs() {
     }
     if (Array.isArray(m.slots)) renderLinks(m.links);
     if (Array.isArray(m.slots)) {
-      navMoonlight.hidden = !m.moonlight;
-      if (m.moonlight && !mlNow) mlSend({ ml: 'list' }); // 설정 첫 화면의 기기 수
+      if (m.moonlight && mlCol.hidden && settingsDlg.open) mlSend({ ml: 'list' }); // 설정을 열어 둔 채 첫 상태가 와도 "PIN 대기" 를 보이게
+      mlCol.hidden = !m.moonlight;
+      syncShareRow();
       renderMlMap(m.mlmap ?? {});
     }
     if (m.ml) renderMoonlight(m.ml);
-    if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`), 4000); syncWakeUi(); }
+    if (typeof m.wake === 'string' && m.wake !== 'sent') { wakeSentAt = 0; showSlotToast(t(`wake_${m.wake}`, { page: seatsPageName() }), 4000); syncWakeUi(); }
     if (typeof m.wake_reg === 'string') { wakeRegKey = `wakeReg_${m.wake_reg}`; syncWakeUi(); }
     if (Array.isArray(m.slots)) {
       applySlotsInfo(demoSlotsCount > 0 ? makeDemoSlots(demoSlotsCount) : m.slots);
@@ -2580,7 +2641,7 @@ function connectWs() {
       switchState = m.state;
       if (!Array.isArray(m.slots) && m.state !== 'connected') stopAllRumble();
     }
-    if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) { modeSel.value = mode; syncSettingsSums(); } }
+    if (m.mode && m.mode !== mode) { mode = m.mode; if (!modeDlg.open) modeSel.value = mode; }
     const picked = Boolean(m.quality) && m.quality !== quality; // 누군가 프리셋을 직접 고름
     if (picked) { quality = m.quality; qualitySel.value = quality; syncAutoqUi(); }
     if ((m.autoq === 'on' || m.autoq === 'off') && m.autoq !== autoq) { autoq = m.autoq; syncAutoqUi(); }
@@ -3613,7 +3674,7 @@ function renderDiag() {
       li.append(...['diag-mark', 'diag-name', 'diag-val'].map((c) => Object.assign(document.createElement('span'), { className: c })));
     }
     if (diagList.children[i] !== li) diagList.insertBefore(li, diagList.children[i] || null);
-    const hintText = r.hint ? t(`diagHint_${r.hint}`) : '';
+    const hintText = r.hint ? t(`diagHint_${r.hint}`, { page: seatsPageName() }) : '';
     if (li.dataset.hint !== hintText) {
       li.dataset.hint = hintText;
       li.querySelector('.diag-hint')?.remove();
@@ -3629,7 +3690,8 @@ function renderDiag() {
     });
   });
   const count = (level) => rows.filter((r) => r.level === level).length;
-  diagSum.textContent = count('bad') + count('warn') ? t('diagSum', { bad: count('bad'), warn: count('warn') }) : t('diagOk');
+  diagSum.textContent = count('bad') ? `${t('diagBad')} ${count('bad')}` : count('warn') ? `${t('diagWarn')} ${count('warn')}` : t('diagOk'); // 심한 것 하나만
+  diagSum.classList.toggle('bad', count('bad') + count('warn') > 0);
   return rows;
 }
 
@@ -3725,7 +3787,7 @@ document.getElementById('diagBundleBtn').addEventListener('click', async (e) => 
 window.addEventListener('langchange', renderDiag);
 
 // --- 링크 공유 (서버에 TOKEN 이 있고 관리자일 때만 서버가 목록을 보냄): 관전 · 자리별 링크 만들기 · 복사 · 지우기 ---
-const navLinks = document.getElementById('navLinks');
+const linkCol = document.getElementById('linkCol');
 const linkList = document.getElementById('linkList');
 const linkKindSel = document.getElementById('linkKindSel');
 const linkMsg = document.getElementById('linkMsg');
@@ -3740,7 +3802,7 @@ const linkLeft = (ln) => (typeof ln.left !== 'number' ? t('linkNoExp')
 const linkName = (ln) => (ln.role === 'watch' ? t('linkWatch') : t('linkSeat', { n: ln.slot + 1 }));
 function renderLinks(links = linksNow) {
   linksNow = Array.isArray(links) ? links : null;
-  navLinks.hidden = !linksNow;
+  linkCol.hidden = !linksNow;
   if (!linksNow) return;
   // 남은 시간은 매초 바뀌므로 줄을 다시 만들지 않고 글자만 고침 (다시 만들면 초점을 잃음)
   const sig = `${i18n.getLang()}|${slotCount()}|${linksNow.map((ln) => ln.k)}`;
@@ -3749,7 +3811,6 @@ function renderLinks(links = linksNow) {
     return;
   }
   linksSig = sig;
-  document.getElementById('linksSum').textContent = linksNow.length ? t('linksCount', { n: linksNow.length }) : t('valNone');
   const kind = linkKindSel.value || 'watch';
   linkKindSel.replaceChildren(new Option(t('linkWatch'), 'watch'),
     ...Array.from({ length: slotCount() }, (_, i) => new Option(t('linkSeat', { n: i + 1 }), String(i))));
@@ -3803,8 +3864,7 @@ linkList.addEventListener('click', async (e) => {
 window.addEventListener('langchange', () => { linksSig = null; renderLinks(); });
 
 // --- Moonlight 페어링 (서버가 moonlight 를 알린 관리자만): PIN 넣기 · 페어링된 기기 보기 · 해제 ---
-const navMoonlight = document.getElementById('navMoonlight');
-const pageMoonlight = document.getElementById('pageMoonlight');
+const mlCol = document.getElementById('mlCol');
 const mlPending = document.getElementById('mlPending');
 const mlList = document.getElementById('mlList');
 const mlMsg = document.getElementById('mlMsg');
@@ -3814,6 +3874,12 @@ let mlBad = false; // 직전 응답이 실패였음
 let mlStuck = false; // PIN 을 보냈는데 기기가 늘지 않음
 let mlWait = 0;
 const ML_PAIR_WAIT_MS = 10000;
+// 링크(TOKEN)와 Moonlight 는 켠 서버에만 있음: 켠 것만 이름에 담고, 둘 다 없으면 줄을 숨김. PIN 을 기다리는 요청은 첫 화면에도 알림
+function syncShareRow() {
+  document.getElementById('navShare').hidden = linkCol.hidden && mlCol.hidden;
+  setPageName('pageShare', mlCol.hidden ? 'secLinks' : linkCol.hidden ? 'secMlOnly' : 'secShare');
+  document.getElementById('shareSum').textContent = !mlCol.hidden && mlNow?.pending.length ? t('mlWaiting') : '';
+}
 function mlSend(msg) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
@@ -3835,12 +3901,12 @@ function renderMoonlight(data = mlNow) {
   mlBad = bad;
   if (bad && mlNow) return; // 실패 응답의 빈 목록으로 덮지 않고 마지막 목록을 둠
   mlNow = data;
-  document.getElementById('mlSum').textContent = mlNow.clients.length ? t('mlCount', { n: mlNow.clients.length }) : t('valNone');
+  syncShareRow();
   const sig = `${i18n.getLang()}|${JSON.stringify([mlNow.pending, mlNow.clients])}`;
   if (sig === mlSig) return; // 2초마다 오는 같은 목록으로 다시 그리지 않음
   mlSig = sig;
   const typed = new Map([...mlPending.querySelectorAll('input')].map((el) => [el.dataset.secret, el.value]));
-  const focused = pageMoonlight.contains(document.activeElement) ? document.activeElement : null;
+  const focused = mlCol.contains(document.activeElement) ? document.activeElement : null;
   const focusKey = focused?.dataset.secret ?? focused?.dataset.id;
   mlPending.replaceChildren(...(mlNow.pending.length ? mlNow.pending.map((req, i) => {
     const li = document.createElement('li');
@@ -3878,7 +3944,7 @@ function renderMoonlight(data = mlNow) {
     return li;
   }) : [mlRow(t('mlNoDevices'))]));
   // 다시 그리면서 사라진 초점: 같은 줄이 남아 있으면 거기로, 없으면 뒤로 가기 버튼으로
-  if (focusKey) (pageMoonlight.querySelector(`[data-secret="${CSS.escape(focusKey)}"], [data-id="${CSS.escape(focusKey)}"]`) || settingsBack).focus();
+  if (focusKey) (mlCol.querySelector(`[data-secret="${CSS.escape(focusKey)}"], [data-id="${CSS.escape(focusKey)}"]`) || settingsBack).focus();
 }
 mlPending.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -3900,7 +3966,7 @@ mlList.addEventListener('click', (e) => {
   openConfirm({ title: t('mlUnpairTitle', { name: mlName(mlNow.clients[i], i) }), msg: t('mlUnpairMsg'), okLabel: t('mlUnpair'), action: { type: 'mlUnpair', value: mlNow.clients[i].id } });
 });
 // Moonlight 쪽에서 시작한 요청이 뜨고 페어링이 끝나는 것을 보려면 물어봐야 함: 이 화면을 보는 동안만
-setInterval(() => { if (settingsDlg.open && pageMoonlight.classList.contains('on')) mlSend({ ml: 'list' }); }, 2000);
+setInterval(() => { if (settingsDlg.open && !mlCol.hidden && settingsDlg.querySelector('#pageShare.on, #pageMlMap.on')) mlSend({ ml: 'list' }); }, 2000);
 window.addEventListener('langchange', () => { mlSig = null; renderMoonlight(); });
 
 // --- Moonlight 버튼 재지정 (관리자): 컨트롤러 번호별 표를 서버가 저장하고 moonlight-bridge 가 적용 ---

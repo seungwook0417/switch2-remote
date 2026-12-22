@@ -205,7 +205,8 @@ def test_seat_link_cannot_leave_its_seat_or_reach_admin(browser, srv):
     claimers = "slotsInfo.map((s) => s.claimed.claimers)"
     assert admin.evaluate(claimers)[::2] == [0, 0] and admin.evaluate("slotsInfo[1].mode") == "pro"
     guest.click("#settingsBtn")  # 관리자용 설정은 보이지 않음
-    assert not guest.is_visible("#navLinks") and not guest.is_visible("#navMoonlight") and not guest.is_visible("#navSlots")
+    assert guest.is_visible('[data-page="pageControls"]')
+    assert not guest.is_visible("#navShare") and not guest.is_visible('[data-page="pageSeats"]') and not guest.is_visible('[data-page="pageDiag"]')
     guest.keyboard.press("Escape")
 
     viewer = _device(browser, srv, k=watch_k, pads=(0,))  # 관전: 입력도 자리 차지도 없음
@@ -277,9 +278,10 @@ def test_seat_screens_fit_every_screen_size(browser, srv, size):
     page = _device(browser, srv, pads=(0, 1, 2), viewport={"width": size[0], "height": size[1]}, has_touch=size[0] < 1000)
     fits = "(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.width > 0; }"
     page.click("#settingsBtn")
-    page.click('[data-page="slotsFieldset"]')
+    page.click('[data-page="pageSeats"]')
+    page.click("#slotTypes summary")
     assert page.locator("#slotSources select").count() == 4  # 터치 · 키보드 + 패드 3개
-    for sel in ("#slotSources", "#turnFollowOpt", "#turnFollowHint", "#slotCards"):
+    for sel in ("#slotSources", "#turnFollowOpt", "#turnFollowHint", "#seatLines", "#slotCards"):
         assert page.evaluate(fits, sel), sel
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "가로로 넘치지 않아야 함"
     page.evaluate("seatHelpBtn.click()")  # 좁은 화면에서는 설정 창 머리글 밑으로 스크롤돼 있을 수 있음
@@ -322,6 +324,7 @@ def test_only_the_device_that_loses_packets_changes_quality(browser, srv):
     phone.wait_for_function("window.__whep.at(-1) === 'whep?k=adm&q=1080p60-low'")
     assert phone.evaluate(toast) == ""
 
+    laptop.mouse.move(400, 300)  # 3초 쉬면 숨는 위쪽 버튼을 다시 보이게
     laptop.click("#settingsBtn")
     laptop.select_option("#qualitySel", "540p30")
     for page in (phone, laptop):
