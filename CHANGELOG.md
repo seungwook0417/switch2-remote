@@ -4,9 +4,11 @@
 
 ### Added
 - The page now says why a seat cannot reconnect to the Switch, instead of only "Connecting": **No answer (asleep or off)**, or **Refused (pairing problem)**. Any other error shows its Linux name. The text stays the same while the server keeps retrying. After a refusal the admin is asked to re-pair and **Wake Switch** is not shown, because that Switch is awake. Watch and seat links show only the reason. Diagnostics and the log bundle include the reason, and the `nxbt` log gets one line each time it changes, never the address
+- New lowest quality preset for very slow networks: `540p 30fps · 1.2Mbps` (960x540), on every encoder. Auto quality can go down to it. With a GPU encoder it adds about 5% more pixels to encode
 
 ### Changed
 - When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback
+- With a GPU encoder, auto quality now works per device: only the device with the bad connection goes down, and only that device shows the notice. Before, the worst connection lowered the quality for everyone. Devices on a watch link are included now, for their own picture only. When it goes down and up is unchanged. The preset picked in Settings and the auto quality switch are still server-wide: the preset is the ceiling for every device, and changing either one brings every device back to it. A lowered device keeps its step when it reconnects or reloads the page within 8 minutes. For this the page keeps a random number in the browser, and the server holds it in memory only. Diagnostics shows how many devices are on each preset. With x264 or `LADDER=off` every device still changes together, as before. A page that was open during the update stays on the picked preset until you reload it
 
 ## v0.7.1 — 2026-12-22
 

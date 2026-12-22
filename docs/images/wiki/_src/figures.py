@@ -565,11 +565,11 @@ def fig_rumble(lang):
 
 
 def fig_quality(lang):
-    f = Fig("auto-quality", 1200, 380, lang, f_t(lang, "How auto quality steps", "자동 화질이 움직이는 방식"),
-            f_t(lang, "When packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, auto quality lowers the preset one step. After 60 stable seconds it raises one step, never above the preset you picked.",
-                "패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다."))
+    f = Fig("auto-quality", 1200, 436, lang, f_t(lang, "How auto quality steps", "자동 화질이 움직이는 방식"),
+            f_t(lang, "When packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, auto quality lowers the preset one step. After 60 stable seconds it raises one step, never above the preset you picked. With a GPU encoder each device steps on its own.",
+                "패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다. GPU 인코더에서는 기기마다 따로 움직입니다."))
     t = f.t
-    levels = ["1080p60 · 10M", "1080p60 · 6M", "720p60 · 5M", "720p30 · 2.5M"]
+    levels = ["1080p60 · 10M", "1080p60 · 6M", "720p60 · 5M", "720p30 · 2.5M", "540p30 · 1.2M"]
     X0, X1, Y0, dy = 220, 1160, 60, 56
     for i, s in enumerate(levels):
         y = Y0 + i * dy
@@ -580,13 +580,13 @@ def fig_quality(lang):
     f.add(f'<path d="{d}" class="ln lv" style="stroke-width:4"/>')
     f.css.append(f"@keyframes run{{from{{stroke-dashoffset:0}}to{{stroke-dashoffset:-100}}}}.run{{stroke-dasharray:3 97;animation:run 8s linear infinite}}")
     f.add(f'<path d="{d}" pathLength="100" class="ln lh run" style="stroke-width:12"/>')
-    f.add(f'<rect x="300" y="{Y0+4*dy-10}" width="240" height="40" rx="8" class="cbad" opacity=".14"/>')
-    f.text(420, Y0 + 4 * dy + 16, t("loss ≥ 2% or RTT ≥ 150 ms", "손실 2%↑ 또는 RTT 150 ms↑"), "c cbad b", 15)
-    f.text(420, Y0 + 4 * dy + 42, t("for 15 s → one step down", "15초 → 한 단계 내림"), "c mut", 15)
-    f.add(f'<rect x="620" y="{Y0+4*dy-10}" width="260" height="40" rx="8" class="cok" opacity=".14"/>')
-    f.text(750, Y0 + 4 * dy + 16, t("60 s stable → one step up", "60초 안정 → 한 단계 올림"), "c cok b", 15)
-    f.text(750, Y0 + 4 * dy + 42, t("never above the preset you picked", "고른 프리셋보다 높이지 않음"), "c mut", 15)
-    f.text(1160, 30, t("Settings home → Auto quality (server-wide, on by default)", "설정 홈 → 자동 화질 조절 (서버 전체, 기본 켜짐)"), "r mut", 16)
+    f.add(f'<rect x="300" y="{Y0+5*dy-10}" width="240" height="40" rx="8" class="cbad" opacity=".14"/>')
+    f.text(420, Y0 + 5 * dy + 16, t("loss ≥ 2% or RTT ≥ 150 ms", "손실 2%↑ 또는 RTT 150 ms↑"), "c cbad b", 15)
+    f.text(420, Y0 + 5 * dy + 42, t("for 15 s → one step down", "15초 → 한 단계 내림"), "c mut", 15)
+    f.add(f'<rect x="620" y="{Y0+5*dy-10}" width="260" height="40" rx="8" class="cok" opacity=".14"/>')
+    f.text(750, Y0 + 5 * dy + 16, t("60 s stable → one step up", "60초 안정 → 한 단계 올림"), "c cok b", 15)
+    f.text(750, Y0 + 5 * dy + 42, t("never above the preset you picked", "고른 프리셋보다 높이지 않음"), "c mut", 15)
+    f.text(1160, 30, t("Settings home → Auto quality (on by default). With a GPU encoder, each device on its own", "설정 홈 → 자동 화질 조절 (기본 켜짐). GPU 인코더에서는 기기마다 따로"), "r mut", 16)
     return f
 
 

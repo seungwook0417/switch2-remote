@@ -51,11 +51,11 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 ## Features
 
 - **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
-- **1080p60 video and audio over WebRTC**: H.264 (Intel/AMD VAAPI, NVIDIA NVENC, or x264 on the CPU, picked automatically) and Opus, four quality presets, low-latency encoding, and a selectable receive buffer.
+- **1080p60 video and audio over WebRTC**: H.264 (Intel/AMD VAAPI, NVIDIA NVENC, or x264 on the CPU, picked automatically) and Opus, five quality presets, low-latency encoding, and a selectable receive buffer.
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
 - **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and one gamepad can follow the turn across seats. In Chrome and Edge, a gamepad button also starts play from the start screen. See [Multiple players](docs/usage.md#multiple-players-experimental).
 - **Installable web app**: fullscreen PWA with Korean and English UI. Settings live in the browser.
-- **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost, and has a controller-only mode that receives no video.
+- **Made for bad networks**: reconnects by itself, lowers quality by itself when packets are lost (with a GPU encoder, only on the device that loses them), and has a controller-only mode that receives no video.
 - **Wake the Switch 2 from the page**: a Wake Switch button shows when the console sleeps. Needs a one-time [registration](#wake-the-switch-2).
 - **Links for friends**: with an access token set, hand out a watch link or a single-seat link that cannot change settings or press the HOME and Capture Buttons. See [Links for Friends](docs/configuration.md#links-for-friends-watch--seat).
 - **Play away from home**: works over Tailscale, or without it by forwarding a port or using a STUN/TURN server (`ICE_URL`, `PUBLIC_HOST`). See [Remote access](#remote-access).
