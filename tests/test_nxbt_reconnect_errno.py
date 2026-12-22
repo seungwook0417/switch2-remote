@@ -47,7 +47,8 @@ class Server(S.ControllerServer):
         self.state["state"] = "connecting"
         self.waited = dict(self.state)
         return Sock(), Sock()
-    def mainloop(self, itr, ctrl): pass
+    def mainloop(self, itr, ctrl):
+        if plan: step()  # 붙은 뒤에 끊김
 
 def run(addr, codes):
     plan[:], tried[:], slept[:] = codes, [], []
@@ -65,6 +66,8 @@ out = {"list": result(run([A, B], [E.EHOSTDOWN, E.ECONNREFUSED])),
        "second": result(run([A, B], [E.EHOSTDOWN, 0, 0, 0])),
        "refused_late": result(run([A], [0, 0, E.ECONNRESET])),
        "pairing": result(run(None, []))}
+s = run([A], [0, 0, 0, E.ECONNRESET])
+out["crash"] = {"order": [k for k, v in s.state.log if k in ("state", "errors")][-2:], "state": s.state["state"], "errors": s.state["errors"]}
 s = run([A], [0, 0, 0])
 s.state.log.clear()
 plan[:], tried[:], slept[:] = [E.ETIMEDOUT, E.EHOSTDOWN], [], []
@@ -91,6 +94,9 @@ def test_reconnect_errno_is_kept_without_the_address(tmp_path):
     assert out["second"]["waited"] is None and out["second"]["state"] == "connected" and out["second"]["tried"] == [[a, 17], [b, 17], [b, 19]]
     assert out["refused_late"]["waited"] == ["ECONNRESET"], "붙자마자 끊긴 경우"
     assert out["pairing"]["waited"] is None and out["pairing"]["tried"] == [], "페어링 대기는 재접속이 아님"
+    # 붙어 있다가 끊기면 이유를 먼저 쓰고 crashed 로 (server.py 는 crashed 를 보는 즉시 이유를 읽음)
+    crash = out.pop("crash")
+    assert crash["state"] == "crashed" and "ConnectionResetError" in crash["errors"] and crash["order"] == ["errors", "state"]
     # 붙어 있다가 끊기면 두 번 다시 시도(사이 0.5초)하고, 마지막 시도의 이유만 남음
     assert out["lost"]["waited"] == ["EHOSTDOWN"] and out["lost"]["slept"] == [0.5, 0.5] and out["lost"]["tried"] == [[a, 17], [a, 17]]
     assert all(r["leak"] == [] and r["left"] == [] for r in out.values()), "주소는 상태에 남기지 않음"

@@ -204,7 +204,8 @@ def test_two_slots_and_adapter_addresses():
         assert slots[0].addrs == ["11:22:33:44:55:66"]
         assert slots[1].addrs == ["77:77:77:77:77:77"]
         assert fake.created[0][2:] == ("/org/bluez/hci0", ["11:22:33:44:55:66"])
-        assert fake.created[1][2:] == ("/org/bluez/hci1", ["77:77:77:77:77:77"])
+        # 두 번째 자리의 재연결은 pump 가 차례가 되면 시작 (tests/test_adapters.py)
+        assert len(fake.created) == 1 and slots[1].due and server.slot_state(slots[1]) == "initializing"
 
         # SLOTS 환경변수 상한 확인
         os.environ["SLOTS"] = "1"
@@ -1020,14 +1021,14 @@ def _pump_clock(slot, start=1000.0):
     def monotonic():
         if threading.get_ident() == loop_thread:  # pump 가 한 바퀴마다 한 번 읽음 (재생성 스레드가 읽는 것은 세지 않음)
             ticks[0] += 1
-        return clock[0]
+        return clock[0] + ticks[0] * 1e-6  # 진짜 시계처럼 읽을 때마다 조금씩 감: pump 의 now 보다 그 바퀴에서 나중에 읽은 시각이 늦음
 
     async def settle():
         seen = ticks[0]
 
         async def _wait():
             while ticks[0] < seen + 2 or slot.recreating:
-                await asyncio.sleep(0.002)
+                await asyncio.sleep(0)
 
         await asyncio.wait_for(_wait(), 10)
 
@@ -1287,7 +1288,7 @@ def test_wake_register_status_and_rate_limit():
 
         orig = (server.asyncio.create_subprocess_exec, server._hci, server.send_wake, server.WAKE_SCAN_SEC)
         server.asyncio.create_subprocess_exec = _spawn
-        server._hci = lambda hci, args: hci_calls.append(args[1] + ":" + args[2])
+        server._hci = lambda hci, args: hci_calls.append(":".join(args[1:3])) or ["FF"] * 8  # 응답: 모든 LE 기능 지원
         try:
             # 광고가 안 오면 시간 초과: 검색을 끄고 아무것도 저장하지 않음
             server.WAKE_SCAN_SEC = 0.05

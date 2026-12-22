@@ -162,7 +162,7 @@ The signal is saved in the `bt` volume, so it survives restarts and works from e
 
 **Use it**
 
-The **Wake Switch** button shows whenever a seat has a saved Switch address but is not connected, unless the Switch refused the connection. Press it. The console turns on, the server reconnects the controller, and the button disappears. If the page says it is not connected yet, press the button again.
+The **Wake Switch** button shows whenever a seat has a saved Switch address but is not connected, unless the Switch refuses the connection or drops it at once. Press it. The console turns on, the server reconnects the controller, and the button disappears. If the page says it is not connected yet, press the button again.
 
 **Limits**
 

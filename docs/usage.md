@@ -87,7 +87,7 @@ On by default. The switch and the quality preset are server-wide settings: the p
 **Settings → Diagnostics** shows the current state while the services keep running, and refreshes every 2 seconds while open. Each line is marked **OK**, **Check**, or **Fail**; lines that are not OK show a one-line fix and a link to [Troubleshooting](troubleshooting.md). The home row shows the summary.
 
 - **Capture device:** name, format, actual fps
-- **Bluetooth adapter** and **Switch connection** per seat, with the reason when a seat cannot reconnect (no answer, refused, or the error name)
+- **Bluetooth adapter** and **Switch connection** per seat, with the reason when a seat cannot reconnect (no answer, refused, not accepted by the game, or the error name)
 - **Encoder:** codec, preset, fps, bitrate
 - **Video stream:** publishing, viewers
 - **Input path:** `UDP DataChannel` or `WebSocket` fallback
@@ -150,6 +150,8 @@ Select **Pro Controller**, **Joy-Con L (Sideways)**, or **Joy-Con R (Sideways)**
 Each Bluetooth adapter emulates one controller, so the number of seats equals the number of adapters (up to 4). Add USB Bluetooth dongles and restart the `nxbt` container; each new seat starts in pairing mode, so open **Change Grip/Order** on the Switch.
 
 - Seats, their state, and per-seat controller type / re-pair appear in the settings panel only when there are two or more adapters.
+- The server remembers each adapter by its address, so a seat and its settings stay with the same adapter after a reboot or when an adapter is unplugged and plugged back in. While an adapter is missing, the seats behind it keep their numbers. A new adapter gets the next seat. If you removed an adapter for good, set `SLOTS` to the number of adapters left, and they fill the seats from 1P.
+- Seats reconnect one at a time from 1P, because the Switch numbers players in the order they connect. After registering several seats at once the numbers can differ: open **Change Grip/Order** again, and the seats come back in order.
 - Each input source (on-screen controller + keyboard, and each gamepad) can be routed to any seat. Two gamepads in one browser can drive 1P and 2P, or several people can join from their own browsers.
 - **One device, taking turns**: Use the top-center **1P–4P** switcher bar (fades after 4 s idle during play) or the gamepad shortcut (button names adapt automatically to the connected controller: Xbox `View + LS + LB/RB`, DualSense `Create + L3 + L1/R1`, Pro `− + L-Stick + L/R`; keyboard `[` / `]`). The **!** button next to the bar opens a visual guide with Xbox, DualSense, and Pro Controller diagrams.
 - **Several devices**: On first visit, each device shows a seat picker and remembers the chosen default seat in `localStorage` (changeable or resettable in **Settings → Slots**). Seats currently claimed by other devices are marked in the top bar, seat picker, and settings.

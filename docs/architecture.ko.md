@@ -46,6 +46,7 @@ flowchart LR
 - Switch가 보내는 8바이트 진동 리포트를 공유 상태 폴링 대신 논블로킹 단방향 파이프(`rumble_pipe`)로 즉시 전달
 - 논블로킹 단방향 파이프(`imu_pipe`)로 36바이트 IMU 데이터를 `0x30` 입력 리포트에 주입하고, `replace_subarray` 길이 오기(`49` → `36`) 수정, `0x41` IMU 감도 설정 ACK 추가, SPI IMU 캘리브레이션 원점 오프셋 정규화
 - 재접속에 실패한 오류 이름을 컨트롤러 상태(`reconnect_errors`, 주소는 빼고)에 남겨, 스위치가 응답하지 않는지 거절하는지 서버가 구분
+- 옆으로 잡은 조이콘의 `SL`/`SR`을 그 조이콘의 버튼으로 보냄 (NXBT에는 두 조이콘이 서로 바뀌어 있음)
 - systemd가 없는 컨테이너에서 `bluetoothd`를 재시작하기 위한 `systemctl` shim 포함
 
 ## 지연
