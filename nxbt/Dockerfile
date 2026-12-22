@@ -98,11 +98,14 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && grep -q '_children\[index\]\.join(5)' $f && grep -q '_controller_queues\.pop(index)\.close()' $f && python -m py_compile $f \
  # protocol.py 패치:
  # - 진동 켜기(0x48) ACK 0x82 → 0x80 (joycontrol 준수)
+ # - 플레이어 번호는 켜진 등의 개수로: 옆으로 잡은 조이콘 R 은 등이 거꾸로 와서(1번 = 0x08) 번호를 모르고 접속 대기가 끝나지 않음
  # - IMU 감도 설정(0x41) 서브커맨드 ACK 0x80 0x41 추가
  # - 0x30 리포트 IMU 36바이트 외부 주입 지원 + replace_subarray 길이 오기(49→36) 수정 (값 없으면 기존 정지값 폴백)
  # - SPI 0x6020 공장 IMU 캘리브레이션 원점 오프셋 0 (가속 0x4000·자이로 0x343B 유지), 0x8026/0x8028 사용자 캘리브레이션 0xFF
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/protocol.py \
  && sed -i '/def enable_vibration/,/= 0x48/ s/self.report\[14\] = 0x82/self.report[14] = 0x80/' $f \
+ && sed -i '/^        if bitfield == 0x01 or /,/^            self\.player_number = 4$/c\        if bitfield:\n            self.player_number = bin(bitfield \& 15 or bitfield >> 4).count("1")' $f \
+ && grep -q 'self\.player_number = bin(bitfield & 15 or bitfield >> 4)\.count("1")' $f && ! grep -q 'self\.player_number = 4' $f \
  && sed -i 's/^    TOGGLE_IMU = 0x40$/&\n    SET_IMU_SENSITIVITY = 0x41/' $f \
  && sed -i 's/^        self\.imu_enabled = False$/&\n        self.imu_data = None/' $f \
  && sed -i 's/^            self\.toggle_imu(message)$/&\n        elif message.response == SwitchResponses.SET_IMU_SENSITIVITY:\n            self.set_subcommand_reply()\n            self.set_imu_sensitivity()/' $f \

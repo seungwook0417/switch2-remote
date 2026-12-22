@@ -175,7 +175,7 @@ def test_pairing_seat_starts_over_after_its_adapter_was_unplugged(host):
     assert second.gone and not server.slots[0].gone
 
 
-@pytest.mark.parametrize("errno, quick", [("ECONNRESET", 3), ("EBADE", 3), ("EHOSTDOWN", 0)])
+@pytest.mark.parametrize("errno, quick", [("ECONNRESET", 3), ("ECONNABORTED", 3), ("EBADE", 3), ("EHOSTDOWN", 0)])
 def test_quick_retries_are_limited_and_only_after_an_answer(host, monkeypatch, capsys, errno, quick):
     host.boot(A, B, C, D)
     running, most = 0, 0
