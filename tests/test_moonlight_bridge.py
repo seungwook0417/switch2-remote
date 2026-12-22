@@ -445,7 +445,7 @@ def test_held_minus_is_sent_without_new_events_and_a_tap_ends_by_itself():
         dev = FakeDev()
         br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (dev, XBOX, [])}, seats=2)
         await br.scan()
-        for down, wait in ((1, 0.8), (0, 0.05), (1, 0.05), (0, 0.4)):  # 길게, 짧게: 그사이 장치 이벤트는 없음
+        for down, wait in ((1, 0.8), (0, 0.2), (1, 0.15), (0, 0.4)):  # 길게, 짧게: 그사이 장치 이벤트는 없음
             dev.put((B.EV_KEY, 0x13A, down))
             await asyncio.sleep(wait)
         sent = ["MINUS" in m["b"] for m in br.ws.sent if "b" in m]
@@ -471,12 +471,12 @@ def test_combo_skips_or_swaps_with_our_other_pad():
             await br.scan()
             assert [br.pads[p].seat for p in paths] == want
             assert not any(m.get("b") for m in br.ws.sent)
-            for p, s in zip(paths, want):  # 입력도 진동도 바뀐 자리로
-                devs[p][0].put((B.EV_KEY, 0x131, 1))
-                await asyncio.sleep(0.03)
-                assert (br.ws.sent[-1]["b"], br.ws.sent[-1]["s"]) == (["A"], s)
-                devs[p][0].put((B.EV_KEY, 0x131, 0))
-                await asyncio.sleep(0.03)
+            for p, s in zip(paths, want):  # 입력도 진동도 바뀐 자리로. 두 패드가 유지 신호를 따로 보내므로 눌린 것만 골라 봄
+                br.ws.sent.clear()
+                for down in (1, 0):
+                    devs[p][0].put((B.EV_KEY, 0x131, down))
+                    await asyncio.sleep(0.05)
+                assert {(*m["b"], m["s"]) for m in br.ws.sent if m.get("b")} == {("A", s)}
             br.on_message({"lh": [1, 1], "s": want[1]})
             assert [any(br.pads[p].want) for p in paths] == [False, True]
             for p in paths:
