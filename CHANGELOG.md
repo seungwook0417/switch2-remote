@@ -15,6 +15,7 @@
 - A seat reconnects through its own Bluetooth adapter. Before, Linux could pick another adapter, and the Switch never answered (`EHOSTDOWN`)
 - Each seat has its own D-Bus connection. Sharing one could end in "Connection was disconnected before a reply was received" and restart the container. When an adapter cannot be opened, only that seat fails and retries
 - When the Switch drops every seat at once (sleep, or opening **Change Grip/Order**), all seats are recreated, one after another. Before, some failed with a D-Bus error and came back only 45 seconds later, and saving the seat settings could fail
+- Registering a sideways Joy-Con R now finishes. Before, the Switch showed it as registered, but the server stayed on "Connecting" and sent no input
 
 ## v0.7.1 — 2026-12-22
 

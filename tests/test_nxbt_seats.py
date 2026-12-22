@@ -147,6 +147,20 @@ def gone():  # 2P 어댑터를 못 엶 → 2P 만 crashed, 돌아오면 재생�
     srv.recreate_slot(srv.slots[1], reason="crashed")
     wait_states("connected", "connected", "connected")
 
+def kill():  # 재접속하며 락을 쥔 1P 를 도중에 제거해도 락이 풀려 2P 차례가 옴
+    go.clear()
+    start("11")
+    wait(lambda: events("call") == [("hci0",)], "1P 재접속")
+    srv.nx.remove_controller(srv.slots[0].idx)
+    wait(lambda: events("call") == [("hci0",), ("hci1",)], "2P 재접속")
+
+def lights():  # 플레이어 등: 옆으로 잡은 조이콘 R 은 거꾸로 옴. 0x10~ 은 깜빡임
+    p = S.ControllerProtocol(S.ControllerTypes.JOYCON_R, MAC["hci0"])
+    for bits, n in {0x01: 1, 0x03: 2, 0x07: 3, 0x0F: 4, 0x10: 1, 0x30: 2, 0x70: 3, 0xF0: 4, 0x08: 1, 0x0C: 2, 0x0E: 3}.items():
+        p.player_number = None
+        p.set_player_lights(types.SimpleNamespace(subcommand=[0x30, bits]))
+        assert p.player_number == n, hex(bits)
+
 def watchdog():  # 접속 감시: 두 번 붙었다 끊긴 스위치를 지우되, 다른 어댑터의 것은 건드리지 않음
     own, other = "/org/bluez/hci1/dev_1", "/org/bluez/hci0/dev_2"
     seen, removed = [[own, other], [], [own, other], []], []
@@ -168,7 +182,7 @@ os._exit(code)  # 남은 프로세스는 테스트가 그룹째 정리
 """
 
 
-@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "dbus", "gone", "watchdog"])
+@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "dbus", "gone", "kill", "lights", "watchdog"])
 def test_seats_do_not_block_each_other(tmp_path, scenario):
     pytest.importorskip("aiohttp")
     pkg = _patched_nxbt(tmp_path)
