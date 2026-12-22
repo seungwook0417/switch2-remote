@@ -55,7 +55,7 @@ USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도�
 PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 RETRY_MAX_SEC = 300 # 계속 끊겨 있으면(스위치 절전 등) 재시도 간격을 두 배씩 여기까지 늘림: 잦은 재생성이 bluetoothd 를 멈추게 함
-RETRY_NOW_GAP_SEC = 15  # 즉시 재시도는 앞선 시도(접속 타임아웃 약 10초)가 끝난 뒤에만
+RETRY_NOW_GAP_SEC = 10  # 즉시 재시도(페이지를 엶 · 끊긴 자리의 버튼을 누름)는 앞선 시도에서 이만큼 지난 뒤에만
 WAKE_ADV_SEC = 2    # 깨우기 광고를 내보내는 시간
 WAKE_GAP_SEC = 10   # 깨우기는 이 간격에 한 번만
 WAKE_RETRY_SEC = 60  # 깨운 뒤 이 시간 동안은 재접속 시도가 실패하는 대로 곧바로 다시 시도 (스위치가 받아 주는 첫 시점에 붙도록)
@@ -1450,12 +1450,19 @@ def my_turn(slot, now):
 
 
 def retry_now(slot, now=None, force=False):
-    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True.
-    force: 앞선 시도와의 간격 제한을 무시 (깨우기 직후)."""
+    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (페이지를 열 때 · 버튼을 누를 때). 재생성했으면 True.
+    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 직후)."""
     ts = time.monotonic() if now is None else now
-    if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs or slot_state(slot) == "connected"
+    if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs
             or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
         return False
+    s = slot_state(slot)
+    calling = not slot.due and s in ("initializing", "reconnecting")
+    if s == "connected" or (calling and not force):
+        return False
+    if calling and len(slots) > 1:  # 걸던 호출을 끊음: 두면 낮은 자리와 함께 걸어 뒤 자리가 먼저 붙을 수 있음
+        idx, slot.idx = slot.idx, None
+        schedule_recreate(slot, nx.remove_controller, idx)
     slot.turns, slot.due = 0, None
     reconnect(slot, "retry-now")
     return True
@@ -1690,12 +1697,14 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
         input_seqs[key] = seq
     ts = time.monotonic() if now is None else now
     if has_pad:
+        old = inputs.get(key)
         inputs[key] = (inp, ts)
         if has_shake and shake_val:
             imu_shakes[key] = ts
         else:
             imu_shakes.pop(key, None)
-        push_slot_input(slots[sid], now=ts)
+        if not push_slot_input(slots[sid], now=ts) and set(inp["b"]).difference(old[0]["b"] if old else ()):
+            retry_now(slots[sid], ts)  # 끊긴 자리에서 버튼을 새로 누름: 진짜 컨트롤러처럼 바로 다시 연결. 누르고 있는 버튼은 계속 오므로 뺌
     elif has_shake:
         if shake_val:
             imu_shakes[key] = ts
