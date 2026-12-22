@@ -584,7 +584,11 @@ function slotStateKind(info) {
 }
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
 const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_refusedAdmin' : `fail_${fail.why}`, fail);
-const slotStateText = (info) => (info?.fail ? failText(info.fail) : t(`slotState_${slotStateKind(info)}`));
+const slotStateText = (info) => {
+  if (info?.fail) return failText(info.fail);
+  const kind = slotStateKind(info);
+  return t(`slotState_${kind === 'waiting' && !info.pairing ? 'connecting' : kind}`); // 등록된 자리가 다시 이어질 차례를 기다리는 동안은 페어링 대기가 아님
+};
 // 스위치가 이 자리에 준 번호. 우리 자리 번호와 같거나 아직 모르거나, 자리가 하나라 번호를 쓰지 않으면 0
 const gameNumber = (i) => (!isMultiSlot() || slotsInfo[i]?.player === i + 1 ? 0 : slotsInfo[i]?.player ?? 0);
 // 설정 → 이 이름: 깨우기 등록 · 다시 페어링이 있는 화면
@@ -1456,7 +1460,7 @@ function renderSeatLines() {
     setText(modeTxt, modeLabel(info.mode || 'pro'));
     badge.className = `slot-badge ${kind}`;
     const why = info.fail && t(`fail_${info.fail.why}`).split(' (')[0]; // 괄호 설명을 뺀 짧은 이유
-    setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`));
+    setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : slotStateText(info));
     gameEl.hidden = !game;
     setText(gameEl, game ? t('seatNumber', { n: game }) : '');
     const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : ['reconnect', 'slotReconnect']; // 거절도 늘 페어링 문제는 아니라 먼저 다시 연결. 다시 페어링은 이 목록 아래에 있음
