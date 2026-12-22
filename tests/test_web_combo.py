@@ -226,7 +226,7 @@ def test_every_kind_of_pad(browser, srv, kind):
     srv.rumble([2])
     assert page.evaluate("Object.keys(window.__fx)") == ["0"]
     page.click("#settingsBtn")
-    page.click('[data-page="slotsFieldset"]')
+    page.click('[data-page="pageSeats"]')
     assert hint in page.inner_text("#slotShortcutHint")
     page.evaluate("seatHelpBtn.click()")
     assert page.get_attribute('#padTabList [aria-selected="true"]', "data-pad-tab") == tab

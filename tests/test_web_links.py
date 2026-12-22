@@ -6,8 +6,6 @@ from test_web import FAKE_NET, INIT, STATUS, _open, base, browser  # noqa: F401 
 SLOT = {"state": "connected", "mode": "pro", "users": 0, "pairing": False, "claimed": {"claimers": 0, "you": False}}
 WAKE = {"reg": True, "scan": False, "asleep": True}
 SHOWN = "(sel) => [...document.querySelectorAll(sel)].filter((e) => e.checkVisibility()).map((e) => e.id || e.dataset.page)"
-ADMIN_ONLY = ["qualitySel", "autoqOpt", "reconnectBtn", "navLinks", "pageDiag"]
-PLAY = ["videoOffOpt", "pageController", "pageMotion", "tpLayoutBtn", "pageKeyboard", "pageRemap"]
 HOME = "#settingsHome :is(select, input, button)"
 
 
@@ -29,10 +27,9 @@ def test_watch_link_screen_hides_controls_and_sends_no_input(browser, base):
     page.wait_for_timeout(100)
     assert not [m for m in _sent(page) if "b" in m or "m" in m or m.get("seat")]
     page.click("#settingsBtn")
-    shown = page.evaluate(SHOWN, HOME)
-    assert shown == ["statsOpt", "pageLatency", "pageDisplay"]
-    page.click("[data-page=pageLatency]")
-    assert page.evaluate(SHOWN, "#pageLatency :is(select, input)") == ["jbufSel", "avUnsyncOpt"]
+    assert page.evaluate(SHOWN, HOME) == ["pageVideo", "langSel"]
+    page.click("[data-page=pageVideo]")
+    assert page.evaluate(SHOWN, "#pageVideo :is(select, input)") == ["jbufSel", "avUnsyncOpt", "sharpenOpt", "autoFullscreenOpt", "rumbleVisOpt", "statsOpt"]
     ctx.close()
 
 
@@ -58,10 +55,9 @@ def test_seat_link_screen_is_fixed_to_its_seat(browser, base):
     presses = [m for m in _sent(page) if "b" in m]
     assert presses and all(m["s"] == 1 for m in presses)
     page.click("#settingsBtn")
-    shown = page.evaluate(SHOWN, HOME)
-    assert all(i in shown for i in PLAY) and not any(i in shown for i in ADMIN_ONLY + ["navSlots"])
-    page.click("[data-page=pageController]")
-    assert page.evaluate(SHOWN, "#pageController :is(select, input, button)") == ["swapAbOpt", "deadzoneBtn"]
+    assert page.evaluate(SHOWN, HOME) == ["videoOffOpt", "pageControls", "pageVideo", "langSel"]
+    page.click("[data-page=pageControls]")
+    assert page.evaluate(SHOWN, "#pageControls :is(select, input, button)") == ["tpLayoutBtn", "pageRemap", "pageMotion", "pageKeyboard", "swapAbOpt", "deadzoneBtn"]
     ctx.close()
 
 
@@ -74,12 +70,12 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin"})
     page.click("#settingsBtn")
     shown = page.evaluate(SHOWN, HOME)
-    assert "navLinks" not in shown and all(i in shown for i in ("qualitySel", "autoqOpt", "pageDiag"))  # TOKEN 없는 설치: 지금과 같음
+    assert "navShare" not in shown and all(i in shown for i in ("qualitySel", "autoqOpt", "pageDiag"))  # TOKEN 없는 설치: 지금과 같음
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin", "links": links})
-    assert page.text_content("#linksSum") == "2"
-    page.click("#navLinks")
-    assert page.evaluate("[...linkList.children].map((li) => li.firstChild.textContent)") == ["Watch · …AAAA", "Play Seat 2 · …BBBB"]
-    assert page.evaluate("[...linkKindSel.options].map((o) => o.textContent)") == ["Watch", "Play Seat 1", "Play Seat 2"]
+    page.click("#navShare")
+    assert page.text_content("#settingsTitle") == "Share links"  # Moonlight 를 안 켠 서버: 이름에도 없음
+    assert page.evaluate("[...linkList.children].map((li) => li.firstChild.textContent)") == ["Watch · …AAAA", "Play 2P · …BBBB"]
+    assert page.evaluate("[...linkKindSel.options].map((o) => o.textContent)") == ["Watch", "Play 1P", "Play 2P"]
     fit = page.evaluate("""() => { const d = settingsDlg.getBoundingClientRect();
       return settingsDlg.scrollWidth <= settingsDlg.clientWidth && [...linkList.querySelectorAll('button')].every((b) => {
         const r = b.getBoundingClientRect(); return r.height >= 44 && r.right <= d.right; }); }""")
@@ -104,7 +100,7 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.click("#linkList li:nth-child(2) [data-link-act=copy]")
     page.wait_for_function("linkMsg.textContent !== ''")
     assert page.evaluate("navigator.clipboard.readText()") == base + "?k=" + links[1]["k"]
-    assert page.text_content("#linkMsg") == "Copied the Play Seat 2 link."
+    assert page.text_content("#linkMsg") == "Copied the Play 2P link."
 
     # 평문 http 처럼 클립보드를 못 쓰면 주소를 보여 주고 골라 둠 (화면을 넘치지 않게)
     page.evaluate("() => { navigator.clipboard.writeText = async () => { throw new Error('no clipboard'); }; }")
@@ -125,5 +121,5 @@ def test_admin_creates_copies_and_deletes_links(browser, base):
     page.wait_for_function("window.__sent.length > 0")  # dialog 의 close 이벤트는 비동기
     assert _sent(page) == [{"link_del": links[0]["k"]}]
     page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected", "role": "admin", "links": links[1:]})
-    assert page.evaluate("linkList.children.length") == 1 and page.text_content("#linksSum") == "1"
+    assert page.evaluate("linkList.children.length") == 1
     ctx.close()
