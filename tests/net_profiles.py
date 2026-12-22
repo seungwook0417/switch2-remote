@@ -63,7 +63,7 @@ PAGE = """(() => {
   RTCPeerConnection.prototype.setRemoteDescription = async function (d) { return set.call(this, { type: d.type, sdp: await window.__route(d.sdp) }); };
   try { localStorage.setItem('autoFullscreen', '0'); localStorage.setItem('stats', '1'); } catch {}
   async function sample() {
-    const s = { t: performance.now(), frames: M.frames, pc: pc?.connectionState ?? 'none', q: qualityNow, warn: !netWarnEl.hidden, you: youId, role,
+    const s = { t: performance.now(), frames: M.frames, pc: pc?.connectionState ?? 'none', q: qualityNow, net: netInfo?.type, buf: jbufMs(), warn: !netWarnEl.hidden, you: youId, role,
       input: isDcOpen() ? 'DataChannel' : ws?.readyState === 1 ? 'WebSocket' : '-' };
     M.samples.push(s);
     const rep = pc?.getStats ? await pc.getStats().catch(() => null) : null;
@@ -188,8 +188,8 @@ async def measure(browser, url, key, web, warm=False):
         cond.update(c)
         if relay:
             relay.cond = c
-        await cdp.send("Network.overrideNetworkState", {"offline": bool(c.get("offline")), "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1,
-                                                        "connectionType": c.get("type", "ethernet")})
+        await cdp.send("Network.overrideNetworkState", {"offline": bool(c.get("offline")), "latency": 0, "downloadThroughput": 125e6, "uploadThroughput": 125e6,
+                                                        "connectionType": c.get("type", "ethernet")})  # 속도가 -1 이면 회선 종류가 페이지에 전해지지 않음(크롬 159)
         await shape()
 
     async def shape():
