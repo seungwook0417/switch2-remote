@@ -219,6 +219,8 @@ function switchVideo() {
     if (pc?.prev) restartVideo(0); else pc?.retry(); // 보여 주던 연결도 끊겼으면 처음부터
     return;
   }
+  // 이미 멈춘 화면이면 지킬 것이 없음: 예전 연결부터 끊어, 좁은 회선을 새 화질에 내줌
+  if (stalls) { restartVideo(0); return; }
   if (live !== pc) pc.close();
   startVideo(live);
 }
@@ -364,9 +366,19 @@ video.addEventListener('volumechange', () => {
 audio?.addEventListener('pause', () => {
   if (document.body.classList.contains('playing') && audio.srcObject) audio.play().catch(() => {});
 });
-// 연결은 살아 있는데 화면이 3초 넘게 멈추면 영상만 다시 연결
-let lastTime = -1, stalls = 0, waits = 0;
-setInterval(() => {
+// 연결은 살아 있는데 화면이 3초 넘게 멈추면 영상만 다시 연결.
+// 크롬 · 사파리는 새 그림이 안 와도 currentTime 이 흐르므로 받은 장수를 봄 (세지 않는 브라우저는 0 → currentTime)
+const pictures = () => video.getVideoPlaybackQuality?.().totalVideoFrames || video.currentTime;
+// 멈춘 동안 영상 패킷이 왔는지. 안 왔으면 회선이 잠깐 끊긴 것: 돌아오면 그대로 이어지는데(더 길면 연결 상태가 바뀜) 다시 연결하면 오히려 늦어짐
+async function packetsCame(cur) {
+  let n = 0;
+  (await cur.getStats().catch(() => null))?.forEach((r) => { if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') n = r.packetsReceived ?? 0; });
+  const came = n !== lastPackets;
+  lastPackets = n;
+  return came;
+}
+let lastPictures = -1, lastPackets = 0, stalls = 0, waits = 0;
+setInterval(async () => {
   if (document.hidden) { stalls = waits = 0; return; }
   if (pc?.connectionState !== 'connected') {
     stalls = 0;
@@ -376,13 +388,20 @@ setInterval(() => {
     return;
   }
   waits = 0;
-  stalls = video.currentTime === lastTime ? stalls + 1 : 0;
-  lastTime = video.currentTime;
+  const cur = pc, now = pictures();
+  const frozen = now === lastPictures && (!now || await packetsCame(cur)); // 첫 그림도 못 받았으면 패킷과 상관없이 셈
+  if (pc !== cur) return;
+  stalls = frozen ? stalls + 1 : 0;
+  lastPictures = now;
   if (stalls === 1) {
     video.play().catch(() => {});
     if (audio?.srcObject) audio.play().catch(() => {});
   }
-  if (stalls >= 3) { stalls = 0; pc.retry(); }
+  if (stalls >= 3) {
+    stalls = 0;
+    if (pc.prev) restartVideo(0); // 화질 전환 중에 예전 화면이 멈춤: 돌아갈 곳이 없으니 새 화질로 처음부터
+    else checkNet(true).finally(pc.retry);
+  }
 }, 1000);
 
 // --- 설정 패널 · 멀티 자리 · 컨트롤러 변경 · 다시 페어링 ---
@@ -2168,33 +2187,37 @@ async function sampleStats() {
 
 // --- 네트워크 불안정 표시: 통계 창을 켜지 않아도 5초마다 영상 패킷 손실·왕복 시간과 입력 왕복 시간을 봄 ---
 const netWarnEl = document.getElementById('netWarn');
-const NET_BAD_LOSS = 0.02; // 5초 구간 손실 2% 이상
+const NET_BAD_LOSS = 0.02; // 최근 10초 손실 2% 이상
 const NET_BAD_RTT_MS = 150;
+// 손실 2% 회선에서도 잰 값은 ±0.3%p 쯤 흔들려 기준을 계속 오르내리므로 % 단위로 반올림
+function lossRate(lost, received) { return lost > 0 ? Math.round(100 * lost / (lost + received)) / 100 : 0; }
 function isNetBad(lost, received, videoRttMs, inputRttMs) {
-  const total = lost + received;
-  return (total > 0 && lost / total >= NET_BAD_LOSS) || videoRttMs >= NET_BAD_RTT_MS || inputRttMs >= NET_BAD_RTT_MS;
+  return lossRate(lost, received) >= NET_BAD_LOSS || videoRttMs >= NET_BAD_RTT_MS || inputRttMs >= NET_BAD_RTT_MS;
 }
 console.assert(!isNetBad(0, 3000, 20, 15) && !isNetBad(0, 0, NaN, null), 'isNetBad: good or unknown');
-console.assert(isNetBad(60, 2940, 20, 15) && isNetBad(0, 3000, 150, 15) && isNetBad(0, 0, NaN, 200), 'isNetBad: loss, video rtt, input rtt');
-let netPrev = null;
-async function checkNet() {
-  if (document.hidden) { netPrev = null; return; }
+console.assert(isNetBad(51, 2949, 20, 15) && !isNetBad(42, 2958, 20, 15) && isNetBad(0, 3000, 150, 15) && isNetBad(0, 0, NaN, 200), 'isNetBad: loss, video rtt, input rtt');
+async function checkNet(closing = false) { // closing: 화면이 멈춰 곧 끊을 연결
+  if (document.hidden) { if (pc) pc.seen = []; return; } // 돌아오면 그때부터 다시 셈
   if (!statsOn) sendInputPing(); // 통계 창이 꺼져 있으면 입력 왕복 시간을 여기서 잼 (다음 검사 때 반영)
   const cur = pc?.connectionState === 'connected' ? pc : null; // 컨트롤러 전용 모드에서는 입력 왕복 시간만
   let lost = 0, received = 0, videoRtt = NaN;
   const report = cur ? await cur.getStats().catch(() => null) : null;
   report?.forEach((r) => {
-    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = r.packetsLost ?? 0; received = r.packetsReceived ?? 0; }
+    // 다시 받아 메운 패킷은 packetsLost 에서 도로 빠지므로(같은 SSRC 로 다시 옴) 다시 보내 달라고 한 횟수도 손실로 셈
+    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = (r.packetsLost ?? 0) + (r.nackCount ?? 0); received = r.packetsReceived ?? 0; }
     else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
   });
-  const same = netPrev && netPrev.pc === cur;
-  const dLost = same ? Math.max(0, lost - netPrev.lost) : 0, dRecv = same ? Math.max(0, received - netPrev.received) : 0;
+  // seen: 이 연결에서 앞서 잰 누적값 [10초 전, 5초 전]. 5초만 보면 낮은 화질은 패킷이 적어 손실 1% 회선도 가끔 2% 로 나오고, 그때마다 화질을 올릴 때가 미뤄짐
+  const now = { lost, received }, fresh = !cur?.seen, seen = cur?.seen ?? [{ lost: 0, received: 0 }];
+  // 막 연결한 것은 잰 시간이 짧아 다음 검사부터 셈. 느린 회선에서는 연결이 5초를 못 버티므로 끊기 직전에는 그래도 보고 (보고가 없으면 서버는 좋은 연결로 봄)
+  const base = fresh && !closing ? now : seen[0] ?? now;
+  const dLost = Math.max(0, lost - base.lost), dRecv = Math.max(0, received - base.received);
   netWarnEl.hidden = !isNetBad(dLost, dRecv, videoRtt, inputRtt);
-  // 자동 화질 조절용 보고: 같은 연결에서 5초 구간을 잰 경우만 (다시 연결한 직후의 첫 값은 보내지 않음)
-  if (same && cur && dLost + dRecv > 0 && ws?.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ net: { loss: dLost / (dLost + dRecv), rtt: Number.isFinite(videoRtt) ? Math.round(videoRtt) : null } }));
+  // 자동 화질 조절용 보고
+  if (cur && dLost + dRecv > 0 && ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ net: { loss: lossRate(dLost, dRecv), rtt: Number.isFinite(videoRtt) ? Math.round(videoRtt) : null } }));
   }
-  netPrev = report ? { pc: cur, lost, received } : null;
+  if (report) cur.seen = [...seen, now].slice(-2);
 }
 setInterval(checkNet, 5000);
 
