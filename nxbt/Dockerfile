@@ -47,6 +47,13 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # 컨트롤러 프로세스들은 관리 프로세스의 D-Bus 연결 하나를 같이 쓰므로 응답이 뒤섞여 연결이 끊기고 관리 프로세스가 죽음: daemon 으로
  && sed -i 's/Thread(target = self.connection_reset_watchdog)/Thread(target=self.connection_reset_watchdog, daemon=True)/' $f \
  && grep -q 'connection_reset_watchdog, daemon=True)' $f && python -m py_compile $f \
+ # 재연결 실패의 errno 이름을 상태에 남김 (주소마다 하나, 주소는 남기지 않음): 원래는 run() · reconnect() · save_connection() 이 OSError 를 버려
+ # 스위치가 응답이 없는지 거절했는지 알 수 없음. 마지막의 OSError("Unable…", 주소) 는 errno 자리가 문장이라 건너뜀. connect() 의 bind 대체 경로는 재연결이 아니라 뺌
+ && sed -i 's/^import socket$/import errno\n&/' $f \
+ && sed -i 's/^        self\.state\["state"\] = "reconnecting"$/&\n        self.state["reconnect_errors"] = []/' $f \
+ && sed -i '/def connect(self)/,/def reconnect(self/!s/^\( *\)except OSError:$/\1except OSError as e:\n\1    if isinstance(e.errno, int): self.state["reconnect_errors"] += [errno.errorcode.get(e.errno, str(e.errno))]/' $f \
+ && grep -q '^import errno$' $f && grep -q 'self\.state\["reconnect_errors"\] = \[\]' $f \
+ && [ "$(grep -c 'self\.state\["reconnect_errors"\] += ' $f)" = 3 ] && python -m py_compile $f \
  # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 D-Bus 연결을 동시에 쓰지 않게)
  && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
  && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \

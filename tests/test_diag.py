@@ -49,7 +49,7 @@ def test_report_from_running_services(tmp_path, monkeypatch):
     assert rep["version"] == server.VERSION
     assert rep["capture"] == {"devices": ["ShadowCast 3 Pro"], "format": "nv12"}
     assert rep["bluetooth"] == {"adapters": 1, "blocked": False}
-    assert rep["slots"] == [{"state": "connected", "mode": "pro", "pairing": False}]
+    assert rep["slots"] == [{"state": "connected", "mode": "pro", "pairing": False, "fail": None}]
     assert rep["encoder"] == {"running": True, "fps": 60.0, "preset": "1080p60", "lowlat": "on", "backend": "vaapi(iHD)"}
     assert rep["stream"] == {"api": True, "ready": True, "codecs": ["H264", "Opus"], "kbps": 10000, "viewers": 1}
     assert rep["token"] is True and rep["ice"] == "turn"
