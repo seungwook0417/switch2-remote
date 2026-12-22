@@ -400,6 +400,91 @@ def test_manual_combo_switches_seat_and_is_not_sent():
     asyncio.run(run())
 
 
+def test_minus_waits_only_while_it_may_be_the_combo():
+    """스위치로 가는 버튼을 시간을 정해 넣고 봄(브라우저의 seatComboStep 과 같은 규칙)."""
+    def sent(*steps, seats=3):
+        p = pad(name=XBOX_NAME)
+        br = make_bridge([], {}, seats=seats)
+        br.pads["x"], p.seat = p, 0
+        out = []
+        for now, keys in steps:
+            p.keys = set(keys.split())
+            seat = br.next_seat(p, now)
+            p.seat = p.seat if seat is None else seat
+            out.append(" ".join(p.snapshot()["b"]))
+        return out, p.seat
+
+    # 짧게 누름: 뗄 때 한 번. 떼는 것을 늦게 봐도 사라지지 않음
+    assert sent((1, "MINUS"), (1.39, "MINUS"), (1.4, ""), (1.47, ""), (1.49, "")) == (["", "", "MINUS", "MINUS", ""], 0)
+    assert sent((1, "MINUS"), (9, ""), (9.1, "")) == (["", "MINUS", ""], 0)
+    # 뗀 − 를 아직 보내는 중에 다시 누름: 두 번은 두 번으로, 조합이면 더 보내지 않음
+    assert sent((1, "MINUS"), (1.03, ""), (1.05, "MINUS"), (1.07, ""), (1.14, ""), (1.16, "")) == (["", "MINUS", "", "MINUS", "MINUS", ""], 0)
+    assert sent((1, "MINUS"), (1.03, ""), (1.04, "MINUS R"), (1.06, "")) == (["", "MINUS", "", ""], 1)
+    # 길게 누름: 0.4초부터 뗄 때까지. 그 뒤에 R 을 눌러도 자리가 바뀜
+    assert sent((1, "MINUS"), (1.35, "MINUS"), (1.45, "MINUS"), (3, "MINUS"), (3.1, "")) == (["", "", "MINUS", "MINUS", ""], 0)
+    assert sent((1, "MINUS"), (1.5, "MINUS"), (1.6, "MINUS R"), (1.7, "")) == (["", "MINUS", "", ""], 1)
+    # 조합: 다 뗄 때까지 안 보냄. 다른 버튼(A)은 그대로 가고, 누른 채 여러 번 옮길 수 있음
+    assert sent((1, "MINUS"), (1.1, "MINUS A"), (1.2, "MINUS"), (1.3, "MINUS R"), (1.4, "MINUS"), (1.5, "MINUS R"), (1.6, "R"),
+                (1.7, ""), (1.8, "R")) == (["", "A", "", "", "", "", "", "", "R"], 2)
+    # L / R 을 먼저 누르고 있었거나 + 와 함께 누름: 게임 조작이라 바로 감
+    assert sent((1, "L"), (1.1, "L MINUS"), (1.2, "L MINUS R")) == (["L", "L MINUS", "L MINUS R"], 0)
+    assert sent((1, "MINUS"), (1.1, "MINUS PLUS"), (1.2, "MINUS PLUS R")) == (["", "MINUS PLUS", "MINUS PLUS R"], 0)
+    # 자리가 하나면 조합이 없으므로 미루지 않음
+    assert sent((1, "MINUS"), (1.1, "MINUS R"), (1.2, ""), seats=1) == (["MINUS", "MINUS R", ""], 0)
+    # 그때부터 누르고 있던 L 은 자리가 늘어난 뒤에도 새로 누른 것이 아님
+    p, br = pad(name=XBOX_NAME), make_bridge([], {}, seats=1)
+    br.pads["x"], p.seat, p.keys = p, 0, {"L"}
+    br.next_seat(p, 1)
+    br.slots = br.slots * 2
+    p.keys = {"L", "MINUS"}
+    assert br.next_seat(p, 2) is None and p.snapshot()["b"] == ["L", "MINUS"]
+
+
+def test_held_minus_is_sent_without_new_events_and_a_tap_ends_by_itself():
+    async def run():
+        dev = FakeDev()
+        br = make_bridge([("/dev/input/event7", XBOX_NAME, "")], {"/dev/input/event7": (dev, XBOX, [])}, seats=2)
+        await br.scan()
+        for down, wait in ((1, 0.8), (0, 0.05), (1, 0.05), (0, 0.4)):  # 길게, 짧게: 그사이 장치 이벤트는 없음
+            dev.put((B.EV_KEY, 0x13A, down))
+            await asyncio.sleep(wait)
+        sent = ["MINUS" in m["b"] for m in br.ws.sent if "b" in m]
+        assert [on for i, on in enumerate(sent) if i == 0 or on != sent[i - 1]] == [False, True, False, True, False]
+        await br.detach("/dev/input/event7")
+
+    asyncio.run(run())
+
+
+def test_combo_skips_or_swaps_with_our_other_pad():
+    """패드 둘로 자리 넷: 다른 패드가 맡은 자리는 건너뜀. 자리가 둘뿐이면 맞바꿈. 브라우저가 맡은 자리로는 갈 수 있음."""
+    async def run():
+        paths = ["/dev/input/event7", "/dev/input/event8"]
+        for seats, want in ((4, [2, 1]), (2, [1, 0])):
+            devs = {p: (FakeDev(), XBOX, []) for p in paths}
+            br = make_bridge([(p, XBOX_NAME, p) for p in paths], devs, seats=seats)
+            await br.scan()
+            assert [br.pads[p].seat for p in paths] == [0, 1]
+            br.on_message({"slots": [slot(claimers=i == 2) for i in range(seats)]})
+            for code, down in ((0x13A, 1), (0x137, 1), (0x137, 0), (0x13A, 0)):  # − + R
+                devs[paths[0]][0].put((B.EV_KEY, code, down))
+                await asyncio.sleep(0.03)
+            await br.scan()
+            assert [br.pads[p].seat for p in paths] == want
+            assert not any(m.get("b") for m in br.ws.sent)
+            for p, s in zip(paths, want):  # 입력도 진동도 바뀐 자리로
+                devs[p][0].put((B.EV_KEY, 0x131, 1))
+                await asyncio.sleep(0.03)
+                assert (br.ws.sent[-1]["b"], br.ws.sent[-1]["s"]) == (["A"], s)
+                devs[p][0].put((B.EV_KEY, 0x131, 0))
+                await asyncio.sleep(0.03)
+            br.on_message({"lh": [1, 1], "s": want[1]})
+            assert [any(br.pads[p].want) for p in paths] == [False, True]
+            for p in paths:
+                await br.detach(p)
+
+    asyncio.run(run())
+
+
 def test_turn_target_rules():
     T = B.turn_target
     assert T(0, 10, 5, {1: (9.8, 10)}) == 1                    # 쉬는 중 + 다른 자리 하나만 울림

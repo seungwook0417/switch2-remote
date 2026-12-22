@@ -30,7 +30,9 @@ RUMBLE_HOLD_SEC = 0.25  # nxbt 는 진동 중 60ms 마다 다시 보냄: 끊기�
 SCAN_SEC = 0.1          # Wolf 는 첫 입력 때 패드를 만듦: 그 입력을 놓치지 않게 자주 봄
 RETRY_SEC, DENIED_RETRY_SEC = 2, 30
 STATE_FILE = "/state/pads.json"  # 컨트롤러 번호 기록(compose 의 bridge 볼륨)
-COMBO = {"MINUS", "LS", "L", "R"}  # − + L스틱을 누른 채 L / R: 자리 바꾸기(브라우저와 같은 조합)
+COMBO = {"MINUS", "LS", "L", "R"}  # −(선택 버튼)를 누른 채 L / R: 자리 바꾸기(브라우저와 같은 조합). LS 는 왼쪽 스틱까지 누르던 예전 조합
+SELECT_HOLD_SEC = 0.4   # 조합인지 알 수 없어 미룬 − 를, 이만큼 누르고 있으면 그때부터 누른 것으로 보냄
+SELECT_TAP_SEC = 0.08   # 그전에 떼면 이만큼 − 를 누른 것으로 보냄
 STICK_IDLE = 20         # 이보다 작은 스틱 기울기(-100..100)는 조작으로 안 봄
 # 차례 따라가기: 이만큼 쉰 패드만, 다른 자리가 이만큼 울린 뒤에, 이 시간 안에 울린 자리가 하나뿐일 때 넘어감
 TURN_IDLE_SEC, TURN_CONFIRM_SEC, TURN_QUIET_SEC = 1.0, 0.15, 0.5
@@ -86,13 +88,15 @@ class Pad:
     def __init__(self, dev, name, uniq, absinfo=(), held=()):
         self.dev, self.name, self.uniq = dev, name, uniq
         self.keymap = XBOX_KEYS if "X-Box" in name else KEYS
-        self.combo = False        # 자리 바꾸기 조합을 누르는 중
+        # − 버튼: "" 안 누름 | wait 미루는 중 | held 길게 눌러 보내는 중 | game 뗄 때까지 게임 조작 | combo 다 뗄 때까지 안 보냄
+        self.sel, self.sel_at, self.tap_until = "", 0.0, 0.0
+        self.tap = False          # 짧게 눌렀다 뗀 − 를 보내는 중
         self.remap = {}           # 버튼 재지정(parse_maps 의 표 하나). 자리 바꾸기 조합은 패드의 원래 버튼으로 봄
         self.sync(dict(absinfo), held)
         self.num = None           # 컨트롤러 번호(0 부터): 자리를 정하는 기준
         self.key = None           # 번호를 적어 둘 때 쓰는 장치 이름
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
-        self.combo_prev = set()   # 직전에 눌려 있던 L / R
+        self.prev = set()         # 직전에 눌려 있던 버튼
         self.active_at = time.monotonic()           # 마지막으로 조작한 때
         self.task = self.motion_task = None
         self.motion_path = None   # 짝인 모션 장치
@@ -129,8 +133,34 @@ class Pad:
         lo, hi = self.rng[code]
         return max(-100, min(100, round((self.abs[code] - (lo + hi) / 2) / ((hi - lo) / 2) * 100)))
 
+    def combo_step(self, now):
+        """자리 바꾸기 조합을 한 번 진행(규칙은 브라우저 app.js 의 seatComboStep 과 같음). 반환값: 옮길 방향 -1 | 0 | 1."""
+        b = set(self.keys)
+        new, self.prev = b - self.prev, b
+        if "MINUS" not in b:
+            if self.sel == "wait":
+                self.tap_until = now + SELECT_TAP_SEC
+            if self.sel != "combo" or not b & COMBO:
+                self.sel = ""
+        else:
+            if not self.sel:
+                self.sel_at, self.tap_until = now, 0.0  # 방금 뗀 − 를 아직 보내는 중이면 거기서 끝냄
+                self.sel = "game" if (b - new) & {"L", "R"} else "wait"  # L / R 을 먼저 누르고 있었으면 게임 조작
+            maybe = self.sel in ("wait", "held")
+            if "LS" in b or (maybe and new & {"L", "R"}):
+                self.sel = "combo"
+            elif maybe and "PLUS" in b:
+                self.sel = "game"
+            elif maybe and now - self.sel_at >= SELECT_HOLD_SEC:
+                self.sel = "held"
+        self.tap = now < self.tap_until
+        return ("R" in new) - ("L" in new) if self.sel == "combo" and "MINUS" in b else 0
+
     def snapshot(self):
-        b = self.keys - COMBO if self.combo else set(self.keys)  # 자리 바꾸기 조합은 스위치로 안 보냄
+        # 자리 바꾸기 조합과 아직 미루는 − 는 스위치로 안 보냄
+        b = self.keys - (COMBO if self.sel == "combo" else {"MINUS"} if self.sel == "wait" else set())
+        if self.tap:
+            b.add("MINUS")
         for code, name in ((ABS_Z, "ZL"), (ABS_RZ, "ZR")):
             if code in self.abs and code in self.rng:
                 lo, hi = self.rng[code]
@@ -303,27 +333,24 @@ class Bridge:
         if pad.seat is not None:  # 눌린 채로 남지 않게 중립을 한 번 보냄
             pad.keys.clear()
             pad.abs.clear()
+            pad.tap = False
             pad.motion_path = None
             await self.send(pad)
 
     def next_seat(self, pad, now):
-        """자리를 옮겨야 하면 그 자리, 아니면 None. 수동 조합(− + L스틱 누른 채 L / R)이 먼저, 다음이 차례 따라가기."""
+        """자리를 옮겨야 하면 그 자리, 아니면 None. 수동 조합(− 를 누른 채 L / R)이 먼저, 다음이 차례 따라가기."""
         keys, n = pad.keys, len(self.slots)
         snap = pad.snapshot()
         if keys or snap["b"] or any(abs(v) > STICK_IDLE for v in snap["l"] + snap["r"]):
             pad.active_at = now
         if pad.seat is None or n < 2:
-            pad.combo = False
+            pad.sel, pad.tap, pad.prev = "", False, set(keys)  # 옮길 자리가 없으면 조합도 없으므로 − 를 미루지 않음
             return None
-        step = 0
-        if {"MINUS", "LS"} <= keys:
-            pad.combo = True
-            step = ("R" in keys and "R" not in pad.combo_prev) - ("L" in keys and "L" not in pad.combo_prev)
-        elif not keys & COMBO:  # 조합에 쓴 버튼을 다 뗄 때까지는 스위치로 안 보냄
-            pad.combo = False
-        pad.combo_prev = keys & {"L", "R"}
-        if step:
-            return (pad.seat + step) % n
+        step = pad.combo_step(now)
+        if step:  # 우리 다른 패드가 맡은 자리는 건너뜀. 갈 곳이 그런 자리뿐이면 옆 자리(move 가 그 패드와 맞바꿈)
+            ours = {p.seat for p in self.pads.values() if p is not pad}
+            order = [(pad.seat + step * i) % n for i in range(1, n)]
+            return next((s for s in order if s not in ours), order[0])
         if self.follow and len(self.pads) == 1:
             seat = turn_target(pad.seat, now, now - pad.active_at, self.rumbles)
             if seat is not None and seat < n and not self.taken(seat):  # 다른 접속이 맡은 자리로는 안 넘어감
@@ -332,6 +359,12 @@ class Bridge:
 
     async def move(self, pad, seat):
         old, pad.seat = pad.seat, seat  # 기다리는 동안 scan 이 옛 자리를 보지 않게 먼저 바꿈
+        for other in self.pads.values():
+            if other is not pad and other.seat == seat:  # 그 자리에 있던 우리 다른 패드와 맞바꿈
+                other.seat = old
+                other.set_rumble(0, 0)
+                other.dirty.set()
+                log(f"자리 {old + 1}: {other.name} (맞바꿈)")
         self.seq += 1  # 떠나는 자리에 눌린 채로 남지 않게 중립을 한 번 보냄
         await self._send({"b": [], "l": [0, 0], "r": [0, 0], "s": old, "seq": self.seq})
         pad.set_rumble(0, 0)  # 떠난 자리의 진동은 멈춤(새 자리가 울리는 중이면 nxbt 가 60ms 안에 다시 보냄)

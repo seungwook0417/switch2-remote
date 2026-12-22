@@ -39,6 +39,7 @@ class Server:
         self.proc = None
 
     def start(self, slots=3):
+        self.seen = 0
         env = {**os.environ, "TOKEN": "adm", "SLOTS": str(slots), "PYTHONIOENCODING": "utf-8"}
         self.proc = subprocess.Popen([sys.executable, str(RUNNER), str(self.port), str(self.cfg)], env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -62,6 +63,12 @@ class Server:
         """자리별로 지금 스위치에 눌려 있는 버튼이 있는지."""
         return [bool(p) and any(v is True for v in p.values()) for p in json.loads(self.get("__t/sent"))]
 
+    def presses(self):
+        """지난번에 부른 뒤로 스위치에서 새로 눌린 버튼들: [자리, 버튼] 을 누른 순서대로."""
+        log = json.loads(self.get("__t/log"))
+        new, self.seen = log[self.seen:], len(log)
+        return new
+
     def rumble(self, seats, ms=350):
         """그 자리들을 ms 동안 울림(서버가 진동 중 60ms 마다 다시 보내는 것처럼)."""
         end = time.monotonic() + ms / 1000
@@ -77,9 +84,9 @@ class Server:
 
 
 @pytest.fixture
-def srv(tmp_path):
+def srv(tmp_path, request):
     s = Server(tmp_path)
-    s.start()
+    s.start(getattr(request, "param", 3))  # 자리 수
     yield s
     s.stop()
 

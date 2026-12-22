@@ -91,8 +91,8 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     page.evaluate("window.__plug(0)")
     page.evaluate("window.__plug(1)")
     assert [_seat_of_press(page, i) for i in (0, 1)] == [0, 1]
-    assert _seat_of_press(page, 0) == 0  # 마지막으로 조작한 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
-    page.evaluate("window.cyclePrimarySlot(1)")
+    assert _seat_of_press(page, 0) == 0
+    page.evaluate("selectBarSlot(1)")  # 자리 바에서 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
     assert [_seat_of_press(page, i) for i in (0, 1)] == [1, 0]
     page.click("#settingsBtn")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
     page.click('[data-page="slotsFieldset"]')
