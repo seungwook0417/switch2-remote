@@ -32,7 +32,7 @@ Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어�
 
 | 브라우저로 플레이 | Moonlight 앱으로 플레이 |
 |---|---|
-| `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. | [Moonlight](https://moonlight-stream.org)에서 서버를 추가하고, **설정 → Moonlight 페어링**에 PIN을 넣고, **Switch 2**를 시작합니다. |
+| `http://<server-ip>:8080`을 열고 **시작**을 누릅니다. | [Moonlight](https://moonlight-stream.org)에서 서버를 추가하고, **설정 → 링크 공유 · Moonlight**에 PIN을 넣고, **Switch 2**를 시작합니다. |
 | 이럴 때 좋습니다: 설치 없이, 폰(터치 컨트롤러), 키보드, HD 진동, 친구용 관전 · 자리 링크. | 이럴 때 좋습니다: PC · TV · 폰 · 휴대용 게임기의 네이티브 앱에서 실물 게임패드로. |
 | 항상 켜져 있습니다. | `.env`에 한 줄을 넣어야 켜집니다([Moonlight로 플레이](#moonlight로-플레이)). |
 
@@ -55,7 +55,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 - **입력 방법은 자유롭게**: 물리 게임패드, 화면 터치 컨트롤러, 키보드, 버튼 재지정. 폰에서는 진동과 기울여 조작.
 - **패드 여러 개**: 패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다. 진동은 그 자리의 패드만 울려 자기 차례를 손으로 알 수 있고, 패드 하나가 차례를 따라 자리를 옮겨 다닐 수도 있습니다. Chrome · Edge 에서는 시작 화면에서 패드 버튼으로도 시작합니다. [여러 명 플레이](docs/usage.ko.md#여러-명-플레이-실험적) 참고.
 - **설치형 웹 앱**: 전체 화면 PWA, 한국어·영어 UI. 설정은 브라우저에 저장됩니다.
-- **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추며(GPU 인코더에서는 손실이 난 기기만), 영상을 받지 않는 컨트롤러 전용 모드가 있습니다.
+- **불안한 네트워크 대비**: 끊기면 스스로 다시 연결하고, 손실이 이어지면 화질을 스스로 낮추며(GPU 인코더에서는 손실이 난 기기만), 영상을 받지 않고 패드로만 쓰는 모드가 있습니다.
 - **웹에서 Switch 2 깨우기**: 절전이면 스위치 깨우기 버튼이 나옵니다. 한 번 [등록](#switch-2-깨우기)해야 합니다.
 - **친구에게 줄 링크**: 접속 토큰을 켜면 관전 링크나 한 자리만 조작하는 링크를 만들어 줄 수 있고, 링크로는 설정을 바꾸거나 HOME · 캡처 버튼을 누를 수 없습니다. [친구에게 줄 링크](docs/configuration.ko.md#친구에게-줄-링크-관전--자리) 참고.
 - **집 밖에서도**: Tailscale로, 또는 포트포워딩이나 STUN/TURN 서버(`ICE_URL`, `PUBLIC_HOST`)로 Tailscale 없이 접속합니다. [원격 접속](#원격-접속) 참고.
@@ -66,9 +66,9 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 | 통계 오버레이 | 설정 | 휴대폰 (세로) |
 |---|---|---|
-| <img src="docs/images/stats-overlay.webp" alt="왼쪽 위 통계 오버레이: 해상도, 프레임 수, 비트레이트, 구간별 지연, 패킷 손실, 입력 왕복 시간" width="320"> | <img src="docs/images/settings-home.webp" alt="두 단으로 나온 설정 홈: 왼쪽에 화질 프리셋, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결, 오른쪽에 현재 값이 보이는 항목 목록" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="세로로 든 휴대폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" width="150"> |
+| <img src="docs/images/stats-overlay.webp" alt="왼쪽 위 통계 오버레이: 해상도, 프레임 수, 비트레이트, 구간별 지연, 패킷 손실, 입력 왕복 시간" width="320"> | <img src="docs/images/settings-home.webp" alt="두 열로 나온 설정 첫 화면: 왼쪽에 화질, 자동 화질, 영상 끄고 패드만, 다시 연결, 오른쪽에 묶음 네 개" width="320"> | <img src="docs/images/play-phone-portrait.webp" alt="세로로 든 휴대폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" width="150"> |
 
-폴드 펼침, 컨트롤러 전용, 항목 화면 같은 더 많은 화면은 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 화면은 영어 UI로 찍었고, 설정에서 한국어로 바꿀 수 있습니다.
+폴드 펼침, 영상 끄고 패드만, 설정 묶음 화면 같은 더 많은 화면은 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 화면은 영어 UI로 찍었고, 설정에서 한국어로 바꿀 수 있습니다.
 
 ## 준비물
 
@@ -111,7 +111,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 무언가 시작되지 않으면 서비스를 멈추고 블루투스·캡처보드·GPU를 점검합니다: `docker compose down && docker compose run --rm nxbt check`.
 
-나중에 다시 페어링하려면 웹 UI의 **설정 → 컨트롤러 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.7.1`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
+나중에 다시 페어링하려면 웹 UI의 **설정 → 스위치 연결 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.7.1`)으로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
 
 그림과 함께 보는 단계별 안내: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#미리-빌드한-이미지로-설치).
 
@@ -134,7 +134,7 @@ docker compose up -d --build --remove-orphans
 - [문제 해결](docs/troubleshooting.ko.md), [지연 재는 법](docs/latency.ko.md)
 - [구조](docs/architecture.ko.md): 서비스 구성, NXBT 패치, 파일 구조
 
-톱니바퀴 버튼으로 설정을 엽니다. 첫 화면에는 자주 바꾸는 것(화질 프리셋, 자동 화질 조절, 통계 오버레이, 컨트롤러 전용, 지금 다시 연결)이 있습니다. **진단**은 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 한 화면에 정상 · 주의 · 문제로 보여 줍니다.
+톱니바퀴 버튼으로 설정을 엽니다. 첫 화면에는 자주 바꾸는 것(화질, 자동 화질, 영상 끄고 패드만)과 언어가 있고, 끊긴 자리가 있으면 한 번에 다시 연결하는 버튼이 보입니다. 나머지는 자리 · 스위치 연결, 조작, 영상 · 소리, 링크 공유 · Moonlight 네 묶음에 있습니다. **진단**은 캡처 장치, 블루투스 어댑터, Switch 연결, 인코더, 영상 송출, 입력 경로, 접속 방식을 한 화면에 정상 · 주의 · 문제로 보여 줍니다.
 
 화면마다 단계별로: [위키의 사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko).
 
@@ -155,7 +155,7 @@ Switch 2가 절전이면 화면 가운데에 **스위치 깨우기** 버튼이 �
 <img src="docs/images/wake-help.ko.webp" alt="스위치 깨우기 등록의 화면 내 도움말: 준비물, 세 단계 그림(절전 중인 본체, 스위치 깨우기 등록 누르기, 30초 안에 HOME 버튼 누르기), 안 될 때 확인할 것" width="300" align="right">
 
 1. Switch 2를 절전으로 둡니다.
-2. 웹 화면에서 **설정 → 컨트롤러**를 열고 **스위치 깨우기 등록**을 누릅니다. 옆의 **!** 버튼을 누르면 이 순서를 그림과 함께 볼 수 있습니다.
+2. 웹 화면에서 **설정 → 스위치 연결**을 열고 **스위치 깨우기 등록**을 누릅니다. 옆의 **!** 버튼을 누르면 이 순서를 그림과 함께 볼 수 있습니다.
 3. 30초 안에 그 컨트롤러의 HOME 버튼을 누릅니다. 본체가 켜지고, 줄의 표시가 **안 됨**에서 **등록됨**으로 바뀝니다.
 
 신호는 `bt` 볼륨에 저장되어 재시작 뒤에도 남고, 이 화면을 여는 모든 기기에서 그대로 쓸 수 있습니다. 다른 컨트롤러로 바꾸려면 다시 등록하면 됩니다.
@@ -194,11 +194,11 @@ HTTPS와 집 밖 접속을 더 자세히: [위키의 설치](https://github.com/
 
 [Moonlight](https://moonlight-stream.org) 앱으로도 접속할 수 있습니다. 선택 기능이고, 켜도 브라우저 접속은 그대로 함께 됩니다.
 
-<p align="center"><img src="docs/images/wiki/fig-moonlight-pair.ko.svg" alt="Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누른 뒤, 앱 Switch 2를 시작합니다." width="820"></p>
+<p align="center"><img src="docs/images/wiki/fig-moonlight-pair.ko.svg" alt="Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 웹 앱의 설정 → 링크 공유 · Moonlight에서 기다리는 요청에 그 PIN을 넣고 페어링을 누른 뒤, 앱 Switch 2를 시작합니다." width="820"></p>
 
 1. **켭니다.** `.env`에서 `COMPOSE_PROFILES=moonlight`의 주석을 풀고 `docker compose up -d`를 실행합니다. `TOKEN`도 넣으세요. 없으면 웹 앱을 열 수 있는 누구나 기기를 페어링할 수 있습니다.
 2. **Moonlight에서 서버를 추가합니다.** 같은 LAN이면 **Switch 2**로 보이고, 아니면 서버 주소를 넣습니다. PIN 4자리가 나옵니다.
-3. 웹 앱의 **설정 → Moonlight 페어링**에 **PIN을 넣고** **페어링**을 누릅니다.
+3. 웹 앱의 **설정 → 링크 공유 · Moonlight**에 **PIN을 넣고** **페어링**을 누릅니다.
 4. Moonlight에서 **앱 Switch 2를 시작**하고 패드의 버튼을 누릅니다. 1번 컨트롤러가 첫 빈 자리, 2번이 그다음 자리를 맡고, 다시 연결해도 같은 자리로 돌아옵니다.
 
 집 안 네트워크(LAN)나 Tailscale에서만 쓰고, 공유기에서 포트를 열지 마세요. 브라우저와 비교하면 HD 진동 대신 모터 2개 진동이고, 우리 터치 컨트롤러 대신 Moonlight의 오버레이를 쓰고, 링크 대신 기기마다 PIN으로 페어링합니다.
@@ -221,7 +221,7 @@ HTTPS와 집 밖 접속을 더 자세히: [위키의 설치](https://github.com/
 - **무엇이 문제인지 모르겠음**: **설정 → 진단**을 엽니다. 문제인 줄마다 한 줄 해결 방법이 나오고, **진단 내용 복사**로 버그 신고에 붙일 글을 얻습니다.
 - **영상이 안 나옴**: 캡처보드를 USB 3 포트에 연결하고 `VIDEO_DEVICE` · `AUDIO_DEVICE`를 확인합니다.
 - **게임패드 미인식**: HTTPS로 접속한 뒤 패드 버튼을 눌러 깨웁니다.
-- **Switch가 컨트롤러를 못 찾음**: Switch에서 **컨트롤러 잡는 방법/순서 변경**을 열고 **설정 → 컨트롤러 → 다시 페어링**을 누릅니다.
+- **Switch가 컨트롤러를 못 찾음**: Switch에서 **컨트롤러 잡는 방법/순서 변경**을 열고 **설정 → 스위치 연결 → 다시 페어링**을 누릅니다.
 - 이 컨트롤러가 연결된 동안 Switch에서 **"컨트롤러 업데이트"를 실행하지 마세요.** 0%에서 멈춥니다.
 
 - **Moonlight가 서버를 못 찾거나 페어링이 끝나지 않음**: [안 될 때](docs/configuration.ko.md#안-될-때)를 봅니다.

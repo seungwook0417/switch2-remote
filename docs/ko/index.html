@@ -57,7 +57,7 @@
 <a class="figlink wide" href="../images/wiki/fig-two-ways.ko.svg"><img src="../images/wiki/fig-two-ways.ko.svg" width="1200" height="540" loading="lazy" decoding="async" alt="플레이하는 방법은 두 가지이고, 둘을 함께 켜 둘 수 있습니다. 브라우저: 설치할 것이 없고, 터치 컨트롤러 · 키보드 · 게임패드를 쓰고, HD 진동과 친구용 링크가 됩니다. Moonlight 앱: 폰 · PC · TV · 휴대용 게임기의 네이티브 앱이고, 실물 패드에 맞고, 기기마다 PIN으로 페어링합니다. 둘 다 독 옆의 같은 리눅스 호스트로 들어가고, 호스트가 블루투스로 Switch&nbsp;2에 입력을 보내고 HDMI에서 화면을 받습니다."></a>
 <div class="cols">
 <div><h3>브라우저로</h3><p>주소를 열고 시작을 누릅니다. 설치할 것이 없고, 터치 컨트롤러, 키보드, 패드를 쓰며, HD 진동과 친구용 링크가 됩니다. 항상 켜져 있습니다.</p></div>
-<div><h3>Moonlight 앱으로</h3><p>.env에 한 줄을 넣고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. PC, TV, 폰, 휴대용 게임기에서 실물 패드로 할 때 맞습니다.</p></div>
+<div><h3>Moonlight 앱으로</h3><p>.env에 한 줄을 넣고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. PC, TV, 폰, 휴대용 게임기에서 실물 패드로 할 때 맞습니다.</p></div>
 <div><h3>둘 다 함께</h3><p>둘은 나란히 돌고 같은 Switch&nbsp;2를 조작합니다. Moonlight는 집 LAN이나 Tailscale에서만 쓰고, 접근 토큰을 설정하세요. 토큰이 없으면 페이지를 여는 누구나 기기를 페어링할 수 있습니다.</p></div>
 </div>
 <p class="rec"><strong>추천 구성: iPad + DualSense.</strong> 컨트롤러를 iPad에 페어링하고, Safari에서 HTTPS 주소로 페이지를 연 뒤, 아무 버튼이나 누릅니다. HOME은 Create + Options입니다. <a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/usage.ko.md#ipad--dualsense">버튼 대응과 한계</a></p>
@@ -70,8 +70,8 @@
 <div class="shots"><div>
 <figure><img src="../images/site/play-landscape.ko.webp" width="1600" height="720" alt="가로로 든 폰: 영상이 화면을 채우고 그 위에 화면 컨트롤러가 겹치며, 상태 줄에 Switch 연결됨, 영상 수신 중, 입력 UDP" loading="lazy" decoding="async"><figcaption>가로: 컨트롤러가 화면 위에 겹칩니다.</figcaption></figure>
 <div class="pair">
-<figure><img src="../images/site/settings.ko.webp" width="1600" height="720" alt="설정 첫 화면 두 열: 왼쪽은 화질 프리셋, 자동 화질 조절, 통계 오버레이, 오른쪽은 항목과 현재 값" loading="lazy" decoding="async"><figcaption>설정: 자주 바꾸는 것이 맨 앞에 있습니다.</figcaption></figure>
-<figure><img src="../images/controller-only.webp" width="1600" height="720" alt="컨트롤러 전용 모드: 영상 없이 화면 컨트롤러와 상태 줄만 보이는 화면" loading="lazy" decoding="async"><figcaption>컨트롤러 전용: TV로 볼 때 쓰는 패드.</figcaption></figure>
+<figure><img src="../images/site/settings.ko.webp" width="1600" height="720" alt="설정 첫 화면 두 열: 왼쪽은 화질, 자동 화질, 영상 끄고 패드만, 오른쪽은 묶음 네 개" loading="lazy" decoding="async"><figcaption>설정: 자주 바꾸는 것이 맨 앞에 있습니다.</figcaption></figure>
+<figure><img src="../images/controller-only.webp" width="1600" height="720" alt="영상 끄고 패드만 모드: 영상 없이 화면 컨트롤러와 상태 줄만 보이는 화면" loading="lazy" decoding="async"><figcaption>영상 끄고 패드만: TV로 볼 때 쓰는 패드.</figcaption></figure>
 </div></div><figure class="tall"><img src="../images/site/play-portrait.ko.webp" width="800" height="1720" alt="세로로 든 폰: 위에 영상, 그 아래 상태 줄과 버튼, 맨 아래 화면 컨트롤러" loading="lazy" decoding="async"><figcaption>세로: 조작부가 영상 아래로 갑니다.</figcaption></figure></div>
 </div></section>
 <section class="field" aria-labelledby="keys"><div class="wrap">
@@ -99,7 +99,7 @@
 <rect class="b" data-b="SHAKE" x="266" y="292" width="108" height="30" rx="15"/><text x="320" y="307" style="font-size:13px">흔들기</text>
 </svg></div>
 <p class="out" data-out data-hint="컨트롤러 그림을 누르고 키를 치거나, 아래 키를 눌러 보세요." aria-live="polite" hidden></p>
-<p class="note">Shift+F나 Alt+Enter는 전체 화면, [ ]는 자리 바꾸기입니다. 설정 → 버튼 재지정에서 버튼 키를 바꿀 수 있고, 스틱 키와 M, 대괄호는 고정입니다.</p></div>
+<p class="note">Shift+F나 Alt+Enter는 전체 화면, [ ]는 자리 바꾸기입니다. 설정 → 조작 → 버튼 재지정에서 버튼 키를 바꿀 수 있고, 스틱 키와 M, 대괄호는 고정입니다.</p></div>
 <ul class="chips">
 <li><button type="button" data-code="KeyW" data-to="LS up"><kbd>W</kbd><span>왼쪽 스틱 위</span></button></li>
 <li><button type="button" data-code="KeyA" data-to="LS left"><kbd>A</kbd><span>왼쪽 스틱 왼쪽</span></button></li>
@@ -158,10 +158,10 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <div class="feat">
 <article><div><h3>원하는 방식으로</h3><ul><li>멀티 터치 화면 컨트롤러, 크기·투명도 조절</li><li>Chrome·Edge·Safari의 패드, iPad의 DualSense 포함</li><li>키보드, 그리고 키·패드 버튼 재지정</li><li>패드와 폰 진동, 흔들기와 기울여 조작</li><li>버튼 배치 편집으로 화면 버튼을 옮기고 숨기기</li><li>Chrome·Edge에서 패드 자체 자이로(WebHID)</li></ul></div><img src="../images/wiki/button-remap.ko.webp" width="1600" height="720" alt="버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자" loading="lazy" decoding="async"></article>
 <article><div><h3>끊기지 않는 화면</h3><ul><li>WebRTC로 1080p60 H.264와 Opus 소리</li><li>화질 프리셋 다섯, 패킷이 빠지면 한 단계 내리는 자동 화질</li><li>수신 버퍼 선택과 저지연 인코딩</li><li>지연·손실·비트레이트를 보여 주는 통계 오버레이</li><li>GPU 인코더면 화질을 바꿔도 멈추지 않고, 자동 화질은 기기마다 따로</li><li>Intel·AMD VAAPI, NVIDIA NVENC, x264 중 알아서 선택</li><li>낮은 화질도 또렷하게 보이는 선명하게</li></ul></div><img src="../images/wiki/fig-auto-quality.ko.svg" width="1200" height="436" alt="패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다. GPU 인코더에서는 기기마다 따로 움직입니다." loading="lazy" decoding="async"></article>
-<article><div><h3>같이 하기</h3><ul><li>어댑터 하나에 자리 하나, 최대 네 자리(실험적)</li><li>접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크</li><li>링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다</li><li>링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음</li></ul></div><img src="../images/wiki/share-links.ko.webp" width="1600" height="720" alt="링크 공유 화면: 관전 링크와 자리 2 링크, 복사와 삭제 버튼" loading="lazy" decoding="async"></article>
+<article><div><h3>같이 하기</h3><ul><li>어댑터 하나에 자리 하나, 최대 네 자리(실험적)</li><li>접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크</li><li>링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다</li><li>링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음</li></ul></div><img src="../images/wiki/share-links.ko.webp" width="1600" height="720" alt="링크 공유 · Moonlight 화면: 관전 링크와 2P 링크, 복사와 지우기 버튼" loading="lazy" decoding="async"></article>
 <article><div><h3>패드 여러 개</h3><ul><li>패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다</li><li>진동은 그 자리의 패드만 울려 자기 차례를 손으로 압니다</li><li>차례 따라가기: 쉬고 있는 패드 하나가 울리는 자리로 넘어갑니다</li><li>Chrome · Edge 에서는 화면을 누르지 않고 패드 버튼으로 시작</li></ul></div><img src="../images/wiki/fig-multipad.ko.svg" width="1200" height="470" alt="세 칸입니다. 하나: 패드는 붙는 순서대로 1P, 2P, 3P 를 받고 다시 연결해도 그 자리로 돌아옵니다. 둘: 진동은 그 자리의 패드만 울려서 자기 차례를 알 수 있습니다. 셋: 차례 따라가기를 켜면 쉬고 있는 패드 하나가 울리는 자리로 넘어갑니다." loading="lazy" decoding="async"></article>
-<article><div><h3>알아서 챙기는 것</h3><ul><li>네트워크가 끊기거나 다시 시작해도 알아서 다시 연결</li><li>본체가 절전 중이면 스위치 깨우기 버튼</li><li>진단: 부분마다 정상·주의·문제, 지연은 ms로</li><li>영상을 받지 않는 컨트롤러 전용 모드</li></ul></div><div class="duo"><img src="../images/wiki/wake-button.ko.webp" width="1600" height="720" alt="Switch&nbsp;2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면" loading="lazy" decoding="async"><img src="../images/wiki/diagnostics.ko.webp" width="800" height="1720" alt="모든 줄이 정상인 폰의 진단 화면" loading="lazy" decoding="async"></div></article>
-<article><div><h3>또는 Moonlight 앱으로</h3><ul><li>.env 한 줄이면 브라우저 옆에 Moonlight 호스트가 함께 뜹니다</li><li>설정 → Moonlight 페어링에서 기기마다 PIN 4자리로 페어링</li><li>자리는 컨트롤러 번호를 따르고 다시 연결해도 그대로, 진동은 모터 2개로</li><li>집 LAN이나 Tailscale에서만: 포트를 포트포워딩하지 마세요</li><li>컨트롤러 번호별 버튼 재지정</li></ul></div><img src="../images/wiki/fig-moonlight-pair.ko.svg" width="1200" height="400" alt="세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → Moonlight 페어링에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch&nbsp;2를 시작합니다." loading="lazy" decoding="async"></article>
+<article><div><h3>알아서 챙기는 것</h3><ul><li>네트워크가 끊기거나 다시 시작해도 알아서 다시 연결</li><li>본체가 절전 중이면 스위치 깨우기 버튼</li><li>진단: 부분마다 정상·주의·문제, 지연은 ms로</li><li>영상을 받지 않고 패드로만 쓰는 모드</li></ul></div><div class="duo"><img src="../images/wiki/wake-button.ko.webp" width="1600" height="720" alt="Switch&nbsp;2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면" loading="lazy" decoding="async"><img src="../images/wiki/diagnostics.ko.webp" width="800" height="1720" alt="모든 줄이 정상인 폰의 진단 화면" loading="lazy" decoding="async"></div></article>
+<article><div><h3>또는 Moonlight 앱으로</h3><ul><li>.env 한 줄이면 브라우저 옆에 Moonlight 호스트가 함께 뜹니다</li><li>설정 → 링크 공유 · Moonlight에서 기기마다 PIN 4자리로 페어링</li><li>자리는 컨트롤러 번호를 따르고 다시 연결해도 그대로, 진동은 모터 2개로</li><li>집 LAN이나 Tailscale에서만: 포트를 포트포워딩하지 마세요</li><li>컨트롤러 번호별 버튼 재지정</li></ul></div><img src="../images/wiki/fig-moonlight-pair.ko.svg" width="1200" height="400" alt="세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → 링크 공유 · Moonlight에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch&nbsp;2를 시작합니다." loading="lazy" decoding="async"></article>
 </div>
 </div></section>
 <section class="field" aria-labelledby="faq"><div class="wrap">
@@ -170,7 +170,7 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <details><summary>Switch에 뭔가 바뀌나요?</summary><p>아니요. 공식 펌웨어 그대로인 Switch&nbsp;2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다.</p></details>
 <details><summary>어떤 장비가 필요한가요?</summary><p>독이 있는 Switch&nbsp;2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다.</p></details>
 <details><summary>집 밖에서도 되나요?</summary><p>됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다.</p></details>
-<details><summary>Moonlight 앱으로도 되나요?</summary><p>됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → Moonlight 페어링에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다.</p></details>
+<details><summary>Moonlight 앱으로도 되나요?</summary><p>됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다.</p></details>
 <details><summary>Switch가 없는 친구도 할 수 있나요?</summary><p>됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다.</p></details>
 <details><summary>인터넷에 열어 둬도 되나요?</summary><p>기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다.</p></details>
 <details><summary>어떤 패드가 되나요?</summary><p>HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다.</p></details>
