@@ -81,6 +81,9 @@ def test_new_adapter_goes_behind_and_replaces_only_when_needed(host, monkeypatch
     assert [s[0] for s in host.boot(E, A, C, D)] == [A, E, C, D], "남은 자리가 없으면 빠진 어댑터의 자리를 물려받음"
     monkeypatch.setenv("SLOTS", "1")
     assert [s[0] for s in host.boot(None, E)] == [E], "SLOTS 를 줄이면 남은 어댑터가 1P 부터"
+    monkeypatch.delenv("SLOTS")
+    assert E not in [e.get("adapter") for e in server.cfg["slots"][1:]], "옮긴 어댑터의 옛 자리는 남지 않음"
+    assert [s[0] for s in host.boot(E, C, D)] == [E, C, D]
 
 
 def test_single_adapter_and_old_settings_file(host):
@@ -140,6 +143,7 @@ def test_unplugged_adapter_only_affects_its_seat(host, monkeypatch, capsys):
         assert second.gone and not server.wake_status()["asleep"], "빠진 어댑터를 절전으로 보지 않음"
         for _ in range(5):
             await advance(server.RETRY_SEC + 1)
+        assert second.turns == 0, "빠져 있던 동안의 확인은 차례로 세지 않음"
         assert second.gone and second.retry_after <= server.RETRY_SEC * 2
         host.plug(A, None, B)
         await advance(server.RETRY_SEC * 2 + 1)

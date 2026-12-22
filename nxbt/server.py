@@ -1178,6 +1178,8 @@ def assign_seats(adapters, limit):
         entry.pop("adapter", None)
         if mac:
             entry["adapter"] = mac
+    macs = {mac for _, mac in seats_.values() if mac}  # SLOTS 를 줄여 앞자리로 옮긴 어댑터: 옛 뒷자리 기록을 지움
+    entries[:] = [e for i, e in enumerate(entries) if i < limit or e.get("adapter") not in macs]
     return [seats_.get(i) or (None, entries[i].get("adapter")) for i in range(max(seats_) + 1)]
 
 
@@ -1310,7 +1312,7 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
                 slot.last_seen = time.monotonic()
                 slot.probed = float("-inf")
                 if slot.gone:  # bluetoothd 를 건드리지 않는 확인뿐이므로 간격을 늘리지 않고, 로그는 빠졌을 때 한 번만
-                    slot.retry_after = RETRY_SEC
+                    slot.retry_after, slot.turns = RETRY_SEC, 0
                     if not was_gone:
                         print(f"slot {slot.slot_id} ({slot.hci}) 어댑터가 빠짐, 다시 꽂으면 이 자리로 돌아옴", flush=True)
                     return None
