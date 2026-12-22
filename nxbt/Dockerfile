@@ -93,8 +93,9 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && grep -q 'self\._sdp\.register_sdp()' $f && grep -q 'server = lambda: ControllerServer(' $f && grep -q '^def _run_controller(' $f \
  && grep -q 'target=_run_controller, args=(server, self\.lock, ' $f && python -m py_compile $f \
  # 제거한 프로세스가 끝난 뒤에 다음 컨트롤러를 만들도록 기다림 (같은 어댑터의 접속 대기 포트를 동시에 쓰지 않게)
+ # 막 시작한 프로세스가 받은 종료 신호는 라이브러리 안에서 삼켜질 수 있어 1초 안에 안 끝나면 한 번 더 보냄: 살아남으면 포트를 계속 쥐어 그 자리는 다시 페어링할 수 없음
  && f=/usr/local/lib/python3.11/site-packages/nxbt/nxbt.py \
- && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(5)/' $f \
+ && sed -i 's/^        self\._children\[index\]\.terminate()$/&\n        self._children[index].join(1)\n        self._children[index].terminate()\n        self._children[index].join(5)/' $f \
  # 제거한 자리의 Process(sentinel·상태 프록시 소켓)와 명령 Queue(파이프 2개)를 닫음: 안 닫으면 재생성마다 FD 가 4개씩 쌓여 EMFILE 로 죽음
  # 5초 안에 안 끝난 프로세스는 close() 가 ValueError 를 내므로 그대로 둠 (shutdown 때 다시 terminate)
  && sed -i 's/^        self\._children\[index\]\.join(5)$/&\n        if self._children[index].exitcode is not None: self._children.pop(index).close()\n        self._controller_queues.pop(index).close()/' $f \

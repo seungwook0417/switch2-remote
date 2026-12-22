@@ -173,7 +173,7 @@ class Slot:
     quick: int = 0  # 연결이 끊긴 뒤 쓴 빠른 재시도(QUICK_RETRY_GAPS) 횟수
     due: tuple | None = None  # 재연결할 차례를 기다리는 중 (이 시각부터, 이유)
     turns: int = 0  # 끊긴 뒤 받은 차례 수: 답 없는 앞 자리가 거듭 줄을 서도 뒤 자리가 막히지 않게 적게 받은 자리부터
-    dropped: bool = False  # 연결돼 있다가 끊긴 뒤 아직 빠른 재시도를 하지 않음
+    awake: bool = False  # 스위치가 방금까지 깨어 있었음 (연결을 끊음 · 거절함, 이전 링크가 남아 있었음): 이어서 답이 없는 호출 하나는 놓친 것으로 봄
     queued: list = field(default_factory=list, repr=False)  # 재생성하는 동안 사용자가 내린 명령 (끝나는 대로 실행)
     connected_at: float = float("-inf")
     flaps: int = 0  # 붙자마자(STABLE_SEC) 끊긴 일이 이어진 횟수
@@ -1060,22 +1060,24 @@ def _close_quiet(conn):
 
 def wait_link_gone(hci, addrs):
     """스위치와의 이전 링크(ACL)가 사라질 때까지 기다림: 남은 링크로 다시 붙으면 스위치가 새 컨트롤러로 여기지 않아, 연결됨인데 입력을 받지 않음.
-    제거한 자리의 프로세스가 아직 끝나지 않았으면 링크도 남아 있으므로 함께 기다리게 됨."""
+    제거한 자리의 프로세스가 아직 끝나지 않았으면 링크도 남아 있으므로 함께 기다리게 됨. 링크가 남아 있었으면 True."""
+    linked = False
     end = time.monotonic() + LINK_GONE_SEC
     while time.monotonic() < end:
         try:
             out = subprocess.run(["hcitool", "-i", hci, "con"], capture_output=True, text=True, timeout=5).stdout
         except (OSError, subprocess.SubprocessError):  # 알 수 없으면 기다리지 않음
-            return
+            break
         if not any(addr in out for addr in addrs):
-            return
+            break
+        linked = True
         time.sleep(0.1)
+    return linked
 
 
 def _create_controller(controller_type, *, adapter_path, reconnect_address):
-    """가능하면 단방향 rumble/imu Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백."""
-    if reconnect_address:
-        wait_link_gone(adapter_path.rsplit("/", 1)[-1], reconnect_address)
+    """가능하면 단방향 rumble/imu Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백. (idx, 진동 Pipe, IMU Pipe, 이전 링크가 남아 있었는지)"""
+    linked = bool(reconnect_address) and wait_link_gone(adapter_path.rsplit("/", 1)[-1], reconnect_address)
     r_conn, w_conn = _open_nonblocking_pipe("rumble") if _supports_rumble_pipe() else (None, None)
     imu_r, imu_w = _open_nonblocking_pipe("imu") if _supports_imu_pipe() else (None, None)
     extra = {}
@@ -1091,7 +1093,7 @@ def _create_controller(controller_type, *, adapter_path, reconnect_address):
                 reconnect_address=reconnect_address,
                 **extra,
             )
-            return idx, r_conn, imu_w
+            return idx, r_conn, imu_w, linked
         except TypeError:
             _close_quiet(r_conn)
             _close_quiet(imu_w)
@@ -1108,7 +1110,7 @@ def _create_controller(controller_type, *, adapter_path, reconnect_address):
         adapter_path=adapter_path,
         reconnect_address=reconnect_address,
     )
-    return idx, None, None
+    return idx, None, None, linked
 
 
 def _conn_fd(conn):
@@ -1195,10 +1197,11 @@ def assign_seats(adapters, limit):
     seats_.update(zip(free, new))
     for i, (_, mac) in seats_.items():
         entry = ensure_cfg_slot(i)
+        entry.update(next((e for e in entries[limit:] if mac and e.get("adapter") == mac), {}))  # SLOTS 를 줄여 앞자리로 옮긴 어댑터: 종류도 함께
         entry.pop("adapter", None)
         if mac:
             entry["adapter"] = mac
-    macs = {mac for _, mac in seats_.values() if mac}  # SLOTS 를 줄여 앞자리로 옮긴 어댑터: 옛 뒷자리 기록을 지움
+    macs = {mac for _, mac in seats_.values() if mac}  # 옮긴 어댑터의 옛 뒷자리 기록을 지움
     entries[:] = [e for i, e in enumerate(entries) if i < limit or e.get("adapter") not in macs]
     return [seats_.get(i) or (None, entries[i].get("adapter")) for i in range(max(seats_) + 1)]
 
@@ -1246,11 +1249,11 @@ def init(nx_inst=None, max_slots=None):
         # 재연결은 첫 자리만 여기서 시작하고 나머지는 pump 가 차례대로: 스위치는 붙은 순서로 플레이어 번호를 줌
         wait_turn = bool(adapter_path and addrs and calling)
         calling = calling or bool(adapter_path and addrs)
-        idx, rumble_conn, imu_conn = _create_controller(
+        idx, rumble_conn, imu_conn, linked = _create_controller(
             MODES[scfg["mode"]],
             adapter_path=adapter_path,
             reconnect_address=addrs or None,
-        ) if adapter_path and not wait_turn else (None, None, None)
+        ) if adapter_path and not wait_turn else (None, None, None, False)
         slot = Slot(
             slot_id=i,
             adapter_path=adapter_path,
@@ -1267,6 +1270,7 @@ def init(nx_inst=None, max_slots=None):
             failed=not adapter_path,
             gone=not adapter_path,
             due=(time.monotonic(), "start") if wait_turn else None,
+            awake=linked,
         )
         slots.append(slot)
         if slot.gone:
@@ -1289,8 +1293,8 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
         try:
             new_mode = slot.mode if mode is None else mode
             new_pair = slot.pair if pair is None else bool(pair)
-            if mode is not None or pair is not None:  # 사용자가 내린 명령
-                slot.flaps = 0
+            if pair is not None:  # 사용자가 내린 명령: 미루는 간격을 처음 쪽으로 되돌림. 안내(kicked)는 붙거나 다시 페어링해야 지워짐
+                slot.flaps = min(slot.flaps, FLAP_FREE + 1)
             slot.mode = new_mode
             slot.pair = new_pair
             scfg = ensure_cfg_slot(slot.slot_id)
@@ -1300,7 +1304,7 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             if new_pair and slot.addrs:
                 slot.prev_addrs = list(slot.addrs)
             if new_pair:
-                slot.fail = None
+                slot.fail, slot.flaps = None, 0
             new_addrs = [] if new_pair else (
                 known_addresses(slot.hci, slot.mac) or list(slot.addrs) or list(slot.prev_addrs)
             )
@@ -1313,12 +1317,13 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
                     nx.remove_controller(old_idx)
                 slot.hci = find_hci(slot)
                 slot.adapter_path = f"/org/bluez/{slot.hci}"
-                slot.idx, slot.rumble_conn, slot.imu_conn = _create_controller(
+                slot.idx, slot.rumble_conn, slot.imu_conn, linked = _create_controller(
                     MODES[new_mode],
                     adapter_path=slot.adapter_path,
                     reconnect_address=new_addrs or None,
                 )
                 slot.imu_fd = _conn_fd(slot.imu_conn)
+                slot.awake = slot.awake or linked
             except Exception as e:
                 if len(slots) <= 1:
                     # 단일 자리만 compose 의 restart: unless-stopped 로 컨테이너를 재시작해 BT 스택 복구
@@ -1376,8 +1381,7 @@ def schedule_recreate(slot, fn, *args, **kwargs):
     """다른 자리 120Hz 입력이 멈추지 않도록 자리 재생성을 스레드에서 비동기 실행. 재생성 중에 온 명령은 끝난 뒤 이어서 실행."""
     cmd = (fn, args, kwargs)
     if slot.recreating:
-        if cmd not in slot.queued:
-            slot.queued.append(cmd)
+        slot.queued = [c for c in slot.queued if c != cmd] + [cmd]  # 같은 명령은 한 번만, 마지막에 누른 순서로
         return
     slot.recreating = True
 
@@ -1405,22 +1409,22 @@ def quick_left(slot, state, now):
     """곧 다시 시도할 자리: 스위치가 답은 했거나, 답이 없었어도 깨어 있어 호출을 놓친 것으로 보일 때."""
     if state != "connecting" or not slot.fail or slot.quick >= len(QUICK_RETRY_GAPS):
         return False
-    if slot.fail["why"] != "silent" or slot.dropped:  # dropped: 자리를 모두 끊은 직후의 스위치는 깨어 있어도 호출 하나를 놓침
+    if slot.fail["why"] != "silent" or slot.awake:  # 자리를 모두 끊은 직후의 스위치는 깨어 있어도 호출 하나를 놓침
         return True
-    if slot.quick and any(o.due for o in slots):  # 다시 해도 답이 없었으면 줄 선 자리가 먼저
+    if slot.quick and any(o.due and o.due[0] <= now + TURN_GATHER_SEC for o in slots):  # 다시 해도 답이 없었으면 줄 선 자리가 먼저
         return False
     return now - max((o.connected_at for o in slots if o.was_connected), default=now) >= AWAKE_SEC
 
 
 def my_turn(slot, now):
-    """차례를 기다리는 자리가 지금 재연결을 시작해도 되는지: 먼저 할 자리가 기다리지 않고, 재연결 중인 자리가 없을 때."""
+    """자리가 지금 재연결을 시작해도 되는지: 먼저 할 자리가 기다리지 않고, 재연결 중인 자리가 없을 때."""
     def waking(o):
         return now < o.wake_until - WAKE_RETRY_SEC + WAKE_HOLD_SEC
 
-    def order(o):
-        return (0 if waking(o) else o.turns, o.slot_id)
+    def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감
+        return (0 if waking(o) else o.turns - (not o.due), o.slot_id)
 
-    if now - slot.due[0] < TURN_GATHER_SEC:
+    if slot.due and now - slot.due[0] < TURN_GATHER_SEC:
         return False
     for o in slots:
         if o is slot:
@@ -1436,7 +1440,9 @@ def my_turn(slot, now):
         s = slot_state(o)
         if (o.idx, s) != o.seen:  # 방금 바뀌어 pump 이 아직 처리하지 않음 (끊김, 재접속 실패): 다음 바퀴에 판단
             return False
-        if s in ("initializing", "reconnecting") or quick_left(o, s, now):
+        if s in ("initializing", "reconnecting"):
+            return False
+        if slot.due and o.flaps <= FLAP_FREE and order(o) < order(slot) and quick_left(o, s, now):  # 붙자마자 끊기는 자리는 기다려 주지 않음
             return False
         if o.slot_id < slot.slot_id and (now - o.connected_at < SETTLE_SEC if s == "connected" else waking(o)):
             return False
@@ -1707,7 +1713,7 @@ def note_fail(slot, state):
     kicked = slot.flaps > FLAP_FREE  # 붙자마자 끊기는 일이 이어짐: 게임이 이 자리나 종류를 쓰지 않음
     if state == "connected":
         slot.fail = None
-    elif state == "crashed" and kicked:
+    elif state == "crashed" and kicked and "TimeoutError" not in str(nx.state.get(slot.idx, {}).get("errors")):  # 시간 초과는 전파가 약해 끊긴 것
         slot.fail = {"why": "kicked"}
     elif state == "connecting" and (names := nx.state.get(slot.idx, {}).get("reconnect_errors")):
         # nxbt 가 재접속 주소마다 하나씩 남김: 여럿이면 답이 온 스위치의 이유가 먼저 (꺼 둔 예전 스위치의 응답 없음보다)
@@ -1736,8 +1742,9 @@ async def pump():
                     if slot.was_connected:
                         slot.connected_at = now
                     else:
-                        slot.dropped = s == "crashed"  # 스위치가 끊으면 nxbt 는 늘 crashed 를 거침
-                        slot.flaps = slot.flaps + 1 if now - slot.connected_at < STABLE_SEC else 0
+                        cut = s == "crashed"  # 스위치가 끊으면 nxbt 는 늘 crashed 를 거침. 아니면 서버가 다시 만든 것
+                        slot.awake = slot.awake or cut
+                        slot.flaps = slot.flaps + cut if now - slot.connected_at < STABLE_SEC else 0
                     print(f"slot {slot.slot_id} ({slot.hci}) {'연결됨' if slot.was_connected else '연결 끊김'}", flush=True)
                 if (slot.idx, s) != slot.seen:  # nx.state 는 읽을 때마다 프로세스 사이를 오가므로 바뀔 때만 이유를 읽음
                     slot.seen = (slot.idx, s)
@@ -1759,7 +1766,7 @@ async def pump():
                         slot.failed = True
                         continue
                     delay = min(FLAP_SEC * 2 ** (slot.flaps - FLAP_FREE - 1), RETRY_MAX_SEC) if slot.flaps > FLAP_FREE and len(slots) > 1 else 0
-                    if delay:
+                    if slot.flaps > FLAP_FREE:
                         print(f"slot {slot.slot_id} ({slot.hci}) 붙자마자 끊기는 일이 이어짐: {delay}s 뒤 다시 연결", flush=True)
                     reconnect(slot, "link-lost" if lost else "crashed", delay)
                     continue
@@ -1781,10 +1788,9 @@ async def pump():
                     # 깨운 직후: nxbt 가 재접속에 실패해 접속 대기로 넘어갔음 (스위치가 아직 덜 깸) → 기다리지 않고 다시 시도
                     reconnect(slot, "wake-retry")
                     continue
-                elif (quick_left(slot, s, now) and now - slot.last_seen >= QUICK_RETRY_GAPS[slot.quick]
-                        and not any(o.recreating for o in slots)):
-                    slot.dropped = False
-                    slot.quick += 1  # 다음 자리가 기다려 주므로(my_turn) 줄을 서지 않고 바로
+                elif quick_left(slot, s, now) and now - slot.last_seen >= QUICK_RETRY_GAPS[slot.quick] and my_turn(slot, now):
+                    slot.awake = slot.fail["why"] != "silent"  # 거절도 깨어 있다는 답
+                    slot.quick += 1
                     schedule_recreate(slot, recreate_slot, slot, reason="quick-retry")
                     continue
                 elif now - slot.last_seen > slot.retry_after:

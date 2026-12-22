@@ -15,7 +15,7 @@ from test_nxbt_fd_leak import ROOT, STUBS, _patched_nxbt
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="리눅스 전용 (fork, sed)")
 
 SCRIPT = STUBS + r"""
-import asyncio, errno, gc, importlib.util, pathlib, tempfile, threading, traceback, weakref
+import asyncio, errno, gc, importlib.util, pathlib, socket, tempfile, threading, traceback, weakref
 import nxbt.nxbt as N
 import nxbt.controller.server as S
 
@@ -24,7 +24,7 @@ MAC = {f"hci{i}": f"AA:BB:CC:00:00:0{i}" for i in range(4)}
 SWITCH = "AA:BB:CC:00:00:99"
 shared = mp.Manager()
 log = shared.list()        # (무엇, 어댑터, ...) 을 일어난 순서대로
-flags = shared.dict(awake=True, refuse=False, drop="", gone="", busy=False, link=0)  # link: 스위치와의 링크를 만든 프로세스
+flags = shared.dict(awake=True, refuse=False, drop="", gone="", busy=False, deaf=False, link=0)  # link: 스위치와의 링크를 만든 프로세스
 go = mp.Event(); go.set()  # 꺼 두면 재접속 시도가 끝나지 않음 (답 없는 스위치를 부르는 중)
 events = lambda kind: [e[1:] for e in list(log) if e[0] == kind]
 
@@ -49,15 +49,22 @@ class BlueZ:
         self.bus, self.device_path, self.hci = N.dbus.SystemBus(**PRIVATE), adapter_path, adapter_path[-4:]
         if flags["gone"] == self.hci: raise RuntimeError("UnknownObject")
         self.address = MAC[self.hci]
-    def register_profile(self, *a): sdp_bus.append(weakref.ref(self.bus)); log.append(("sdp", self.hci, self.bus.pid, os.getpid()))
+    def register_profile(self, *a):
+        sdp_bus.append(weakref.ref(self.bus)); log.append(("sdp", self.hci, self.bus.pid, os.getpid()))
+        if flags["deaf"]:  # 실제 D-Bus 라이브러리처럼, 이 안에서 받은 종료 신호(처리기의 예외)를 삼킴
+            try: time.sleep(1)
+            except Exception: pass
     def find_connected_devices(self, alias_filter=None): return []
     def __getattr__(self, n): return lambda *a, **k: None  # set_powered · set_discoverable 등
 
 class Sock:
-    src = None
+    src = port = None
     def bind(self, addr):
         if flags["busy"] and addr[1]: flags["busy"] = False; raise OSError(errno.EADDRINUSE, "in use")
         self.src = next((h for h, m in MAC.items() if m == addr[0]), addr[0])
+        if addr[1]:  # 커널처럼 같은 주소 · PSM 은 한 소켓만 (EADDRINUSE), 프로세스가 끝나면 풀림
+            self.port = socket.socket(socket.AF_UNIX); self.port.bind(f"\0{tmp}/{self.src}/{addr[1]}")
+            log.append(("port", self.src, os.getpid()))
     def connect(self, addr):
         if addr[1] == 19: flags["link"] = os.getpid()
         else:
@@ -74,7 +81,7 @@ class Sock:
     def getpeername(self): return (SWITCH, 19)
     getsockname = getpeername
     def listen(self, n): pass
-    def close(self): pass
+    def close(self): self.port and self.port.close()
 
 # 실제 bluez.py 가 SystemBus 를 부르는 방식 그대로
 PRIVATE = {"private": True} if "self.bus = dbus.SystemBus(private=True)" in (pathlib.Path(N.__file__).parent / "bluez.py").read_text() else {}
@@ -178,6 +185,16 @@ def busy():  # 접속 대기 주소가 아직 쓰이고 있음 (이전 프로세
     wait(lambda: events("accept"), "접속 대기")
     assert events("accept") == [("hci0",)] and time.monotonic() - begin > 0.9
 
+def repair():  # 재페어링에 이어 곧바로 종류 바꾸기: 막 시작한 프로세스가 종료 신호를 삼켜도 끝나야 새 프로세스가 그 어댑터의 접속 대기 포트를 씀
+    start("0")
+    wait(lambda: events("port"), "접속 대기")
+    flags["deaf"] = True
+    srv.request_pair(0)
+    wait(lambda: len(events("sdp")) == 3, "새 프로세스의 시작")  # 메인, 첫 자리, 재페어링한 자리
+    flags["deaf"] = False
+    srv.switch_mode("joycon_l", 0)
+    wait(lambda: len(events("sdp")) == 4 and events("port")[-1] == ("hci0", events("sdp")[3][2]), "새 프로세스가 포트를 잡음")
+
 def relink():  # 붙어 있는 자리를 다시 연결: 이전 프로세스가 늦게 끝나도(제거는 비동기) 그 링크까지 사라진 뒤에 걺
     remove, ended = N._ControllerManager.remove_controller, []
     N._ControllerManager.remove_controller = lambda self, i: (time.sleep(0.5), remove(self, i))
@@ -232,7 +249,7 @@ os._exit(code)  # 남은 프로세스는 테스트가 그룹째 정리
 """
 
 
-@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "relink", "lights", "sideways", "watchdog"])
+@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "relink", "lights", "sideways", "watchdog"])
 def test_seats_do_not_block_each_other(tmp_path, scenario):
     pytest.importorskip("aiohttp")
     pkg = _patched_nxbt(tmp_path)

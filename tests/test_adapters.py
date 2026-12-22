@@ -1,6 +1,7 @@
 """어댑터가 여러 개일 때: hci 번호가 바뀌어도 같은 자리, 빠졌다 돌아오기, 깨우기 어댑터 고르기, 빠른 재연결 횟수."""
 import asyncio
 import json
+import random
 import shutil
 import subprocess
 import threading
@@ -86,6 +87,15 @@ def test_new_adapter_goes_behind_and_replaces_only_when_needed(host, monkeypatch
     monkeypatch.delenv("SLOTS")
     assert E not in [e.get("adapter") for e in server.cfg["slots"][1:]], "옮긴 어댑터의 옛 자리는 남지 않음"
     assert [s[0] for s in host.boot(E, C, D)] == [E, C, D]
+
+
+def test_lowering_slots_after_removing_an_adapter_keeps_the_types(host, monkeypatch):
+    """docs/usage.md 가 안내하는 절차: 어댑터를 아주 뺐으면 SLOTS 를 남은 수로 줄임. 앞자리로 옮겨도 종류와 페어링 대기는 어댑터를 따라감."""
+    host.boot(A, B, C)
+    server.switch_mode("joycon_r", 2)
+    monkeypatch.setenv("SLOTS", "2")
+    assert host.boot(None, B, C) == [(C, "hci2", "joycon_r"), (B, "hci1", "pro")]
+    assert [s.pair for s in server.slots] == [True, False]
 
 
 def test_single_adapter_and_old_settings_file(host):
@@ -326,9 +336,16 @@ def test_change_in_the_middle_of_a_round_keeps_the_order(host, monkeypatch, befo
     _run_pump(monkeypatch, steps)
 
 
-@pytest.mark.parametrize("missed, order", [(0, [1, 2, 3, 0]), (1, [0, 1, 2, 3]), (3, [0, 1, 2, 3])])
-def test_awake_switch_that_misses_one_call_after_a_restart(host, monkeypatch, missed, order):
-    """다른 자리가 붙어 있으면 스위치는 깨어 있음: 첫 호출만 놓친 자리는 45초를 기다리지 않음. 앞 자리가 붙은 뒤에 놓쳤으면 순서도 그대로."""
+@pytest.mark.parametrize("missed, linked, order", [
+    (0, True, [0, 1, 2, 3]),  # 재시작 직전까지 붙어 있던 링크가 남아 있음
+    (0, False, [1, 2, 3, 0]),
+    (1, False, [0, 1, 2, 3]),
+    (3, False, [0, 1, 2, 3]),
+])
+def test_awake_switch_that_misses_one_call_after_a_restart(host, monkeypatch, missed, linked, order):
+    """이전 링크가 남아 있었거나 다른 자리가 붙어 있으면 스위치는 깨어 있음: 첫 호출만 놓친 자리는 45초를 기다리지 않음. 그것을 바로 알면 순서도 그대로."""
+    links = [SWITCH] * linked
+    monkeypatch.setattr(server.subprocess, "run", lambda cmd, **kw: types.SimpleNamespace(stdout=links.pop() if cmd[0] == "hcitool" and links else ""))
     switch = Switch(host, monkeypatch)
     switch.refuse, switch.silent = 0, {missed}
     host.boot(A, B, C, D)
@@ -343,7 +360,9 @@ def test_awake_switch_that_misses_one_call_after_a_restart(host, monkeypatch, mi
     _run_pump(monkeypatch, steps)
 
 
-def test_seat_that_never_answers_delays_the_others_by_one_call(host, monkeypatch):
+@pytest.mark.parametrize("kicked", [False, True])
+def test_seat_that_never_answers_delays_the_others_by_one_call(host, monkeypatch, kicked):
+    """kicked: 4P 는 붙자마자 끊기는 일이 이어져 뒤로 미뤄져 있음. 줄 선 자리가 아니므로 2P 의 빠른 재시도를 막지 않음."""
     switch = Switch(host, monkeypatch)
     switch.refuse, switch.silent = 0, {1}
     host.boot(A, B, C, D)
@@ -352,10 +371,12 @@ def test_seat_that_never_answers_delays_the_others_by_one_call(host, monkeypatch
         return sum(c[2] == "/org/bluez/hci1" for c in host.fake.created)
 
     async def steps(advance):
+        if kicked:
+            server.slots[3].due = (server.time.monotonic() + server.RETRY_MAX_SEC, "link-lost")
         await switch.play(advance, 13)
         assert calls() == 2 and switch.players == [0]
-        await switch.play(advance, 6)
-        assert calls() == 2 and switch.players == [0, 2, 3], "두 번 답이 없으면 뒤 자리가 먼저"
+        await switch.play(advance, 5)
+        assert calls() == 2 and switch.players == ([0, 2] if kicked else [0, 2, 3]), "두 번 답이 없으면 뒤 자리가 먼저"
         await switch.play(advance, 45)
         assert calls() == 1 + len(server.QUICK_RETRY_GAPS), "빠른 재시도는 정한 횟수까지만"
         await switch.play(advance, 20)
@@ -453,33 +474,81 @@ def test_reconnect_waits_until_the_old_link_is_gone(host, monkeypatch, links, wa
         monotonic=lambda: clock[0], sleep=lambda sec: clock.__setitem__(0, clock[0] + sec)))
     server.recreate_slot(slot, reason="manual")
     assert made == [pytest.approx(waited, abs=0.11)] and server.slot_state(slot) == "connected"
+    assert slot.awake == (waited > 0), "링크가 남아 있었으면 스위치는 방금까지 깨어 있었음"
     server.request_pair(1)  # 페어링 대기는 스위치가 거는 것이라 확인하지 않음 (links 가 비어도 그대로)
     assert len(made) == 2 and clock[0] == pytest.approx(waited, abs=0.11)
 
 
-def _drop_all(host):
-    for slot in server.slots:
-        host.fake.state[slot.idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
+def _drop(host, sids=range(4)):
+    for sid in sids:
+        host.fake.state[server.slots[sid].idx].update(state="crashed", errors="ConnectionResetError: [Errno 104]")
 
 
-def test_first_seat_keeps_its_turn_when_an_awake_switch_misses_one_call(host, monkeypatch):
-    """실기에서 본 일: 넷을 한꺼번에 끊은 직후 1P 의 첫 시도만 EHOSTDOWN."""
+@pytest.mark.parametrize("refuse", [0, 1])
+def test_first_seat_keeps_its_turn_when_an_awake_switch_misses_one_call(host, monkeypatch, refuse):
+    """실기에서 본 일: 넷을 한꺼번에 끊은 직후 1P 의 첫 시도만 EHOSTDOWN. 첫 시도는 거절하고 그다음을 놓쳐도 같음."""
     switch = Switch(host, monkeypatch)
     switch.refuse = 0
     host.boot(A, B, C, D)
 
     async def steps(advance):
         await switch.play(advance, 12)
-        switch.players, switch.silent = [], {0}
-        first = server.slots[0].idx
-        _drop_all(host)
-        while server.slots[0].idx in (first, None) or server.slots[0].idx in switch.calls:
+        switch.players, switch.refuse = [], refuse
+        _drop(host)
+        while switch.refuse:
             await switch.play(advance, 0.25)
-        await advance(0)
-        assert server.slots[0].fail["errno"] == "EHOSTDOWN"
+        switch.silent = {0}
+        while (server.slots[0].fail or {}).get("errno") != "EHOSTDOWN":
+            await switch.play(advance, 0.25)
         switch.silent = set()
         await switch.play(advance, 13)
         assert switch.players == [0, 1, 2, 3]
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("retrying, flaps, dropped, first", [
+    (3, 0, [0, 1], [0, 1, 3]),  # 4P 가 먼저 붙으면 번호가 뒤바뀜
+    (0, 9, [2], [2]),  # 게임이 받지 않는 자리는 앞 번호여도 기다려 주지 않음
+])
+def test_seat_about_to_retry_does_not_hold_the_others(host, monkeypatch, retrying, flaps, dropped, first):
+    """거절당해 몇 초 뒤 다시 걸 자리가 있을 때 다른 자리가 끊기면 곧바로 다시 붙음."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        await switch.play(advance, 12)
+        switch.players, switch.refuse = [], 1
+        _drop(host, [retrying])
+        while switch.refuse:
+            await switch.play(advance, 0.25)
+        server.slots[retrying].flaps = flaps
+        _drop(host, dropped)
+        await switch.play(advance, 2.25)  # 모으는 0.3초 + 호출 1.5초
+        assert switch.players == first[:1]
+        await switch.play(advance, 11)
+        assert switch.players[:len(first)] == first and all(s.was_connected for s in server.slots)
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_only_one_seat_calls_at_a_time(host, monkeypatch, seed):
+    """답 없음 · 거절 · 끊김이 뒤섞여도 두 자리가 함께 부르지 않고(붙는 순서가 운에 맡겨짐), 스위치가 제대로 답하면 모두 붙음."""
+    rnd = random.Random(seed)
+    switch = Switch(host, monkeypatch)
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        for _ in range(60):
+            switch.silent, switch.refuse = {sid for sid in range(4) if rnd.random() < 0.4}, rnd.randrange(2)
+            _drop(host, [s.slot_id for s in server.slots if s.was_connected and rnd.random() < 0.2])
+            await switch.play(advance, rnd.randint(1, 9))
+        assert switch.overlap == 1
+        switch.silent, switch.refuse = set(), 0
+        await switch.play(advance, server.RETRY_MAX_SEC + 30)
+        assert all(s.was_connected for s in server.slots)
 
     _run_pump(monkeypatch, steps)
 
@@ -494,7 +563,7 @@ def test_sleeping_switch_gets_one_extra_call_per_seat(host, monkeypatch):
         assert switch.players == [0, 1, 2, 3]
         switch.silent = {0, 1, 2, 3}
         made = len(host.fake.created)
-        _drop_all(host)
+        _drop(host)
         await switch.play(advance, 44)
         assert len(host.fake.created) - made == 8, "끊긴 뒤 첫 시도와 한 번 더"
         await switch.play(advance, 45)
@@ -591,7 +660,11 @@ def test_seat_the_game_does_not_use_says_so_and_comes_back(host, monkeypatch, ho
     _run_pump(monkeypatch, steps)
 
 
-def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch):
+@pytest.mark.parametrize("pressed, mode, pair", [
+    (["joycon_l", "joycon_l", "joycon_l", None], "joycon_l", False),  # 같은 명령을 여러 번 눌러도 한 번만 (None: 지금 다시 연결)
+    (["joycon_l", "joycon_r", "joycon_l"], "joycon_l", True),  # 마지막에 고른 종류로 끝남
+])
+def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch, pressed, mode, pair):
     host.boot(A, B)
     slot, gate = server.slots[1], threading.Event()
     create = host.fake.create_controller
@@ -604,9 +677,11 @@ def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch):
 
     async def run():
         server.schedule_recreate(slot, server.recreate_slot, slot, reason="retry")
-        for _ in range(3):  # 같은 명령을 여러 번 눌러도 한 번만
-            server.schedule_recreate(slot, server.switch_mode, "joycon_l", 1)
-        server.schedule_recreate(slot, server.recreate_slot, slot, pair=False, reason="manual")
+        for new in pressed:
+            if new:
+                server.schedule_recreate(slot, server.switch_mode, new, 1)
+            else:
+                server.schedule_recreate(slot, server.recreate_slot, slot, pair=False, reason="manual")
         made = len(host.fake.created)
         gate.set()
         while slot.recreating:
@@ -614,7 +689,7 @@ def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch):
         assert len(host.fake.created) - made == 3
 
     asyncio.run(run())
-    assert (slot.mode, slot.pair, slot.queued) == ("joycon_l", False, [])
+    assert (slot.mode, slot.pair, slot.queued) == (mode, pair, [])
 
 
 def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):
