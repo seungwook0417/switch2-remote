@@ -4,6 +4,7 @@ import functools
 import http.server
 import json
 from pathlib import Path
+import re
 import threading
 
 import pytest
@@ -148,10 +149,12 @@ def test_seat_bar_hides_over_video_when_idle(browser, base):
 
 
 def test_token_from_address_is_stored_and_sent(browser, base):
-    """주소의 ?k= 를 저장하고 주소 표시줄에서 지운 뒤 /ws·/whep 에 붙여야 함. 저장한 값은 ?k= 없이 열어도 쓰임."""
+    """주소의 ?k= 를 저장하고 주소 표시줄에서 지운 뒤 /ws·/whep 에 붙여야 함. 저장한 값은 ?k= 없이 열어도 쓰임.
+    /ws 에는 이 브라우저가 만든 임의의 값(d)도 붙음: 다시 열어도 같아야 서버가 낮춘 화질을 이어 감."""
     ctx = browser.new_context(viewport={"width": 1280, "height": 720})
     ctx.add_init_script(INIT)
     page = ctx.new_page()
+    devices = []
     for url in (base + "?k=a%20b&demoSlots=0", base):
         wss, posts = [], []
         page.on("websocket", lambda ws: wss.append(ws.url))
@@ -159,8 +162,10 @@ def test_token_from_address_is_stored_and_sent(browser, base):
         page.goto(url)
         page.wait_for_timeout(1500)
         assert "k=" not in page.url
-        assert wss and wss[0].endswith("/ws?k=a%20b") and posts and posts[0].endswith("/whep?k=a%20b")
+        assert posts and posts[0].endswith("/whep?k=a%20b")
+        devices.append(re.search(r"/ws\?k=a%20b&d=([0-9a-f]{16})$", wss[0])[1])
     ctx.close()
+    assert devices[0] == devices[1]
 
 
 def test_ice_servers_come_from_checked_endpoint(browser, base):
@@ -428,6 +433,14 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     ctx.close()
     assert no_ice == "설정 안 함" and levels["autoq"] == "warn"
     assert [levels[k] for k in ("capture", "bluetooth", "encoder", "stream")] == ["bad", "bad", "bad", "warn"]
+
+    # 기기마다 따로 조절하는 중(levels): 단계별 기기 수. 낮춘 기기가 있을 때만 주의. 좁은 화면에서도 "단계 N대" 중간에서는 줄이 안 끊김
+    for on, counts, row in ((True, {"1080p60": 2, "1080p60-low": 1}, ["autoq", "warn", "켜짐 · 1080p60\u00a02대 · 1080p60\u2011low\u00a01대"]),
+                            (True, {"1080p60": 3}, ["autoq", "ok", "켜짐 · 1080p60\u00a03대"]), (False, {"1080p60": 3}, ["autoq", "ok", "꺼짐"])):
+        ctx, page, _ = _open_diag(browser, base, {**DIAG_OK, "autoq": {"on": on, "quality": "1080p60", "picked": "1080p60", "levels": counts}})
+        page.click('[data-page="pageDiag"]')
+        assert row in page.evaluate(DIAG_ROWS)
+        ctx.close()
 
     for data in (None, {"version": "old"}):  # 서버가 없거나 모양이 다른 응답
         ctx, page, _ = _open_diag(browser, base, data)
@@ -751,4 +764,57 @@ def test_quality_change_swaps_the_picture_without_a_restart(browser, base):
     # 인코더가 화질 하나만 내보낼 때(ladder 아님)는 예전처럼 바로 끊고 다시 연결
     page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "1080p60", "ladder": False, "autoq": "on"})
     assert page.evaluate("window.__pcs[3].closed")
+    ctx.close()
+
+
+WHEP_LOG = "window.__whep = []; const liveFetch = window.fetch; window.fetch = (u, o) => { if (String(u).includes('whep')) window.__whep.push(String(u)); return liveFetch(u, o); };"
+STUCK_FIRST = """const LivePC = window.RTCPeerConnection;
+window.RTCPeerConnection = class extends LivePC { async setRemoteDescription() { return window.__pcs.length > 1 ? super.setRemoteDescription() : new Promise(() => {}); } };"""
+
+
+@pytest.mark.parametrize("first_video", ["connected", "connecting"])
+def test_lowered_device_opens_its_own_quality_after_a_reload(browser, base, first_video):
+    """영상은 첫 상태보다 먼저 고른 화질로 열림(화질 없이 요청). 서버가 이 기기를 낮춰 둔 상태면 알림 없이 그 화질로 옮기고,
+    그 뒤로는 /whep 에 자기 화질을 붙임. WebSocket 이 끊겼다 붙어도 같은 화질이면 영상은 그대로."""
+    init = INIT + FAKE_NET + LIVE_VIDEO + WHEP_LOG + (STUCK_FIRST if first_video == "connecting" else "")
+    ctx, page = _open(browser, base + "?k=tok", init, viewport={"width": 1280, "height": 720}, locale="en-US")
+    toast = "document.getElementById('slotToast').textContent"
+    page.wait_for_function(f"window.__whep.length === 1 && pc.connectionState === '{'connected' if first_video == 'connected' else 'new'}'")
+    lowered = {"quality": "1080p60", "qualityNow": "720p60", "ladder": True, "autoq": "on"}
+    page.evaluate(STATUS, lowered)
+    page.wait_for_function("window.__pcs.length === 2 && window.__pcs[0].closed && pc === window.__pcs[1] && !pc.prev", timeout=1900)  # 다시 시도(2초)를 기다리지 않음
+    assert page.evaluate("window.__whep") == ["whep?k=tok", "whep?k=tok&q=720p60"] and page.evaluate(toast) == ""
+    assert "720p 60fps" in page.evaluate("autoqHint.textContent")
+
+    page.evaluate("ws.onclose()")
+    page.wait_for_function("window.__wsCount === 2")
+    page.evaluate(STATUS, lowered)
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.__pcs.length") == 2 and page.evaluate(toast) == ""
+
+    page.evaluate(STATUS, {**lowered, "qualityNow": "540p30"})
+    page.wait_for_function("window.__pcs.length === 3 && window.__pcs[1].closed")
+    assert page.evaluate("window.__whep.at(-1)") == "whep?k=tok&q=540p30" and page.evaluate(toast) == "Auto quality: 540p 30fps · 1.2Mbps"
+    ctx.close()
+
+
+def test_first_status_before_the_video_request_opens_it_once(browser, base):
+    """첫 상태가 /whep 요청보다 먼저 오면(후보를 모으는 동안, 대개 그럼): 하던 연결을 버리고 다시 시작하지 않고 바로 이 기기의 화질로 엶."""
+    gathering = "const LivePC = window.RTCPeerConnection; window.RTCPeerConnection = class extends LivePC { constructor(...a) { super(...a); this.iceGatheringState = 'gathering'; } };"
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + WHEP_LOG + gathering, viewport={"width": 1280, "height": 720})
+    page.wait_for_function("Boolean(pc?.onicegatheringstatechange)")  # 함수 값 그대로 넘기면 불러 버림
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p60", "ladder": True, "autoq": "on"})
+    page.evaluate("() => { window.__pcs[0].iceGatheringState = 'complete'; window.__pcs[0].onicegatheringstatechange(); }")
+    page.wait_for_function("window.__whep.length > 0 && pc?.connectionState === 'connected'")
+    assert page.evaluate("[window.__whep, window.__pcs.length]") == [["whep?q=720p60"], 1]
+    ctx.close()
+
+
+def test_first_status_leaves_a_shared_stream_alone(browser, base):
+    """인코더가 화질 하나만 내보낼 때(ladder 아님)는 주소가 하나뿐: 처음부터 낮춰져 있어도 다시 연결하지 않음."""
+    ctx, page = _open(browser, base, INIT + FAKE_NET + LIVE_VIDEO + WHEP_LOG, viewport={"width": 1280, "height": 720})
+    page.wait_for_function("pc?.connectionState === 'connected'")
+    page.evaluate(STATUS, {"quality": "1080p60", "qualityNow": "720p60", "ladder": False, "autoq": "on"})
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__pcs.length") == 1 and page.evaluate("window.__whep") == ["whep"]
     ctx.close()

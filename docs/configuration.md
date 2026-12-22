@@ -11,7 +11,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `VIDEO_DEVICE` | `encoder` | `/dev/video0` | V4L2 video capture device (also passed into the container) |
 | `AUDIO_DEVICE` | `encoder` | `hw:CARD=S3,DEV=0` | ALSA audio capture device (`arecord -l`) |
 | `ENCODER` | `encoder` | `auto` | H.264 encoder: `auto` (VAAPI → NVENC → x264, the first that works), or force `vaapi`, `nvenc`, or `x264`. See [Video Encoder](#video-encoder) |
-| `LADDER` | `encoder` | `auto` | Encode all four quality presets at once so a quality change does not pause the video: `auto` (with VAAPI or NVENC), `on` (also with x264), `off`. See [Changing quality without a pause](#changing-quality-without-a-pause) |
+| `LADDER` | `encoder` | `auto` | Encode all quality presets at once, so a quality change does not pause the video and auto quality works per device: `auto` (with VAAPI or NVENC), `on` (also with x264), `off`. See [Changing quality without a pause](#changing-quality-without-a-pause) |
 | `VAAPI_DEVICE` | `encoder`, `wolf` | `/dev/dri/renderD128` | DRM render node for VAAPI encoding (Intel, AMD) |
 | `CAPTURE_FORMAT` | `encoder` | `auto` | V4L2 capture pixel format: `auto` (probes `nv12` → `yuyv422` → `mjpeg` at 1080p60 and caches the result) or force `nv12`, `yuyv422`, or `mjpeg` |
 | `HOST` | `nxbt`, `moonlight-bridge` | `0.0.0.0` | Bridge bind address. Set to `127.0.0.1` when serving only through a local reverse proxy or Tailscale |
@@ -28,7 +28,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 ## Volumes and Ports
 
 - **`bt` volume** (`/var/lib/bluetooth` in `nxbt`): Preserves the BlueZ Switch address cache for automatic reconnection and stores controller type, pairing state, and the [Wake Switch](../README.md#wake-the-switch-2) signal (`switch2-remote.json`).
-- **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset the encoder is running (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`), the preset picked in settings (`/config/quality-user`, the ceiling for auto quality), the auto quality toggle (`/config/autoq`: `on` / `off`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), detected capture format cache (`/config/capture_format_detected`), and the [links for friends](#links-for-friends-watch--seat) (`/config/links`; it holds their tokens). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg`.
+- **`config` volume** (`/config` shared by `nxbt` and `encoder`): Stores the quality preset the encoder is running (`/config/quality`: `1080p60`, `1080p60-low`, `720p60`, `720p30`, `540p30`; always the picked one when the encoder sends all presets at once), the preset picked in settings (`/config/quality-user`, the ceiling for auto quality), the auto quality toggle (`/config/autoq`: `on` / `off`), low-latency encoding toggle (`/config/lowlat`: `on` / `off`), detected capture format cache (`/config/capture_format_detected`), and the [links for friends](#links-for-friends-watch--seat) (`/config/links`; it holds their tokens). When `/config/quality` or `/config/lowlat` changes, `encoder/run.sh` detects it and restarts `ffmpeg` (not for a quality change when it sends all presets at once).
 - **Network ports**: `8080/tcp` (web UI, `/ws` signaling/fallback, `/whep` proxy), `8189/udp` (`mediamtx` WebRTC media), and OS-assigned ephemeral host UDP ports (`nxbt` `aiortc` DataChannel for input/rumble, host ICE candidates only unless `ICE_URL` is set). RTSP (`127.0.0.1:8554`), mediamtx WHEP (`127.0.0.1:8889`), the mediamtx API (`127.0.0.1:9997`), and encoder progress (`127.0.0.1:8990/udp`) stay on loopback; the last two feed **Settings → Diagnostics**. Allow UDP between client and host on your LAN or Tailscale firewall so input uses `UDP` instead of falling back to `WS`.
 
 ## Video Encoder
@@ -43,7 +43,7 @@ The encoder log (`docker compose logs encoder`) and **Settings → Diagnostics**
 
 To force one, set `ENCODER` in `.env` to `vaapi`, `nvenc`, or `x264` (default `auto`). A forced encoder is used even when its test fails, so the log shows the real error.
 
-The quality presets and automatic quality mean the same on every encoder: same resolution, frame rate, and bitrate. Low-latency encoding uses constant bitrate with a quarter-second buffer on each of them. x264 always runs with `-preset veryfast -tune zerolatency`.
+The quality presets mean the same on every encoder: same resolution, frame rate, and bitrate. So do the rules of automatic quality. It works per device when the encoder sends all presets at once, which is the default with a GPU encoder ([below](#changing-quality-without-a-pause)). Low-latency encoding uses constant bitrate with a quarter-second buffer on every encoder. x264 always runs with `-preset veryfast -tune zerolatency`.
 
 | Machine | What to do |
 |---|---|
@@ -67,11 +67,12 @@ The NVIDIA block in the compose file:
 
 ### Changing quality without a pause
 
-With a GPU encoder (VAAPI or NVENC) the `encoder` service encodes all four quality presets at the same time and sends each to its own address in `mediamtx`. When the quality changes, by hand or by automatic quality, `ffmpeg` keeps running: the browser connects to the new quality first, waits for its first picture, and only then switches, so the picture does not freeze or go black. The new quality shows about a second after the change.
+With a GPU encoder (VAAPI or NVENC) the `encoder` service encodes all five quality presets at the same time and sends each to its own address in `mediamtx`. When the quality changes, by hand or by automatic quality, `ffmpeg` keeps running: the browser connects to the new quality first, waits for its first picture, and only then switches, so the picture does not freeze or go black. The new quality shows about a second after the change.
 
-- **Cost:** the GPU encodes about 2.7 times as many pixels as before (two 1080p60 streams, 720p60, and 720p30). On the tested Intel UHD 630 a 60-second run of the four encodes kept full speed (60 fps, 1.01x) next to the running service.
-- **x264 (CPU, arm64):** four encodes are too much for a CPU, so only the current preset is encoded and a quality change restarts `ffmpeg` as before (a 1–3 second pause). `LADDER=on` turns it on anyway, for a fast CPU.
-- **Turn it off:** `LADDER=off`. The encoder also falls back to one preset by itself when the test encode of all four fails at start (for example an NVIDIA driver that limits the number of encodes).
+- **Each device on its own:** [auto quality](usage.md#auto-quality) lowers only the device with the bad connection. The others keep their picture, and the encoder does no extra work for it.
+- **Cost:** the GPU encodes about 2.8 times as many pixels as with one 1080p60 stream (two 1080p60 streams, 720p60, 720p30, and 540p30). On the tested Intel UHD 630 a 60-second run without 540p30 kept full speed (60 fps, 1.01x) next to the running service. 540p30 adds about 5% more pixels and has not been measured there.
+- **x264 (CPU, arm64):** five encodes are too much for a CPU, so only the current preset is encoded, every device gets the same quality, and a quality change restarts `ffmpeg` as before (a 1–3 second pause). `LADDER=on` turns it on anyway, for a fast CPU.
+- **Turn it off:** `LADDER=off`. The encoder also falls back to one preset by itself when the test encode of all five fails at start (for example an NVIDIA driver that limits the number of encodes).
 - **Moonlight** reads the 1080p60 stream, which no longer changes with the quality setting.
 - Changing **Low-latency encoding** still restarts `ffmpeg`.
 
@@ -230,7 +231,7 @@ The token above gives full control: input on every seat, settings, pairing. To l
 - A link can expire: pick **1 hour**, **24 hours**, **7 days**, or **Never** (the default) when you create it. The list shows the time left. At the expiry time the server deletes the link and disconnects everyone using it, the same way as **Delete**. The time is counted on the server's clock, so keep the host's clock right. Links created before this option have no expiry.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.
 - A link is stored in the friend's browser like the admin token. Do not open a link in the browser you use as admin: it replaces the stored admin token, and you would have to open your admin address again.
-- A player on a seat link counts for [auto quality](usage.md#auto-quality) like any viewer. A watch link does not: a spectator's bad connection never lowers the quality for the people playing.
+- A spectator's bad connection never lowers the quality for the people playing. With a GPU encoder [auto quality](usage.md#auto-quality) works per device, so it lowers only the spectator's own picture. With x264 or `LADDER=off` every device shares one quality: a player on a seat link counts like any viewer, a watch link does not.
 - One link carries up to 16 video sessions at a time; opening more closes the oldest.
 
 Note that the `nxbt` container runs with `network_mode: host` and `privileged: true` so it can access the host Bluetooth HCI socket directly.

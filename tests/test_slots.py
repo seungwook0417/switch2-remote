@@ -500,13 +500,17 @@ def test_auto_quality_steps():
         assert (status()["quality"], status()["qualityNow"], status()["autoq"]) == ("1080p60-low", "720p60", "on")
         t = _run_autoq(t, 20, {1: LOSSY})
         assert server.read_quality() == "720p30"
+        t = _run_autoq(t, 20, {1: LOSSY})
+        assert server.read_quality() == "540p30"
         t = _run_autoq(t, 60, {1: LOSSY})  # 가장 낮은 프리셋 아래로는 안 내려감
-        assert server.read_quality() == "720p30"
+        assert server.read_quality() == "540p30"
 
         # 60초 좋으면 한 단계씩 올리되 고른 프리셋보다 높이지 않음
         t = _run_autoq(t, 55, {1: GOOD})
-        assert server.read_quality() == "720p30"
+        assert server.read_quality() == "540p30"
         t = _run_autoq(t, 10, {1: GOOD})
+        assert server.read_quality() == "720p30"
+        t = _run_autoq(t, 65, {1: GOOD})
         assert server.read_quality() == "720p60"
         t = _run_autoq(t, 65, {1: GOOD})
         assert server.read_quality() == "1080p60-low"

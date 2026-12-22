@@ -14,7 +14,7 @@ import pytest
 if not hasattr(pytest.importorskip("aiohttp"), "__version__"):  # test_slots 가 끼운 가짜 aiohttp 는 서버를 못 띄움
     pytest.skip("aiohttp 없음", allow_module_level=True)
 sync_api = pytest.importorskip("playwright.sync_api")
-from test_web import INIT, browser  # noqa: E402,F401 (browser 는 픽스처)
+from test_web import FAKE_NET, INIT, LIVE_VIDEO, WHEP_LOG, browser  # noqa: E402,F401 (browser 는 픽스처)
 
 RUNNER = Path(__file__).with_name("fake_server.py")
 # 같은 모델 패드 여러 개: __plug(i) · __unplug(i) 로 붙이고 떼며, __down[i] 에 눌린 버튼 번호를 넣음. 받은 진동은 __fx[i] 에 쌓임
@@ -285,3 +285,47 @@ def test_seat_screens_fit_every_screen_size(browser, srv, size):
     page.evaluate("seatHelpBtn.click()")  # 좁은 화면에서는 설정 창 머리글 밑으로 스크롤돼 있을 수 있음
     assert page.evaluate(fits, "#seatHelpDlg") and page.is_visible('[data-i18n="seatHelpAuto1"]')
     assert page.errors == []
+
+
+# 영상 연결만 가짜(WebSocket 은 진짜 서버로): 통계를 읽을 때마다 패킷이 1000개씩 늘고, 그 가운데 __loss 만큼 잃음.
+# 5초마다 하는 네트워크 검사(checkNet)는 끄고 시험이 직접 부름
+VIDEO_WITH_LOSS = "const every = window.setInterval; window.setInterval = (f, ms, ...a) => (ms === 5000 ? 0 : every(f, ms, ...a)); const RealWS = window.WebSocket;" + FAKE_NET + "window.WebSocket = RealWS;" + LIVE_VIDEO + WHEP_LOG + """
+window.__loss = 0; let lost = 0, received = 0;
+FakePC.prototype.getStats = async () => { lost += 1000 * window.__loss; received += 1000 * (1 - window.__loss);
+  return new Map([['v', { type: 'inbound-rtp', kind: 'video', packetsLost: lost, packetsReceived: received }]]); };
+"""
+
+
+def test_only_the_device_that_loses_packets_changes_quality(browser, srv):
+    """인코더가 모든 화질을 함께 내보낼 때: 손실을 보고한 기기만 화질이 내려가 그 화질로 영상을 다시 열고 그 기기에만 알림이 뜸.
+    새로고침해도 낮춘 화질이 이어지고, 누가 화질을 고르면 모두 그 화질로 감."""
+    (srv.cfg / "encoder_state").write_text("1080p60 nv12 on vaapi(iHD) ladder\n")
+    srv.get("__t/down?sec=1")
+    phone, laptop = (_device(browser, srv, extra=VIDEO_WITH_LOSS) for _ in range(2))
+    toast = "document.getElementById('slotToast').textContent"
+    close_dialogs = "document.querySelectorAll('dialog[open]').forEach((d) => d.close())"  # 자리 고르기 창이 열려 있으면 알림을 띄우지 않음
+    for page in (phone, laptop):
+        page.wait_for_function("qualityNow === '1080p60' && pc?.connectionState === 'connected'")
+        page.evaluate(close_dialogs)
+    laptop.evaluate("async () => { await checkNet(); await checkNet(); }")
+    phone.evaluate("async () => { window.__loss = 0.1; await checkNet(); await checkNet(); window.__loss = 0; }")
+    phone.wait_for_function("qualityNow === '1080p60-low' && window.__whep.length === 2 && !pc.prev && pc.connectionState === 'connected'")
+    assert phone.evaluate("window.__whep.at(-1)") == "whep?k=adm&q=1080p60-low"
+    assert phone.evaluate(toast) == "화질 자동 조절: 1080p 60fps · 6Mbps"
+    assert laptop.evaluate("[qualityNow, window.__whep.length]") == ["1080p60", 1] and laptop.evaluate(toast) == ""
+    assert json.loads(srv.get("diag?k=adm"))["autoq"]["levels"] == {"1080p60": 1, "1080p60-low": 1}
+
+    phone.reload()
+    phone.click("#start")
+    phone.wait_for_function("slotsInfo.length > 0")
+    phone.evaluate(close_dialogs)
+    phone.wait_for_function("window.__whep.at(-1) === 'whep?k=adm&q=1080p60-low'")
+    assert phone.evaluate(toast) == ""
+
+    laptop.click("#settingsBtn")
+    laptop.select_option("#qualitySel", "540p30")
+    for page in (phone, laptop):
+        page.wait_for_function("window.__whep.at(-1) === 'whep?k=adm&q=540p30' && qualitySel.value === '540p30'")
+        assert page.evaluate(toast) == ""
+    assert json.loads(srv.get("diag?k=adm"))["autoq"]["levels"] == {"540p30": 2}
+    assert phone.errors == laptop.errors == []

@@ -12,8 +12,8 @@ ENCODER=${ENCODER:-auto}
 VA_DRIVERS=${LIBVA_DRIVER_NAME:-iHD radeonsi}   # 직접 정하지 않으면 Intel → AMD 순서로 시도
 BACKEND=x264
 BACKEND_LABEL=x264
-ALL_PRESETS="1080p60 1080p60-low 720p60 720p30"
-LADDER=${LADDER:-auto}   # auto: GPU 인코더면 네 화질을 함께 내보냄(화질을 바꿔도 ffmpeg 를 다시 띄우지 않음) | on | off
+ALL_PRESETS="1080p60 1080p60-low 720p60 720p30 540p30"
+LADDER=${LADDER:-auto}   # auto: GPU 인코더면 모든 화질을 함께 내보냄(화질을 바꿔도 ffmpeg 를 다시 띄우지 않음) | on | off
 LADDER_ON=0
 QUALITY_FILE=/config/quality
 LOWLAT_FILE=/config/lowlat
@@ -40,7 +40,7 @@ read_quality() {
     q=$(tr -d ' \t\r\n' < "$QUALITY_FILE" 2>/dev/null)
   fi
   case "$q" in
-    1080p60|1080p60-low|720p60|720p30) printf '%s\n' "$q" ;;
+    1080p60|1080p60-low|720p60|720p30|540p30) printf '%s\n' "$q" ;;
     *) printf '%s\n' "1080p60" ;;
   esac
 }
@@ -177,16 +177,18 @@ enc_args() {  # <백엔드> <프리셋> <저지연> → 영상 인코더 인자 
     1080p60-low) h=1080; fps=60; rate="6M";   buf="1500k" ;;
     720p60)      h=720;  fps=60; rate="5M";   buf="1250k" ;;
     720p30)      h=720;  fps=30; rate="2.5M"; buf="625k" ;;
+    540p30)      h=540;  fps=30; rate="1.2M"; buf="300k" ;;
     *)           h=1080; fps=60; rate="10M";  buf="2500k" ;;
   esac
+  w=$((h * 16 / 9))
   sw=  # CPU 필터(NVENC · x264): 줄이기 전에 프레임부터 버려 CPU 를 아낌
   if [ "$fps" -eq 30 ]; then sw="fps=30,"; fi
-  if [ "$h" -eq 720 ]; then sw="${sw}scale=1280:720,"; fi
+  if [ "$h" -ne 1080 ]; then sw="${sw}scale=$w:$h,"; fi
   case "$1" in
     vaapi)
       # nv12 입력은 format=nv12 가 변환 없이 통과, yuyv422/mjpeg 는 NV12 로 변환 후 VAAPI 업로드
       vf="format=nv12,hwupload"
-      if [ "$h" -eq 720 ]; then vf="$vf,scale_vaapi=w=1280:h=720"; fi
+      if [ "$h" -ne 1080 ]; then vf="$vf,scale_vaapi=w=$w:h=$h"; fi
       printf '%s\n' -vf "$vf" -c:v h264_vaapi
       if [ "$3" = "on" ]; then printf '%s\n' -async_depth 1 -rc_mode CBR -bufsize "$buf"; fi
       ;;
@@ -255,7 +257,7 @@ probe_backend() {  # <백엔드> <프리셋…>: 합성 영상 0.2초(12프레�
     -t 0.2 -f lavfi -i testsrc=size=1920x1080:rate=60 "$@" >/dev/null 2>&1
 }
 
-resolve_ladder() {  # GPU 인코더가 네 화질을 한꺼번에 인코딩할 수 있으면 켬 (CPU 인코딩은 감당 못 하므로 늘 하나만)
+resolve_ladder() {  # GPU 인코더가 모든 화질을 한꺼번에 인코딩할 수 있으면 켬 (CPU 인코딩은 감당 못 하므로 늘 하나만)
   LADDER_ON=0
   case "$(printf '%s' "$LADDER" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z'):$BACKEND" in
     on:*|auto:vaapi|auto:nvenc) ;;   # on: CPU(x264)에서도 시도
@@ -406,7 +408,7 @@ while true; do
   NEXT_Q=$(read_quality)
   NEXT_LL=$(read_lowlat)
   if [ "$LADDER_ON" -eq 1 ] && [ "$NEXT_LL" = "$CUR_LL" ] && [ "$NEXT_Q" != "$CUR_Q" ]; then
-    # 네 화질을 이미 내보내는 중: 다시 띄우지 않고 지금 화질만 알림 (브라우저가 새 주소로 옮겨 감)
+    # 모든 화질을 이미 내보내는 중: 다시 띄우지 않고 고른 화질만 알림 (브라우저가 새 주소로 옮겨 감)
     CUR_Q=$NEXT_Q
     write_state "$CUR_Q" "$LAST_LOWLAT"
   elif [ "$NEXT_Q" != "$CUR_Q" ] || [ "$NEXT_LL" != "$CUR_LL" ]; then
