@@ -233,6 +233,18 @@ def test_a_screen_that_only_watches_holds_no_seat(browser, srv):
     assert pc.errors == tablet.errors == new.errors == phone.errors == []
 
 
+def test_a_keyboard_left_open_does_not_mix_with_a_pad_that_joined_later(browser, srv):
+    """키보드로 할 PC 를 먼저 열어 둔 사이 태블릿 패드가 1P 를 받음: 첫 키부터 빈 자리로 감."""
+    pc = _device(browser, srv, extra="try { localStorage.setItem('seat:default', '0'); } catch {}")
+    tablet = _device(browser, srv, pads=(0,))
+    assert _press(tablet, srv, 0) == [0] and srv.presses() == [[0, "A"]]
+    pc.wait_for_function("otherClaimersCount(slotsInfo[0]) === 1")
+    pc.keyboard.press("KeyL", delay=80)
+    tablet.wait_for_function("slotsInfo.map(otherClaimersCount).join() === '0,1,0'")
+    assert _press(tablet, srv, 0) == [0] and srv.presses() == [[1, "A"], [0, "A"]]
+    assert pc.errors == tablet.errors == []
+
+
 def test_devices_that_join_at_the_same_moment_end_up_on_different_seats(browser, srv):
     """서로의 자리를 알기 전에 붙은 두 기기: 둘 다 1P 를 받았다가 먼저 다시 본 쪽이 비킴. 다시 보는 때(무작위)는 100ms 와 2.1초로 고정."""
     a, b = pages = [_device(browser, srv, extra=f"Math.random = () => {r};") for r in (0, 5)]

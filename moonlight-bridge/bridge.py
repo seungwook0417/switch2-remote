@@ -480,9 +480,10 @@ class Bridge:
             pass
 
     async def claim(self):
-        """앉은 자리와 맡은 자리를 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
+        """앉은 자리와, 패드 여럿이 나눠 맡았으면 맡은 자리도 nxbt 에 알림(브라우저 화면에 사용 중으로 보임)."""
         nums = {p.num for p in self.pads.values()}
-        seats = sorted({p.seat for p in self.pads.values() if p.seat is not None} | {s for s, num in self.owners.items() if num in nums})
+        owners = self.owners if len({*self.owners.values()}) > 1 else {}  # 혼자 다녀온 자리는 비워 둠: 새로 온 기기가 앉을 수 있게
+        seats = sorted({p.seat for p in self.pads.values() if p.seat is not None} | {s for s, num in owners.items() if num in nums})
         if self.ws is not None and seats != self.claimed:
             self.claimed = seats
             await self._send({"seat": seats})

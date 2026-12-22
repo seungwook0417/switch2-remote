@@ -85,6 +85,7 @@ def test_pads_get_seats_in_order_and_keep_them(browser, base):
     page.evaluate("window.__plug(0)")
     assert _seat_of_press(page, 0) == 0
 
+    page.evaluate("window.__unplug(2)")  # 혼자: 여럿일 때 단축키로 가서 누르면 두 자리를 맡고 첫 자리에서 시작함
     page.evaluate("window.cyclePrimarySlot(1)")  # 직접 고른 자리가 자동 자리보다 먼저, 다시 열어도 남음
     assert _seat_of_press(page, 0) == 1
     page.reload()
@@ -361,7 +362,8 @@ def test_pressing_on_a_seat_reached_by_the_shortcut_shares_the_seats(browser, ba
     shared = [[2, [0, 2]], [3, [1, 3]]]
     assert _who(page) == shared and page.evaluate("lastSentSeatJson") == "[0,1,2,3]"  # 서버에도 알림
     assert _turns(page, (0, 1, 2, 3)) == [[[0, 0]], [[1, 1]], [[0, 2]], [[1, 3]]]  # 맡은 패드만 감
-    assert page.evaluate("getPads().map((g) => localStorage.getItem('slot:' + gpKey(g)))") == ["0", "1"]  # 배운 것은 잊으므로 다음에 켜면 1P · 2P 부터
+    saved = "getPads().map((g) => localStorage.getItem('slot:' + gpKey(g)))"
+    assert page.evaluate(saved) == ["0", "1"]  # 배운 것은 잊으므로 다음에 켜면 1P · 2P 부터
     assert _turns(page, (0,)) == [[[0, 0]]]
     _go(page, 0, "R")
     _go(page, 0, "L")  # 3P 에서 바로 1P 로
@@ -385,8 +387,13 @@ def test_pressing_on_a_seat_reached_by_the_shortcut_shares_the_seats(browser, ba
     page.evaluate("window.__plug(1)")  # 돌아오면 저마다 맡은 자리로
     assert _who(page) == [[0, [0, 2]], [3, [1, 3]]]
 
-    sit(again=True)  # 새로고침하면 배운 것은 잊음
-    assert [own for _, own in _who(page)] == [[], []] and not page.evaluate("turnFollowOpt.checked")
+    _go(page, 0, "R")  # 둘 다 뒤 자리에서 끝나도
+    assert _who(page) == shared and page.evaluate(saved) == ["0", "1"]
+    page.evaluate("window.__unplug(1)")
+    _go(page, 0, "R")  # 하나가 먼저 빠지고 남은 패드가 그 패드의 자리에서 끝나도
+    assert _who(page) == [[3, []]]
+    sit(again=True)  # 새로고침하면 배운 것은 잊고 저마다 맡은 첫 자리에서 시작
+    assert _who(page) == [[0, []], [1, []]] and not page.evaluate("turnFollowOpt.checked")
     page.evaluate("getPads().forEach((g, i) => setOwnSeats(gpKey(g), [i, i + 2], true))")  # 창에서 정한 것은 남음
     sit(again=True)
     assert [own for _, own in _who(page)] == [[0, 2], [1, 3]] and page.evaluate("turnFollowOpt.checked")
@@ -468,6 +475,7 @@ def test_one_pad_learns_nothing_and_swaps_trade_seats(browser, base):
     _go(page, 0, "R")
     _tap(page, 0)
     assert _who(page) == [[1, []], [0, []]] and not page.evaluate("isTurnFollowOn()")
+    assert page.evaluate("getPads().map((g) => hasExplicitSourceSlot(gpKey(g)))") == [True, False], "밀려난 패드는 직접 고른 것이 아님"
     page.context.close()
 
     page, sit = _couch(browser, base, slots=3)  # 자리가 셋: 남이 맡은 자리는 건너뛰고, 갈 곳이 없으면 맡은 자리까지 맞바꿈
@@ -483,6 +491,11 @@ def test_one_pad_learns_nothing_and_swaps_trade_seats(browser, base):
     _go(page, 1, "L")  # 맡은 패드가 지금 안 앉아 있는 자리여도
     assert _who(page) == [[2, [1, 2]], [0, []]]
     assert not page.evaluate("Object.keys(localStorage).some((k) => k.startsWith('own:'))")  # 배운 것은 맞바꿔도 저장하지 않음
+    sit(again=True)  # 앉아 있지 않던 자리만 내준 패드도 다음에 켤 때 겹치지 않음
+    assert _who(page) == [[1, []], [0, []]]
+    page.evaluate("giveSeats(gpKey(getPads()[0]), [1], false); setSourceSlot(gpKey(getPads()[0]), 2)")  # 하나만 남은 목록은 없는 것과 같음: 고른 자리에서 시작
+    sit(again=True)
+    assert _who(page) == [[2, []], [0, []]]
     page.context.close()
 
 
@@ -569,6 +582,48 @@ def test_learned_seats_are_forgotten_ten_minutes_after_the_last_pad_leaves(brows
     assert _who(page) == [[2, [0, 2]], [3, [1, 3]]]
     page.evaluate(away, 10)
     assert _who(page) == [[0, []], [3, [1, 3]]]  # 배운 패드는 첫 자리부터, 창에서 정한 패드는 하던 자리에서
+    page.context.close()
+
+
+def test_turn_follow_turns_itself_on_only_when_two_pads_have_been_here(browser, base):
+    """둘이 나눠 맡은 다음 날 패드 하나만 붙이면 켜지지 않음. 놀다가 하나가 빠진 동안은 계속 켜 두어 혼자 모든 자리를 함."""
+    page, sit = _couch(browser, base)
+    sit()
+    page.evaluate("getPads().forEach((g, i) => setOwnSeats(gpKey(g), [i, i + 2], true))")
+    _sit(page, (0,), 4, True)
+    assert _turns(page, (1, 2)) == [[], []] and not page.evaluate("isTurnFollowOn()")
+    page.evaluate("window.__plug(1)")
+    assert _turns(page, (2,)) == [[[0, 2]]]
+    page.evaluate("window.__unplug(1); window.__unplug(0); window.__plug(0)")  # 둘 다 잠깐 끊겼다가 하나만 돌아와도
+    assert _turns(page, (1, 3)) == [[[0, 1]], [[0, 3]]]
+    page.evaluate("() => { const now = Date.now; window.__unplug(0); Date.now = () => now() + 6e5; window.__plug(0); }")  # 모두 빠지고 10분: 새로고침과 같음
+    assert not page.evaluate("isTurnFollowOn()")
+    page.context.close()
+
+
+def test_keyboard_or_touch_sits_down_when_it_is_first_used(browser, base):
+    """화면만 켜 둔 동안은 차지하지 않으므로, 쓰기 시작할 때 다른 기기가 앉아 있으면 빈 자리로 감. 서버에는 다음 상태 메시지를 기다리지 않고 알림."""
+    page, sit = _couch(browser, base, pads=(), extra="localStorage.setItem('seat:default', '1');")
+    press = "() => { for (const f of ['add', 'delete']) { keyboardInput.buttons[f]('A'); flushInput(); } return [getSourceSlot(KBD_TOUCH_KEY), lastSentSeatJson]; }"
+    toast = "document.getElementById('slotToast').textContent"
+    for taken, seat, said in (((), 1, ""), ((1,), 0, "1P 조작 중"), ((0, 1, 2, 3), 1, "")):  # 다 찼으면 같이 씀. 비켜 간 자리는 기억하지 않음
+        sit(again=True)
+        page.evaluate(STATUS, _slots(*taken))
+        assert page.evaluate("lastSentSeatJson") == "[]"
+        assert page.evaluate(press) == [seat, f"[{seat}]"] and page.evaluate(toast) == said
+        page.evaluate(STATUS, _slots(seat))  # 쓰는 도중에 누가 앉아도 안 옮김
+        assert page.evaluate(press) == [seat, f"[{seat}]"]
+    sit(again=True)
+    page.evaluate("setSourceSlot(KBD_TOUCH_KEY, 1)")
+    page.evaluate(STATUS, _slots(1))  # 직접 고른 자리는 같이 씀
+    assert page.evaluate(press) == [1, "[1]"]
+    page.evaluate("localStorage.removeItem('slot:' + KBD_TOUCH_KEY)")
+    _sit(page, (0,), 4, True)  # 이 기기의 패드가 앉은 자리도 그대로
+    page.evaluate(STATUS, {"slots": [SLOT, {**SLOT, "claimed": {"claimers": 2, "you": True}}], "state": "connected"})
+    assert page.evaluate(press) == [1, "[1]"]
+    sit(again=True)
+    page.evaluate(STATUS, {**_slots(1), "role": "seat", "own": 1})  # 자리 링크는 자기 자리뿐
+    assert page.evaluate(press)[0] == 1 and page.evaluate(toast) == ""
     page.context.close()
 
 

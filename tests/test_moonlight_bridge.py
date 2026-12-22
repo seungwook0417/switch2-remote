@@ -782,6 +782,7 @@ def test_one_pad_follows_only_the_seats_it_pressed_on(monkeypatch):
             assert await c.turn(1) == []
             await c.go(0, "R")
             await c.tap(0, "A")
+            assert c.claimed == [1], "혼자 다녀온 1P 에는 새로 온 브라우저 패드가 앉을 수 있어야 함"
             assert await c.turn(2) == [] and await c.turn(0) == want
         await c.go(0, "L")
         assert c.seats == [0], "꺼도 단축키는 됨"
