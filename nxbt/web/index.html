@@ -207,7 +207,6 @@
   .pad-trigger, .pad-btn { fill: var(--pad-muted); stroke: var(--pad-muted-stroke); stroke-width: 1.2; }
   .pad-hi { fill: var(--pad-accent-fill); stroke: var(--pad-accent); stroke-width: 2; }
   .pad-hi-inner { fill: rgb(68 170 255 / .45); stroke: var(--pad-accent); stroke-width: 1.5; }
-  .pad-dot-hi { fill: var(--pad-accent); }
   .pad-leader { fill: none; stroke: var(--pad-accent); stroke-width: 1.5; stroke-linecap: round; }
   .pad-badge-bg { fill: var(--pad-badge-bg); }
   .pad-badge-txt { fill: var(--pad-badge-fg); font: 700 11px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
@@ -602,7 +601,7 @@
     <div class="col" id="padCol" hidden>
       <h2 class="slot-subhead" data-i18n="slotSourcesHeading">이 기기의 패드</h2>
       <div id="slotSources" class="slot-sources"></div>
-      <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: 선택 버튼 + 왼쪽 스틱 누른 채 숄더 버튼 · 키보드: [ / ]</p>
+      <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − / Select 누른 채 L / R · 키보드: [ / ]</p>
       <button id="settingsSeatHelpBtn" type="button" class="link-btn">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
         <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
@@ -972,7 +971,7 @@
     <div id="padPanelXbox" class="pad-panel" role="tabpanel" aria-labelledby="padTabXbox" data-pad-panel="xbox" tabindex="0">
       <div class="pad-panel-body">
         <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitleXbox">
-          <title id="padSvgTitleXbox" data-i18n="seatHelpSvgTitle_xbox">Xbox 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 View 버튼, 2번 왼쪽 위 스틱 누르기(LS), 3번 위쪽 숄더 버튼 LB와 RB가 강조되어 있습니다.</title>
+          <title id="padSvgTitleXbox" data-i18n="seatHelpSvgTitle_xbox">Xbox 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 View 버튼, 2번 위쪽 숄더 버튼 LB와 RB가 강조되어 있습니다.</title>
           <g aria-hidden="true">
             <path class="pad-trigger" d="M 70 34 C 77 26, 92 24, 106 25 L 106 31 C 92 30, 79 32, 73 37 Z"/>
             <path class="pad-trigger" d="M 250 34 C 243 26, 228 24, 214 25 L 214 31 C 228 30, 241 32, 247 37 Z"/>
@@ -990,31 +989,27 @@
             <circle class="pad-btn" cx="245" cy="77" r="5.5"/>
             <circle class="pad-btn" cx="232" cy="90" r="5.5"/>
             <circle class="pad-btn" cx="219" cy="77" r="5.5"/>
-            <circle class="pad-hi" cx="88" cy="77" r="15.5"/>
-            <circle class="pad-hi-inner" cx="88" cy="77" r="10"/>
-            <circle class="pad-dot-hi" cx="88" cy="77" r="2.2"/>
+            <circle class="pad-btn" cx="88" cy="77" r="15.5"/>
+            <circle class="pad-btn" cx="88" cy="77" r="10"/>
             <circle class="pad-hi" cx="137" cy="77" r="7.5"/>
             <rect class="pad-icon" x="133.2" y="74.2" width="4.6" height="3.8" rx="0.6"/>
             <rect class="pad-icon" x="136.2" y="76.4" width="4.6" height="3.8" rx="0.6"/>
             <line class="pad-leader" x1="137" y1="22" x2="137" y2="68"/>
-            <line class="pad-leader" x1="27" y1="77" x2="71" y2="77"/>
-            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">3</text>
+            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">2</text>
             <text class="pad-lbl" x="77" y="17">LB</text>
             <text class="pad-lbl" x="243" y="17" text-anchor="end">RB</text>
-            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">3</text>
+            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">2</text>
             <circle class="pad-badge-bg" cx="137" cy="13" r="8.5"/><text class="pad-badge-txt" x="137" y="13">1</text>
             <text class="pad-lbl" x="149" y="17">View</text>
-            <circle class="pad-badge-bg" cx="18" cy="77" r="8.5"/><text class="pad-badge-txt" x="18" y="77">2</text>
-            <text class="pad-lbl" x="18" y="97" text-anchor="middle">LS</text>
           </g>
         </svg>
-        <p class="pad-combo-desc" data-i18n="seatHelpCombo_xbox">① View를 누른 채 ② 왼쪽 스틱을 누르고 ③ LB = 이전 자리 / RB = 다음 자리</p>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_xbox">① View를 누른 채 ② LB = 이전 자리 / RB = 다음 자리</p>
       </div>
     </div>
     <div id="padPanelPlaystation" class="pad-panel" role="tabpanel" aria-labelledby="padTabPlaystation" data-pad-panel="playstation" hidden>
       <div class="pad-panel-body">
         <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitlePs">
-          <title id="padSvgTitlePs" data-i18n="seatHelpSvgTitle_playstation">DualSense 컨트롤러 자리 전환 조합 도식: 1번 터치패드 왼쪽 위 Create 버튼, 2번 아래쪽 왼쪽 스틱 누르기(L3), 3번 위쪽 숄더 버튼 L1과 R1이 강조되어 있습니다.</title>
+          <title id="padSvgTitlePs" data-i18n="seatHelpSvgTitle_playstation">DualSense 컨트롤러 자리 전환 조합 도식: 1번 터치패드 왼쪽 위 Create 버튼, 2번 위쪽 숄더 버튼 L1과 R1이 강조되어 있습니다.</title>
           <g aria-hidden="true">
             <path class="pad-trigger" d="M 66 34 C 72 26, 86 24, 98 25 L 98 31 C 86 30, 74 32, 69 37 Z"/>
             <path class="pad-trigger" d="M 254 34 C 248 26, 234 24, 222 25 L 222 31 C 234 30, 246 32, 251 37 Z"/>
@@ -1032,28 +1027,24 @@
             <circle class="pad-btn" cx="194" cy="110" r="15"/>
             <circle class="pad-btn" cx="194" cy="110" r="9.5"/>
             <rect class="pad-hi" x="111" y="49" width="7" height="14" rx="3.5"/>
-            <circle class="pad-hi" cx="126" cy="110" r="15"/>
-            <circle class="pad-hi-inner" cx="126" cy="110" r="9.5"/>
-            <circle class="pad-dot-hi" cx="126" cy="110" r="2.2"/>
+            <circle class="pad-btn" cx="126" cy="110" r="15"/>
+            <circle class="pad-btn" cx="126" cy="110" r="9.5"/>
             <line class="pad-leader" x1="114.5" y1="22" x2="114.5" y2="48"/>
-            <line class="pad-leader" x1="126" y1="146" x2="126" y2="126"/>
-            <circle class="pad-badge-bg" cx="62" cy="13" r="8.5"/><text class="pad-badge-txt" x="62" y="13">3</text>
+            <circle class="pad-badge-bg" cx="62" cy="13" r="8.5"/><text class="pad-badge-txt" x="62" y="13">2</text>
             <text class="pad-lbl" x="75" y="17">L1</text>
             <text class="pad-lbl" x="245" y="17" text-anchor="end">R1</text>
-            <circle class="pad-badge-bg" cx="258" cy="13" r="8.5"/><text class="pad-badge-txt" x="258" y="13">3</text>
+            <circle class="pad-badge-bg" cx="258" cy="13" r="8.5"/><text class="pad-badge-txt" x="258" y="13">2</text>
             <circle class="pad-badge-bg" cx="114.5" cy="13" r="8.5"/><text class="pad-badge-txt" x="114.5" y="13">1</text>
             <text class="pad-lbl" x="127" y="17">Create</text>
-            <circle class="pad-badge-bg" cx="126" cy="155" r="8.5"/><text class="pad-badge-txt" x="126" y="155">2</text>
-            <text class="pad-lbl" x="139" y="159">L3</text>
           </g>
         </svg>
-        <p class="pad-combo-desc" data-i18n="seatHelpCombo_playstation">① Create(Share)를 누른 채 ② L3를 누르고 ③ L1 = 이전 자리 / R1 = 다음 자리</p>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_playstation">① Create(Share)를 누른 채 ② L1 = 이전 자리 / R1 = 다음 자리</p>
       </div>
     </div>
     <div id="padPanelNintendo" class="pad-panel" role="tabpanel" aria-labelledby="padTabNintendo" data-pad-panel="nintendo" hidden>
       <div class="pad-panel-body">
         <svg class="pad-svg" viewBox="0 0 320 176" role="img" aria-labelledby="padSvgTitlePro">
-          <title id="padSvgTitlePro" data-i18n="seatHelpSvgTitle_nintendo">Switch Pro 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 − 버튼, 2번 왼쪽 위 L스틱 누르기, 3번 위쪽 숄더 버튼 L과 R이 강조되어 있습니다.</title>
+          <title id="padSvgTitlePro" data-i18n="seatHelpSvgTitle_nintendo">Switch Pro 컨트롤러 자리 전환 조합 도식: 1번 가운데 왼쪽 − / Select 버튼, 2번 위쪽 숄더 버튼 L과 R이 강조되어 있습니다.</title>
           <g aria-hidden="true">
             <path class="pad-trigger" d="M 68 34 C 74 26, 88 24, 102 25 L 102 31 C 88 30, 76 32, 71 37 Z"/>
             <path class="pad-trigger" d="M 252 34 C 246 26, 232 24, 218 25 L 218 31 C 232 30, 244 32, 249 37 Z"/>
@@ -1071,27 +1062,23 @@
             <circle class="pad-btn" cx="245" cy="76" r="5.5"/>
             <circle class="pad-btn" cx="232" cy="89" r="5.5"/>
             <circle class="pad-btn" cx="219" cy="76" r="5.5"/>
-            <circle class="pad-hi" cx="88" cy="76" r="15.5"/>
-            <circle class="pad-hi-inner" cx="88" cy="76" r="10"/>
-            <circle class="pad-dot-hi" cx="88" cy="76" r="2.2"/>
+            <circle class="pad-btn" cx="88" cy="76" r="15.5"/>
+            <circle class="pad-btn" cx="88" cy="76" r="10"/>
             <circle class="pad-hi" cx="134" cy="65" r="7.5"/>
             <path class="pad-icon" d="M 130.5 65 h 7"/>
             <line class="pad-leader" x1="134" y1="22" x2="134" y2="56"/>
-            <line class="pad-leader" x1="27" y1="76" x2="71" y2="76"/>
-            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">3</text>
+            <circle class="pad-badge-bg" cx="64" cy="13" r="8.5"/><text class="pad-badge-txt" x="64" y="13">2</text>
             <text class="pad-lbl" x="77" y="17">L</text>
             <text class="pad-lbl" x="243" y="17" text-anchor="end">R</text>
-            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">3</text>
+            <circle class="pad-badge-bg" cx="256" cy="13" r="8.5"/><text class="pad-badge-txt" x="256" y="13">2</text>
             <circle class="pad-badge-bg" cx="134" cy="13" r="8.5"/><text class="pad-badge-txt" x="134" y="13">1</text>
-            <text class="pad-lbl" x="147" y="17">−</text>
-            <circle class="pad-badge-bg" cx="18" cy="76" r="8.5"/><text class="pad-badge-txt" x="18" y="76">2</text>
-            <text class="pad-lbl" x="18" y="96" text-anchor="middle">LS</text>
+            <text class="pad-lbl" x="147" y="17">− / Select</text>
           </g>
         </svg>
-        <p class="pad-combo-desc" data-i18n="seatHelpCombo_nintendo">① −를 누른 채 ② L스틱을 누르고 ③ L = 이전 자리 / R = 다음 자리</p>
+        <p class="pad-combo-desc" data-i18n="seatHelpCombo_nintendo">① − / Select를 누른 채 ② L = 이전 자리 / R = 다음 자리</p>
       </div>
     </div>
-    <p class="help-note" data-i18n="seatHelpNoPass">이 조합 입력은 Switch로 전달되지 않습니다.</p>
+    <p class="help-note" data-i18n="seatHelpWithin">0.8초 안에 ②를 누르면 Switch로 전달되지 않습니다. 넘기면 ①이 − 로 먼저 전달됩니다.</p>
   </section>
   <section class="help-sec">
     <h2 data-i18n="seatHelpKbdHeading">키보드</h2>
@@ -1108,6 +1095,7 @@
       <li data-i18n="seatHelpAuto2">진동은 그 자리의 패드만 울립니다. 자기 차례를 손으로 알 수 있어요.</li>
       <li data-i18n="seatHelpAuto3">패드 하나로 여러 자리를 하려면 설정 → 자리 · 스위치 연결 → 차례 따라가기를 켜세요.</li>
       <li data-i18n="seatHelpAuto4">자리는 서버의 블루투스 어댑터 수만큼입니다. iPad Safari 는 패드 진동이 없으니 Moonlight 앱을 쓰세요.</li>
+      <li data-i18n="seatHelpAuto5">단축키는 누른 패드의 자리만 바꿉니다. 빈 자리로 옮기고, 빈 자리가 없으면 이 기기의 다른 패드와 맞바꿉니다.</li>
     </ul>
   </section>
   <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>

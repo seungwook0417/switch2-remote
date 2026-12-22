@@ -91,8 +91,8 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     page.evaluate("window.__plug(0)")
     page.evaluate("window.__plug(1)")
     assert [_seat_of_press(page, i) for i in (0, 1)] == [0, 1]
-    assert _seat_of_press(page, 0) == 0  # 마지막으로 조작한 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
-    page.evaluate("window.cyclePrimarySlot(1)")
+    assert _seat_of_press(page, 0) == 0
+    page.evaluate("selectBarSlot(1)")  # 자리 바에서 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
     assert [_seat_of_press(page, i) for i in (0, 1)] == [1, 0]
     page.click("#settingsBtn")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
     page.click('[data-page="pageSeats"]')
@@ -160,7 +160,13 @@ def test_turn_follow_moves_an_idle_pad_to_the_rumbling_seat(browser, base):
     page.wait_for_timeout(300)
     assert _seat_of_press(page, 0) == 0
     page.wait_for_timeout(1100)
+    page.evaluate("window.__down[0] = [8]")  # 선택 버튼을 누르는 중: 아직 게임에 안 보내도 조작 중
     page.evaluate(RUMBLE, {"s": 2, "rseq": 2})
+    page.wait_for_timeout(300)
+    page.evaluate("window.__down[0] = []")
+    assert _seat_of_press(page, 0) == 0
+    page.wait_for_timeout(1100)
+    page.evaluate(RUMBLE, {"s": 2, "rseq": 3})
     page.wait_for_timeout(300)
     assert _seat_of_press(page, 0) == 2
     assert page.evaluate("turnFollowOpt.checked")
