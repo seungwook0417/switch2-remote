@@ -507,11 +507,12 @@ def test_first_seat_keeps_its_turn_when_an_awake_switch_misses_one_call(host, mo
     _run_pump(monkeypatch, steps)
 
 
-@pytest.mark.parametrize("retrying, flaps, dropped, first", [
-    (3, 0, [0, 1], [0, 1, 3]),  # 4P 가 먼저 붙으면 번호가 뒤바뀜
-    (0, 9, [2], [2]),  # 게임이 받지 않는 자리는 앞 번호여도 기다려 주지 않음
+@pytest.mark.parametrize("retrying, by_hand, flaps, dropped, first", [
+    (3, False, 0, [0, 1], [0, 1, 3]),  # 4P 가 먼저 붙으면 번호가 뒤바뀜
+    (3, True, 0, [0, 1], [0, 1, 3]),  # 4P 에서 지금 다시 연결을 누름
+    (0, False, 9, [2], [2]),  # 게임이 받지 않는 자리는 앞 번호여도 기다려 주지 않음
 ])
-def test_seat_about_to_retry_does_not_hold_the_others(host, monkeypatch, retrying, flaps, dropped, first):
+def test_seat_about_to_retry_does_not_hold_the_others(host, monkeypatch, retrying, by_hand, flaps, dropped, first):
     """거절당해 몇 초 뒤 다시 걸 자리가 있을 때 다른 자리가 끊기면 곧바로 다시 붙음."""
     switch = Switch(host, monkeypatch)
     switch.refuse = 0
@@ -520,7 +521,10 @@ def test_seat_about_to_retry_does_not_hold_the_others(host, monkeypatch, retryin
     async def steps(advance):
         await switch.play(advance, 12)
         switch.players, switch.refuse = [], 1
-        _drop(host, [retrying])
+        if by_hand:
+            server.recreate_slot(server.slots[retrying], pair=False, reason="manual")
+        else:
+            _drop(host, [retrying])
         while switch.refuse:
             await switch.play(advance, 0.25)
         server.slots[retrying].flaps = flaps

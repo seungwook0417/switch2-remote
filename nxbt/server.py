@@ -1422,7 +1422,7 @@ def my_turn(slot, now):
         return now < o.wake_until - WAKE_RETRY_SEC + WAKE_HOLD_SEC
 
     def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감
-        return (0 if waking(o) else o.turns - (not o.due), o.slot_id)
+        return (0 if waking(o) else max(0, o.turns - (not o.due)), o.slot_id)
 
     if slot.due and now - slot.due[0] < TURN_GATHER_SEC:
         return False
