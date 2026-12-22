@@ -434,9 +434,9 @@ def test_diagnostics_screen_rows_and_hints(browser, base):
     assert no_ice == "설정 안 함" and levels["autoq"] == "warn"
     assert [levels[k] for k in ("capture", "bluetooth", "encoder", "stream")] == ["bad", "bad", "bad", "warn"]
 
-    # 기기마다 따로 조절하는 중(levels): 단계별 기기 수. 낮춘 기기가 있을 때만 주의
-    for on, counts, row in ((True, {"1080p60": 2, "540p30": 1}, ["autoq", "warn", "켜짐 · 1080p60 2대 · 540p30 1대"]),
-                            (True, {"1080p60": 3}, ["autoq", "ok", "켜짐 · 1080p60 3대"]), (False, {"1080p60": 3}, ["autoq", "ok", "꺼짐"])):
+    # 기기마다 따로 조절하는 중(levels): 단계별 기기 수. 낮춘 기기가 있을 때만 주의. 좁은 화면에서도 "단계 N대" 중간에서는 줄이 안 끊김
+    for on, counts, row in ((True, {"1080p60": 2, "1080p60-low": 1}, ["autoq", "warn", "켜짐 · 1080p60\u00a02대 · 1080p60\u2011low\u00a01대"]),
+                            (True, {"1080p60": 3}, ["autoq", "ok", "켜짐 · 1080p60\u00a03대"]), (False, {"1080p60": 3}, ["autoq", "ok", "꺼짐"])):
         ctx, page, _ = _open_diag(browser, base, {**DIAG_OK, "autoq": {"on": on, "quality": "1080p60", "picked": "1080p60", "levels": counts}})
         page.click('[data-page="pageDiag"]')
         assert row in page.evaluate(DIAG_ROWS)

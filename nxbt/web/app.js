@@ -3582,10 +3582,10 @@ function diagRows(d) {
   add('access', https ? 'ok' : 'warn', join(https ? 'HTTPS' : 'HTTP', d && t(d.token ? 'diagTokenOn' : 'diagTokenOff')), 'https');
   if (d?.autoq) { // 고른 프리셋보다 낮춰 쓰는 중이면 네트워크가 나쁘다는 뜻
     const q = d.autoq;
-    const levels = Object.entries((q.on && q.levels) || {}); // 기기마다 따로 조절하는 중: [단계, 기기 수]
+    const levels = Object.entries((q.on && q.levels) || {}); // 기기마다 따로 조절하는 중: [단계, 기기 수]. 이름 중간에서 줄이 끊기지 않는 하이픈으로 보임
     const lowered = q.on && (q.quality !== q.picked || levels.some(([level]) => level !== q.picked));
     const state = lowered && !levels.length ? t('diagAutoqLowered', q) : t(q.on ? 'valOn' : 'valOff');
-    add('autoq', lowered ? 'warn' : 'ok', join(state, ...levels.map(([level, n]) => t('diagAutoqLevel', { q: level, n }))), 'autoq');
+    add('autoq', lowered ? 'warn' : 'ok', join(state, ...levels.map(([level, n]) => t('diagAutoqLevel', { q: level.replace('-', '\u2011'), n }))), 'autoq');
   }
   // 잴 수 있을 때만 보임 (영상이 꺼져 있거나 아직 답이 없으면 줄 없음)
   if (diagLat) add('latVideo', 'ok', t('diagLatVideo', diagLat));
