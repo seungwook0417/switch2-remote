@@ -5,7 +5,7 @@ import re
 import pytest
 
 from test_web import DIAG_OK, FAKE_NET, INIT, STATUS, WEB, base, browser  # noqa: F401 (base · browser 는 픽스처)
-from test_web_fail_reason import REFUSED, SILENT, SLOT, UP
+from test_web_fail_reason import KICKED, REFUSED, SILENT, SLOT, UP
 from test_web_seats import FAKE_PADS, _seat_of_press
 
 PAD = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)"
@@ -207,10 +207,10 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
         assert page.inner_text("#seatsSum") == text
         assert (page.inner_text("#reconnectBtn") if page.is_visible("#reconnectBtn") else None) == button, text
     seen = []
-    for now in ({**SLOT, "state": "crashed"}, {**SLOT, "state": "initializing"}, {**SLOT, "state": "reconnecting"}, SILENT, UP, {**SLOT, "state": "initializing"}):
+    for now in ({**SLOT, "state": "crashed"}, {**SLOT, "state": "initializing"}, {**SLOT, "state": "reconnecting"}, SILENT, {**pairing, "state": "initializing"}, UP, {**SLOT, "state": "initializing"}):
         page.evaluate(STATUS, {**page.st, "slots": [UP, UP, now, UP]})
         seen.append(page.is_visible("#reconnectBtn"))
-    assert seen == [True, True, True, True, False, False]  # 끊긴 자리를 서버가 다시 만드는 동안 깜빡이지 않음
+    assert seen == [True, True, True, True, False, False, False]  # 끊긴 자리를 서버가 다시 만드는 동안 깜빡이지 않음. 다시 페어링을 누른 뒤에는 바로 빠짐
     page.st["slots"] = [UP, SILENT, other, UP]
     _open_settings(page)
     page.evaluate("window.__sent.length = 0")
@@ -230,6 +230,34 @@ def test_lost_seats_show_on_the_first_screen(browser, base):
         page.click(f"#seatLines li:nth-child({i}) button")
         assert _sent(page) == [want]
     assert page.errors == []
+    ctx.close()
+
+
+def test_a_seat_the_game_does_not_take(browser, base):
+    """게임이 받지 않는 자리는 다시 이어도 그대로라 끊김으로 세지 않음. 이 기기가 쓰는 자리면 첫 화면에 알리고, 안에서 고치는 법을 보임."""
+    held = {**KICKED, "state": "initializing"}  # 서버는 다음에 다시 이을 때(최대 5분 뒤)까지 이 상태로 보냄
+    look = "[seatsSum.innerText, seatsSum.classList.contains('bad'), reconnectBtn.checkVisibility() && reconnectBtn.innerText, !kickedHint.hidden]"
+    ctx, page = _settings(browser, base)  # 이 기기의 패드 2개: 1P · 2P
+    for slots, want in (([UP, UP, held, KICKED], ["페어링 · 깨우기", False, False, False]), ([UP, SILENT, held, KICKED], ["2P 끊김", True, "2P 다시 연결", False]),
+                        ([UP, held, UP, UP], ["2P · 게임이 받지 않음", True, False, True]), ([held, KICKED, SILENT, UP], ["자리 2개 받지 않음", True, "3P 다시 연결", True])):
+        page.evaluate(STATUS, {**page.st, "slots": slots})
+        assert page.evaluate(look) == want
+    _go(page, "pageSeats")
+    top, hint, fold = (page.locator(sel).bounding_box()["y"] for sel in ("#seatLines", "#kickedHint", "#slotTypes"))
+    assert top < hint < fold and "조이콘 R" in page.inner_text("#kickedHint")
+    page.evaluate("window.__sent.length = 0")
+    page.click("#seatLines li:nth-child(1) button")  # 다음 차례를 기다리지 않고 지금 이을 수 있음
+    assert _sent(page) == [{"reconnect": True, "s": 0}]
+    for i in (0, 1):
+        page.evaluate("(i) => window.__unplug(i)", i)
+    page.st["slots"] = [held, held, UP, UP]
+    _open_settings(page)
+    assert page.evaluate(look) == ["1P · 게임이 받지 않음", True, False, True]  # 패드 없이 화면 컨트롤러로 하는 기기: 기본 자리 하나
+    page.select_option("#langSel", "en")
+    assert page.inner_text("#seatsSum") == "1P not accepted"
+    page.st["slots"] = [held]  # 자리가 1개인 설치: 늘 이 기기의 자리
+    _open_settings(page)
+    assert page.evaluate(look) == ["not accepted", True, False, True] and page.errors == []
     ctx.close()
 
 
@@ -338,12 +366,14 @@ def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
 
 @pytest.mark.parametrize("size,font", [((800, 360), WIDE), ((882, 344), NORMAL), ((640, 360), NORMAL), ((360, 800), WIDE)])
 def test_first_screen_needs_no_scroll(browser, base, size, font):
-    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김: 첫 화면이 스크롤 없이 다 보임. WIDE: 글꼴이 넓은 기기에서도."""
+    """자리 4개 · 토큰 · Moonlight 를 켠 서버의 관리자, 3P 끊김(과 1P 를 게임이 받지 않음): 첫 화면이 스크롤 없이 다 보임. WIDE: 글꼴이 넓은 기기에서도."""
     for lang in ("ko-KR", "en-US"):
         ctx, page = _settings(browser, base, size, lang, font=font)
         page.wait_for_function("diagSum.textContent !== ''")  # 줄마다 상태 글자까지 채워진 뒤에 잼
         assert page.is_visible("#reconnectBtn") and page.inner_text("#shareSum") == {"ko-KR": "PIN 대기", "en-US": "PIN waiting"}[lang]
-        assert page.evaluate("[settingsDlg.scrollHeight - settingsDlg.clientHeight, settingsDlg.scrollWidth - settingsDlg.clientWidth]") == [0, 0], lang
+        for slots in (FOUR, [KICKED, UP, SILENT, UP]):
+            page.evaluate(STATUS, {**page.st, "slots": slots})
+            assert page.evaluate("[settingsDlg.scrollHeight - settingsDlg.clientHeight, settingsDlg.scrollWidth - settingsDlg.clientWidth]") == [0, 0], (lang, slots[0])
         ctx.close()
 
 

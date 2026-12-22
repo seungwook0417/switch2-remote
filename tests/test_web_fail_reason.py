@@ -108,7 +108,7 @@ def test_diagnostics_show_reason_and_hint(browser, base):
     assert rows["slot1"] == ("warn", "연결 거절 (페어링 문제) · Pro") and "다시 페어링" in hints["slot1"]
     assert rows["slot2"] == ("warn", "연결 실패 (EHOSTUNREACH) · Pro") and "docker compose logs nxbt" in hints["slot2"]
     assert rows["slot3"][0] == "ok" and "slot3" not in hints
-    assert rows["slot4"] == ("warn", "게임이 받지 않음 (인원·컨트롤러 종류) · Pro") and "컨트롤러 종류를 조이콘" in hints["slot4"] and "페어링" not in hints["slot4"]
+    assert rows["slot4"] == ("warn", "게임이 받지 않음 (인원·컨트롤러 종류) · Pro") and "쓰는 자리를 모두 조이콘 R로" in hints["slot4"] and "페어링" not in hints["slot4"]
 
 
 def test_seat_cards_show_the_reason(browser, base):

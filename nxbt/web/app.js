@@ -411,6 +411,7 @@ const singleModeField = document.getElementById('singleModeField');
 const modeSel = document.getElementById('mode');
 const pairBtn = document.getElementById('pairBtn');
 const reconnectBtn = document.getElementById('reconnectBtn');
+const kickedHint = document.getElementById('kickedHint');
 const swapAbOpt = document.getElementById('swapAbOpt');
 const deadzoneOpt = document.getElementById('deadzoneOpt');
 const deadzoneVal = document.getElementById('deadzoneVal');
@@ -1444,16 +1445,24 @@ function renderSeatLines() {
     setText(badge, why ? (multi ? why : `${t('slotState_disconnected')} · ${why}`) : t(`slotState_${kind}`));
     const [key, aria] = info.pairing ? ['cancel', 'slotPairCancelAria'] : ['reconnect', 'slotReconnect']; // 거절도 늘 페어링 문제는 아니라 먼저 다시 연결. 다시 페어링은 이 목록 아래에 있음
     btn.hidden = kind === 'connected' || info.mode === 'usb';
-    btn.disabled = info.state === 'initializing';
+    btn.disabled = info.state === 'initializing' && !info.fail; // 이유를 알면 서버가 정한 다음 때(게임이 받지 않는 자리는 몇 분 뒤)를 기다리지 않고 지금 이을 수 있음
     setText(btn, t(key));
     btn.setAttribute('aria-label', t(aria, { slot: slot(i) }).trim());
   });
-  // 페어링 중인 자리와 다시 연결이 없는 USB 자리는 뺌. 자리를 다시 만드는 잠깐(initializing)은 보이던 대로 두어 버튼이 깜빡이지 않게
-  lostSeats = [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && !slotsInfo[i].pairing
+  // 게임이 받지 않는 자리는 다시 이어도 그대로라 끊김으로 세지 않음. 이 기기가 쓰는 자리면 종류를 바꿔야 할 수 있어 알림
+  const isKicked = (i) => slotsInfo[i]?.fail?.why === 'kicked';
+  const kicked = (multi ? computeClaimedSeats() : [0]).filter(isKicked);
+  kickedHint.hidden = !kicked.length;
+  // 페어링 중인 자리와 다시 연결이 없는 USB 자리도 뺌. 다시 만들거나 차례를 기다리는 동안(initializing)은 보이던 대로 두어 버튼이 깜빡이지 않게
+  lostSeats = [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && !slotsInfo[i].pairing && !isKicked(i)
     && (slotStateKind(slotsInfo[i]) === 'disconnected' || (slotsInfo[i].state === 'initializing' && lostSeats.includes(i))));
   const n = lostSeats.length, [first] = lostSeats;
-  seatsSum.classList.toggle('bad', n > 0);
-  setText(seatsSum, !n ? t('sumSeats') : n > 1 ? t('seatsLost', { n }) : t(slotsInfo[first].fail?.why === 'refused' ? 'seatRefused' : 'seatLost', { slot: slot(first) }).trim());
+  seatsSum.classList.toggle('bad', kicked.length + n > 0);
+  setText(seatsSum, kicked.length > 1 ? t('seatsKicked', { n: kicked.length })
+    : kicked.length ? t(multi ? 'seatKicked' : 'switchKicked', { slot: slot(kicked[0]) })
+    : n > 1 ? t('seatsLost', { n })
+    : n ? t(slotsInfo[first].fail?.why === 'refused' ? 'seatRefused' : 'seatLost', { slot: slot(first) }).trim()
+    : t('sumSeats'));
   reconnectBtn.hidden = !n;
   setText(reconnectBtn, n > 1 ? t('slotsReconnect', { n }) : multi && n ? t('slotReconnect', { slot: slot(first) }) : t('reconnectNow'));
   if (focused?.hidden) (settingsBack.offsetParent ? settingsBack : settingsClose).focus(); // 초점이 있던 버튼이 저절로 사라지면 머리줄로
