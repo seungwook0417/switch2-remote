@@ -264,7 +264,7 @@
   .link-text { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; padding: 8px 10px; border: 1px solid #555; border-radius: 8px; background: #111; color: #ddd; font: 12px ui-monospace, monospace; }
   /* 진단: 한 줄에 상태(글자 + 색) · 이름 · 값, 문제일 때만 아래에 해결 힌트 */
   .diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .diag-row { display: grid; grid-template-columns: 4em auto minmax(0, 1fr); gap: 4px 8px; align-items: baseline;
+  .diag-row { display: grid; grid-template-columns: 4em fit-content(40%) minmax(0, 1fr); gap: 4px 8px; align-items: baseline;
               padding: 8px 10px; border: 1px solid #2e2e2e; border-radius: 8px; background: #1a1a1a; font-size: 13px; }
   .diag-mark { font-size: 12px; font-weight: 600; color: #7c7; }
   .diag-row[data-level="warn"] .diag-mark { color: #e6b422; }

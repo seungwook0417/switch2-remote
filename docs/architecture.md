@@ -45,6 +45,7 @@ Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PR
 - Sends idle input reports every 4 ticks (~16 ms, 60 Hz) instead of 132 ticks (~0.5 s) and fixes the vibration-enable (`0x48`) ACK byte (`0x82` → `0x80`) so the Switch delivers rumble reports reliably
 - Streams 8-byte Switch rumble reports immediately over a non-blocking pipe (`rumble_pipe`) instead of polling shared state
 - Injects 36-byte IMU data into `0x30` input reports over a non-blocking pipe (`imu_pipe`), fixes the `replace_subarray` length (`49` → `36`), adds the `0x41` IMU sensitivity ACK, and normalizes SPI IMU calibration offsets
+- Keeps the error names of a failed reconnect in the controller state (`reconnect_errors`, without the address), so the server can tell a Switch that gives no answer from one that refuses
 - Adds a `systemctl` shim to restart `bluetoothd` inside a container without systemd
 
 ## Latency

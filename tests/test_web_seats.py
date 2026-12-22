@@ -226,6 +226,18 @@ def test_usb_seats_hide_pairing_and_never_say_connected(browser, base):
     ctx.close()
 
 
+def test_usb_seats_next_to_a_sleeping_switch(browser, base):
+    """못 붙는 이유는 블루투스 자리에만 나오고, USB 자리는 직렬 포트 상태를 그대로 보임."""
+    ctx, page = _page(browser, base)
+    page.wait_for_timeout(100)
+    asleep = {**SLOT, "state": "connecting", "fail": {"why": "silent", "errno": "EHOSTDOWN"}}
+    page.evaluate(STATUS, {"slots": [asleep, {**USB, "fail": None}, {**USB_CLOSED, "fail": None}], "state": "connecting"})
+    page.wait_for_timeout(60)  # 상태 줄은 다음 프레임에 그려짐
+    assert page.locator("#seatPickGrid .slot-badge").all_text_contents() == ["응답 없음 (절전·꺼짐)", "USB 포트 열림", "끊김"]
+    assert "1P 응답 없음 (절전·꺼짐) · 2P USB · 3P 끊김" in page.text_content("#status")
+    ctx.close()
+
+
 def test_eighth_seat_is_reachable_on_a_landscape_phone(browser, base):
     """USB 자리로 8자리가 되면 자리 바가 길어짐: 끝 자리가 오른쪽 위 버튼 밑에 깔리지 않게 바 안에서 넘김."""
     ctx, page = _page(browser, base)

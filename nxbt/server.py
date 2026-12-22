@@ -62,6 +62,15 @@ WAKE_GAP_SEC = 10   # 깨우기는 이 간격에 한 번만
 WAKE_RETRY_SEC = 60  # 깨운 뒤 이 시간 동안은 재접속 시도가 실패하는 대로 곧바로 다시 시도 (스위치가 받아 주는 첫 시점에 붙도록)
 WAKE_RETRY_GAP_SEC = 3  # 그동안의 재시도 사이 최소 간격
 WAKE_SCAN_SEC = 30  # 깨우기 등록: 컨트롤러의 깨우기 광고를 기다리는 최대 시간
+# 재연결 실패의 errno 이름 → 이유. 리눅스 bt_to_errno()(net/bluetooth/lib.c)에서 뜻이 분명한 것만 나누고, 여기 없으면 "other"
+FAIL_WHY = {
+    "EHOSTDOWN": "silent",      # HCI 0x04 Page Timeout: 불러도 답이 없음 (절전 · 전원 꺼짐 · 거리)
+    "ETIMEDOUT": "silent",      # 0x08 · 0x10: 붙는 도중에 답이 끊김
+    "ECONNREFUSED": "refused",  # 0x0d~0x0f, L2CAP 연결 거절
+    "EACCES": "refused",        # 0x05 인증 실패 · 0x18 페어링 거절
+    "EBADE": "refused",         # 0x06 스위치에 이 컨트롤러의 키가 없음 (본체에서 등록을 지움)
+}
+FAIL_LOG = {"silent": "스위치 응답 없음, 절전·꺼짐", "refused": "스위치가 연결을 거절함, 페어링 문제", "other": "기타"}
 RUMBLE_KEEPALIVE_SEC = 0.06     # 진동 중 유지 전송 주기 (클라이언트 100ms duration 대비 60ms)
 RUMBLE_PEAK_WINDOW_SEC = 0.015  # 15ms(최대 3샘플) 피크 후 꼬리 상태 정착 대기
 RUMBLE_FALLBACK_POLL_SEC = 0.005  # 파이프 미사용 시 200Hz 폴링 폴백
@@ -152,6 +161,8 @@ class Slot:
     retry_after: float = RETRY_SEC
     wake_until: float = float("-inf")  # 깨운 뒤 빠른 재시도를 이어 갈 기한
     was_connected: bool = False  # 연결·끊김을 로그에 한 번씩만 남기기 위한 직전 상태
+    seen: tuple = (None, None)  # pump 가 마지막으로 본 (idx, 상태)
+    fail: dict | None = None  # 마지막 재연결 실패 {"why": FAIL_WHY 의 이유, "errno": 이름}. 연결되거나 다시 페어링하면 지움
     prev_addrs: list[str] = field(default_factory=list)  # 페어링 대기로 바꾸기 전의 재접속 주소 (페어링 취소용)
     recreating: bool = False
     failed: bool = False
@@ -1152,6 +1163,8 @@ def recreate_slot(slot, *, mode=None, pair=None, reason=""):
             save_cfg()
             if new_pair and slot.addrs:
                 slot.prev_addrs = list(slot.addrs)
+            if new_pair:
+                slot.fail = None
             new_addrs = [] if new_pair else (
                 known_addresses(slot.hci, slot.mac) or list(slot.addrs) or list(slot.prev_addrs)
             )
@@ -1388,11 +1401,12 @@ async def register_wake():
 
 
 def wake_status():
-    """웹에 알릴 깨우기 상태. asleep: 재접속 주소가 있는데 연결이 안 된 자리가 있음 = 스위치가 꺼졌거나 절전 (추정)."""
+    """웹에 알릴 깨우기 상태. asleep: 재접속 주소가 있는데 연결이 안 된 자리가 있음 = 스위치가 꺼졌거나 절전 (추정).
+    연결을 거절한 스위치는 깨어 있으므로 뺌."""
     return {
         "reg": "wake" in cfg,
         "scan": _wake_scanning,
-        "asleep": any(s.addrs and not s.pair and slot_state(s) != "connected" for s in slots),
+        "asleep": any(s.addrs and not s.pair and slot_state(s) != "connected" and (s.fail or {}).get("why") != "refused" for s in slots),
     }
 
 
@@ -1474,6 +1488,19 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
     return True
 
 
+def note_fail(slot, state):
+    """자리 상태가 바뀐 순간: 연결되면 실패 이유를 지우고, 재접속에 실패해 접속 대기(connecting)로 넘어갔으면 이유를 기억. 로그는 이유가 바뀔 때만."""
+    if state == "connected":
+        slot.fail = None
+    elif state == "connecting" and (names := nx.state.get(slot.idx, {}).get("reconnect_errors")):
+        # nxbt 가 재접속 주소마다 하나씩 남김: 여럿이면 답이 온 스위치의 이유가 먼저 (꺼 둔 예전 스위치의 응답 없음보다)
+        name = min(names, key=lambda n: ("refused", "other", "silent").index(FAIL_WHY.get(n, "other")))
+        fail = {"why": FAIL_WHY.get(name, "other"), "errno": name}
+        if fail != slot.fail:
+            slot.fail = fail
+            print(f"slot {slot.slot_id} ({slot.hci}) 재연결 실패: {FAIL_LOG[fail['why']]} ({fail['errno']})", flush=True)
+
+
 async def pump():
     neutral = make_packet()
     fails = 0
@@ -1490,10 +1517,15 @@ async def pump():
                 if (s == "connected") != slot.was_connected:
                     slot.was_connected = s == "connected"
                     print(f"slot {slot.slot_id} ({slot.hci}) {'연결됨' if slot.was_connected else '연결 끊김'}", flush=True)
+                if (slot.idx, s) != slot.seen:  # nx.state 는 읽을 때마다 프로세스 사이를 오가므로 바뀔 때만 이유를 읽음
+                    slot.seen = (slot.idx, s)
+                    note_fail(slot, s)
                 if s == "crashed" and not slot.failed:
                     errs = nx.state.get(slot.idx, {}).get("errors")
-                    print(f"slot {slot.slot_id} ({slot.hci}) crashed: {errs}", flush=True)
-                    schedule_recreate(slot, recreate_slot, slot, reason="crashed")
+                    last = str(errs).strip().rpartition("\n")[2]
+                    lost = last.startswith(("ConnectionResetError", "TimeoutError"))  # 스위치가 절전에 들어가거나 멀어지면 늘 이렇게 끊김: 고장이 아님
+                    print(f"slot {slot.slot_id} ({slot.hci}) " + (f"스위치와 연결이 끊어짐: {last}" if lost else f"crashed: {errs}"), flush=True)
+                    schedule_recreate(slot, recreate_slot, slot, reason="link-lost" if lost else "crashed")
                     continue
                 # nxbt 재접속은 시작할 때 한 번뿐: 오래 끊겨 있으면 그 자리만 재생성해 다시 시도 (페어링 대기 중엔 제외)
                 if s == "connected":
@@ -1901,6 +1933,7 @@ def status_msg(client_id=None, now=None):
             "users": users,
             "pairing": not slot.addrs and st != "connected" and not slot.failed and slot.usb_pad is None,
             "claimed": {"claimers": claimers, "you": you_claimed},
+            "fail": None if st in ("connected", "crashed") else slot.fail,  # 연결 안 된 이유. 재시도로 상태가 오가는 동안에도 그대로
         })
     s0 = slot_list[0] if slot_list else {"state": "unknown", "mode": "pro"}
     msg = {
@@ -2029,7 +2062,7 @@ def diag_report(mtx_path, now=None):
         "version": VERSION,
         "capture": diag_capture(),
         "bluetooth": diag_bluetooth(),
-        "slots": [{k: s[k] for k in ("state", "mode", "pairing")} for s in json.loads(status_msg(now=now))["slots"]],
+        "slots": [{k: s[k] for k in ("state", "mode", "pairing", "fail")} for s in json.loads(status_msg(now=now))["slots"]],
         "encoder": enc,
         "stream": diag_stream(mtx_path, now),
         "input": {"udp": HAS_AIORTC, "dc": len(client_dcs), "clients": len(clients)},
