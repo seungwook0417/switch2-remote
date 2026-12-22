@@ -1559,7 +1559,7 @@ async def pump():
                 if s == "crashed" and not slot.failed:
                     errs = nx.state.get(slot.idx, {}).get("errors")
                     last = str(errs).strip().rpartition("\n")[2]
-                    lost = last.startswith(("ConnectionResetError", "TimeoutError"))  # 스위치가 절전에 들어가거나 멀어지면 늘 이렇게 끊김: 고장이 아님
+                    lost = last.startswith(("ConnectionResetError", "TimeoutError", "OSError: [Errno 107]"))  # 스위치가 절전에 들어가거나 멀어지면 늘 이렇게 끊김: 고장이 아님
                     print(f"slot {slot.slot_id} ({slot.hci}) " + (f"스위치와 연결이 끊어짐: {last}" if lost else f"crashed: {errs}"), flush=True)
                     schedule_recreate(slot, recreate_slot, slot, reason="link-lost" if lost else "crashed")
                     continue

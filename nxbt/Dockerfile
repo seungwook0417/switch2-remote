@@ -56,9 +56,10 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # 락은 준비와 재접속 동안만: 원래는 스위치가 붙을 때까지 접속 대기(connect)도 락을 잡아, 등록 대기 자리 하나가 다른 자리를 모두 막음
  && sed -i '/def run(self/,/def mainloop/s/^\( *\)itr, ctrl = self\.connect()$/\1itr = None/' $f \
  && sed -i 's/^            self\.switch_address = itr\.getpeername()\[0\]$/            if itr is None:\n                itr, ctrl = self.connect()\n&/' $f \
- # 붙어 있다가 끊긴 뒤(save_connection)의 접속 대기도 락 없이
- && sed -i '/^        if self\.lock:$/,/^                self\.lock\.release()$/c\        itr, ctrl = self.connect()' $f \
- && [ "$(grep -c '^ *itr = None$' $f)" = 3 ] && [ "$(grep -c 'itr, ctrl = self\.connect()' $f)" = 2 ] && [ "$(grep -c 'self\.lock\.acquire()' $f)" = 2 ] \
+ && [ "$(grep -c '^ *itr = None$' $f)" = 3 ] && [ "$(grep -c 'itr, ctrl = self\.connect()' $f)" = 2 ] \
+ # 보내다가 끊긴 것도 받다가 끊긴 것처럼 crashed 로 넘겨 server.py 가 그 자리만 재생성: save_connection() 은 락을 쥔 채 스위치의 응답과 접속을 끝없이 기다림
+ && sed -i '/^ *# Attempt to reconnect to the Switch$/d; s/^\( *\)itr, ctrl = self\.save_connection(e)$/\1raise/' $f \
+ && ! grep -q 'self\.save_connection(' $f \
  # 재접속은 자기 어댑터로: 묶지 않으면 커널이 아무 어댑터나 골라 스위치가 답하지 않음 (EHOSTDOWN)
  && sed -i 's/^\( *\)test_ctrl\.connect(.*$/\1test_ctrl.bind((self.bt.address, 0))\n\1test_itr.bind((self.bt.address, 0))\n&/' $f \
  && [ "$(grep -c 'test_itr\.bind((self\.bt\.address, 0))' $f)" = 2 ] \

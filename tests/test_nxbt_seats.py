@@ -117,12 +117,15 @@ def drop():  # 1P 가 끊김(수신 오류 → crashed) → 재생성하면 다�
     srv.recreate_slot(srv.slots[0], reason="link-lost")
     wait_states("connected", "connecting")
 
-def lost():  # 1P 가 보내다 끊기고 다시 못 붙어 접속 대기로 넘어감(save_connection) → 그래도 2P 는 다시 붙음
+def lost():  # 1P 가 보내다 끊김: 라이브러리 안에서 락을 쥐고 기다리지 않고 crashed 로 → 스위치가 답이 없어도 2P 는 다시 붙음
     start("11")
     wait_states("connected", "connected")
     flags["awake"], flags["drop"] = False, "send:hci0"
+    wait_states("crashed", "connected")
+    flags["drop"] = ""
+    srv.recreate_slot(srv.slots[0], reason="link-lost")
     wait_states("connecting", "connected")
-    flags["awake"], flags["drop"] = True, ""
+    flags["awake"] = True
     srv.recreate_slot(srv.slots[1], reason="retry")
     wait_states("connecting", "connected")
 
