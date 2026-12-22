@@ -75,6 +75,10 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  # D-Bus 연결은 쓰는 곳마다 따로: 기본은 프로세스 안에서 하나를 나눠 쓰고 fork 뒤에도 이어져, 응답이 뒤섞이거나 한쪽이 닫아 "Disconnected" 로 죽음
  && sed -i 's/dbus\.SystemBus()/dbus.SystemBus(private=True)/' ${f%controller/server.py}bluez.py ${f%controller/server.py}nxbt.py \
  && [ "$(cat ${f%controller/server.py}bluez.py ${f%controller/server.py}nxbt.py | grep -c 'dbus\.SystemBus(private=True)')" = 4 ] \
+ # 스위치가 준 플레이어 번호를 상태에 남김: 게임 중에도 바뀜. 상태는 프로세스 사이를 오가므로 바뀔 때만 씀
+ && sed -i 's/^        _imu_last = None$/&\n        _player = None/' $f \
+ && sed -i 's/^            self\.protocol\.process_commands(reply)$/&\n            if self.protocol.player_number != _player: _player = self.state["player"] = self.protocol.player_number/' $f \
+ && grep -q '^        _player = None$' $f && grep -q '_player = self\.state\["player"\]' $f && python -m py_compile $f \
  # SDP 레코드 등록을 setup() 에서 따로 부를 수 있게 나눔
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/controller.py \
  && sed -i 's/^        # Adding the SDP record$/        self.register_sdp()\n\n    def register_sdp(self):\n&/' $f \
@@ -106,14 +110,15 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && [ "$(grep -A1 '"JCR_S[LR]"\(\]:\|:\)$' $f | grep -c ' upper\[')" = 4 ] && [ "$(grep -A1 '"JCL_S[LR]"\(\]:\|:\)$' $f | grep -c ' lower\[')" = 4 ] && python -m py_compile $f \
  # protocol.py 패치:
  # - 진동 켜기(0x48) ACK 0x82 → 0x80 (joycontrol 준수)
- # - 플레이어 번호는 켜진 등의 개수로: 옆으로 잡은 조이콘 R 은 등이 거꾸로 와서(1번 = 0x08) 번호를 모르고 접속 대기가 끝나지 않음
+ # - 플레이어 번호는 등 4개의 값(0~15)으로 찾음: 1~4번은 켜진 개수, 5~8번은 1001 · 1010 · 1011 · 0110 (리눅스 hid-nintendo.c 의 표).
+ #   옆으로 잡은 조이콘 R 은 등이 거꾸로 와서(1번 = 0x08) 원래는 번호를 모르고 접속 대기가 끝나지 않음
  # - IMU 감도 설정(0x41) 서브커맨드 ACK 0x80 0x41 추가
  # - 0x30 리포트 IMU 36바이트 외부 주입 지원 + replace_subarray 길이 오기(49→36) 수정 (값 없으면 기존 정지값 폴백)
  # - SPI 0x6020 공장 IMU 캘리브레이션 원점 오프셋 0 (가속 0x4000·자이로 0x343B 유지), 0x8026/0x8028 사용자 캘리브레이션 0xFF
  && f=/usr/local/lib/python3.11/site-packages/nxbt/controller/protocol.py \
  && sed -i '/def enable_vibration/,/= 0x48/ s/self.report\[14\] = 0x82/self.report[14] = 0x80/' $f \
- && sed -i '/^        if bitfield == 0x01 or /,/^            self\.player_number = 4$/c\        if bitfield:\n            self.player_number = bin(bitfield \& 15 or bitfield >> 4).count("1")' $f \
- && grep -q 'self\.player_number = bin(bitfield & 15 or bitfield >> 4)\.count("1")' $f && ! grep -q 'self\.player_number = 4' $f \
+ && sed -i '/^        if bitfield == 0x01 or /,/^            self\.player_number = 4$/c\        if bitfield:\n            self.player_number = int("0112168315672734"[bitfield \& 15 or bitfield >> 4])' $f \
+ && grep -q 'self\.player_number = int("0112168315672734"\[bitfield & 15 or bitfield >> 4\])' $f && ! grep -q 'self\.player_number = 4' $f \
  && sed -i 's/^    TOGGLE_IMU = 0x40$/&\n    SET_IMU_SENSITIVITY = 0x41/' $f \
  && sed -i 's/^        self\.imu_enabled = False$/&\n        self.imu_data = None/' $f \
  && sed -i 's/^            self\.toggle_imu(message)$/&\n        elif message.response == SwitchResponses.SET_IMU_SENSITIVITY:\n            self.set_subcommand_reply()\n            self.set_imu_sensitivity()/' $f \

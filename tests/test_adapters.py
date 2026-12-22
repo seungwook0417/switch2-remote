@@ -5,6 +5,7 @@ import random
 import shutil
 import subprocess
 import threading
+import time
 import types
 
 import pytest
@@ -128,6 +129,7 @@ def _run_pump(monkeypatch, steps):
     async def advance(sec):
         await advance_one(sec)
         while any(s.recreating for s in server.slots):
+            time.sleep(0.0005)  # _pump_clock 의 설명 참고
             await asyncio.sleep(0)
 
     async def _run():
@@ -398,10 +400,10 @@ def test_restart_beside_a_sleeping_switch_keeps_the_long_waits(host, monkeypatch
     _run_pump(monkeypatch, steps)
 
 
-@pytest.mark.parametrize("took, opened", [(11.5, (16, 32, 48)), (21.5, ())])
+@pytest.mark.parametrize("took, opened", [(11.5, (16, 32, 48)), (21.5, (16, 32, 48))])
 def test_long_calls_do_not_pile_up(host, monkeypatch, took, opened):
     """답 없는 예전 스위치의 주소가 섞여 호출이 길 때: 앞 자리가 거는 동안 다음 자리를 만들면 nxbt 의 락을 기다리는 사이 재시도 시계가 끝나
-    (45초, 웹을 열면 15초) 또 만들어지고 뒤로 밀림."""
+    (45초, 웹을 열거나 버튼을 누르면 10초) 또 만들어지고 뒤로 밀림."""
     switch = Switch(host, monkeypatch)
     switch.refuse, switch.took = 0, took
     host.boot(A, B, C, D)
@@ -617,10 +619,10 @@ def test_seat_dropped_right_after_connecting_backs_off(host, monkeypatch):
     _run_pump(monkeypatch, steps)
 
 
-@pytest.mark.parametrize("how, least, most", [("page", 0, 5), ("button", 0, 5), (None, server.RETRY_MAX_SEC - 1, server.RETRY_MAX_SEC + 5)])
+@pytest.mark.parametrize("how, least, most", [("page", 0, 5), ("button", 0, 5), ("press", 0, 5), (None, server.RETRY_MAX_SEC - 1, server.RETRY_MAX_SEC + 5)])
 def test_seat_the_game_does_not_use_says_so_and_comes_back(host, monkeypatch, how, least, most):
     """실기에서 본 일: 2인 게임 30분 동안 3P·4P 는 붙은 지 0.5초 만에 끊기거나 거절당함. 페어링 문제로 보이지 않아야 하고,
-    게임이 끝나면 페이지를 새로 열거나 지금 다시 연결을 누르는 즉시, 아무것도 안 하면 최대 5분 뒤 다시 붙음."""
+    게임이 끝나면 페이지를 새로 열거나 지금 다시 연결을 누르거나 그 자리의 컨트롤러 버튼을 누르는 즉시, 아무것도 안 하면 최대 5분 뒤 다시 붙음."""
     switch = Switch(host, monkeypatch)
     switch.refuse = 0
     host.boot(A, B, C, D)
@@ -651,6 +653,8 @@ def test_seat_the_game_does_not_use_says_so_and_comes_back(host, monkeypatch, ho
             page = asyncio.create_task(server.ws_handler(_req()))
         elif how == "button":
             _Sock.last.inbox.put_nowait({"reconnect": True, "s": 2})
+        elif how == "press":
+            _Sock.last.inbox.put_nowait({"b": ["A"], "l": [0, 0], "r": [0, 0], "s": 2})
         if how:
             start = switch.now
         while server.slot_state(third) != "connected" and switch.now - start < 1000:
@@ -660,6 +664,47 @@ def test_seat_the_game_does_not_use_says_so_and_comes_back(host, monkeypatch, ho
         assert json.loads(server.status_msg())["slots"][2]["fail"] is None and third.fail is None
         page.cancel()
         await asyncio.gather(page, return_exceptions=True)
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_button_on_a_waiting_seat_calls_once(host, monkeypatch):
+    """스위치가 자는 동안의 입력: 버튼을 새로 누를 때마다 한 번 걺. 스틱 · 누르고 있는 버튼 · 앞 시도에서 10초 안 · 등록 대기는 아님."""
+    switch = Switch(host, monkeypatch)
+    switch.silent = {0, 1}
+    host.boot(A, B)
+    first, second = server.slots
+
+    async def steps(advance):
+        def send(sid, *buttons, x=0):
+            server.apply_client_input(7, {"b": list(buttons), "l": [x, 0], "r": [0, 0], "s": sid})
+
+        async def calls(sec, *buttons, x=0):
+            """2P 에 sec 초 동안 같은 입력을 거듭 보냄 (페이지와 브리지가 하는 대로) → 그동안 2P 가 건 횟수."""
+            before = len(host.fake.created)
+            for _ in range(sec * 4):
+                send(1, *buttons, x=x)
+                await switch.play(advance, 0.25)
+            return sum(c[2] == "/org/bluez/hci1" for c in host.fake.created[before:])
+
+        assert await calls(12) == 1
+        assert await calls(5, x=1) == 0
+        assert await calls(20, "A") == 1
+        assert await calls(1) == 0
+        assert await calls(9, "A") == 1
+        assert await calls(1) == await calls(2, "B") == 0, "거는 중이거나 막 끝났으면 다음에 누를 때"
+        assert await calls(1) == 0 and await calls(1, "B") == 1
+        assert await calls(20) == 0
+        for sid in (1, 0):
+            send(sid, "X")
+            await switch.play(advance, 0.25)
+        await switch.play(advance, 8)
+        assert [c[2] for c in host.fake.created[-2:]] == ["/org/bluez/hci0", "/org/bluez/hci1"], "2P 가 먼저 눌러도 1P 부터"
+        await asyncio.to_thread(server.request_pair, 1)
+        assert await calls(12) == await calls(2, "A") == 0
+        host.fake.state[first.idx]["state"] = "connected"
+        monkeypatch.setattr(server, "retry_now", None)  # 연결된 자리에서는 부르지도 않음
+        send(0, "A")
 
     _run_pump(monkeypatch, steps)
 
@@ -722,6 +767,22 @@ def test_user_commands_during_a_reconnect_are_kept(host, monkeypatch, pressed, m
     assert (slot.mode, slot.pair, slot.queued) == (mode, pair, [])
 
 
+def test_player_number_the_switch_gave_is_reported_once_it_settles(host):
+    """붙는 도중 스치는 번호는 알리지 않고, 모르거나 끊겨 있으면 항목 자체가 없음."""
+    host.boot(A, B, C)
+    state = [host.fake.state[s.idx] for s in server.slots]
+    shown = lambda now: [s.get("player", "없음") for s in json.loads(server.status_msg(now=now))["slots"]]
+    assert shown(0) == shown(9) == ["없음"] * 3
+    state[0]["player"], state[2]["player"] = 1, 2
+    assert shown(10) == ["없음"] * 3
+    state[2]["player"] = 4
+    assert shown(11) == ["없음"] * 3 and shown(12) == [1, "없음", "없음"] and shown(13) == [1, "없음", 4]
+    state[2]["state"] = "crashed"
+    assert shown(14) == [1, "없음", "없음"]
+    state[2]["state"] = "connected"
+    assert shown(15) == [1, "없음", "없음"] and shown(17) == [1, "없음", 4]
+
+
 def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):
     switch = Switch(host, monkeypatch)
     host.boot(A, B, C, D)
@@ -736,15 +797,36 @@ def test_silent_or_missing_seat_does_not_block_the_others(host, monkeypatch):
     _run_pump(monkeypatch, steps)
 
 
-def test_after_wake_the_first_seat_connects_first(host, monkeypatch):
-    """깨우는 동안 첫 시도는 답이 없음: 그 사이 뒤 자리가 먼저 붙지 않게 기다리되, 1P 가 끝내 답이 없으면 넘어감."""
+@pytest.fixture
+def asleep(host, monkeypatch):
+    """1P · 2P 가 등록된 스위치가 자고 있고, 깨우기도 등록돼 있음."""
     switch = Switch(host, monkeypatch)
-    switch.refuse = 0
+    switch.refuse, switch.silent = 0, {0, 1}
     monkeypatch.setattr(server, "wake_hci", lambda: "hci0")
     monkeypatch.setattr(server, "send_wake", lambda *a: None)
     monkeypatch.setattr(server, "_wake_at", float("-inf"))
     host.boot(A, B)
     server.cfg["wake"] = {"addr": SWITCH, "data": "00"}
+    return switch
+
+
+def test_wake_during_a_call_starts_over_from_the_first_seat(asleep, monkeypatch):
+    """2P 가 자는 스위치를 부르는 중에 깨우기를 누름: 그 호출을 두면 1P 와 함께 걸고, 깨어난 스위치에 2P 가 먼저 붙음."""
+    async def steps(advance):
+        await asleep.play(advance, 7)
+        assert server.slot_state(server.slots[1]) == "reconnecting"
+        assert await server.wake_switch() == "sent"
+        await asleep.play(advance, 1)
+        asleep.silent = set()
+        await asleep.play(advance, 8)
+        assert asleep.players == [0, 1] and asleep.overlap == 1
+
+    _run_pump(monkeypatch, steps)
+
+
+def test_after_wake_the_first_seat_connects_first(host, asleep, monkeypatch):
+    """깨우는 동안 첫 시도는 답이 없음: 그 사이 뒤 자리가 먼저 붙지 않게 기다리되, 1P 가 끝내 답이 없으면 넘어감."""
+    switch = asleep
 
     async def steps(advance):
         for never in (False, True):

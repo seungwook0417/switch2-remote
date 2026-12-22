@@ -55,7 +55,7 @@ USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도�
 PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
 RETRY_MAX_SEC = 300 # 계속 끊겨 있으면(스위치 절전 등) 재시도 간격을 두 배씩 여기까지 늘림: 잦은 재생성이 bluetoothd 를 멈추게 함
-RETRY_NOW_GAP_SEC = 15  # 즉시 재시도는 앞선 시도(접속 타임아웃 약 10초)가 끝난 뒤에만
+RETRY_NOW_GAP_SEC = 10  # 즉시 재시도(페이지를 엶 · 끊긴 자리의 버튼을 누름)는 앞선 시도에서 이만큼 지난 뒤에만
 WAKE_ADV_SEC = 2    # 깨우기 광고를 내보내는 시간
 WAKE_GAP_SEC = 10   # 깨우기는 이 간격에 한 번만
 WAKE_RETRY_SEC = 60  # 깨운 뒤 이 시간 동안은 재접속 시도가 실패하는 대로 곧바로 다시 시도 (스위치가 받아 주는 첫 시점에 붙도록)
@@ -66,6 +66,7 @@ TURN_GATHER_SEC = 0.3  # 여러 자리가 한꺼번에 끊기면 자리마다 �
 STABLE_SEC = 10  # 붙은 지 이 안에 끊기면 스위치가 받지 않는 화면(다른 종류만 받는 게임 등)일 수 있음
 FLAP_FREE = 2  # 그런 끊김이 이보다 이어지면 다음 재연결을 FLAP_SEC 부터 두 배씩 RETRY_MAX_SEC 까지 미룸
 FLAP_SEC = 15
+PLAYER_HOLD_SEC = 2  # 스위치가 준 번호는 이만큼 그대로일 때만 알림: 붙는 도중 다른 번호가 잠깐 스침
 SETTLE_SEC = 1  # 앞 자리가 붙고 이만큼 지나야 다음 자리를 시작: 재시작 직후에는 이전 프로세스가 남긴 링크로 붙었다가 약 0.5초 뒤 끊김
 LINK_GONE_SEC = 5  # 이전 링크가 사라지기를 기다리는 한계: 소켓을 닫으면 커널이 2초(스위치가 건 링크는 4초) 뒤에 끊음
 WAKE_HOLD_SEC = 20  # 깨운 뒤 이 시간 동안은 스위치가 덜 깨 답이 없어도 낮은 자리가 먼저 붙기를 기다림
@@ -177,6 +178,7 @@ class Slot:
     queued: list = field(default_factory=list, repr=False)  # 재생성하는 동안 사용자가 내린 명령 (끝나는 대로 실행)
     connected_at: float = float("-inf")
     flaps: int = 0  # 붙자마자(STABLE_SEC) 끊긴 일이 이어진 횟수
+    player: tuple = (None, 0.0)  # 스위치가 준 플레이어 번호(모르면 None), 그 번호를 처음 본 시각
     gone: bool = False  # 이 자리의 어댑터가 빠져 있음 (failed 이기도 함)
     was_connected: bool = False  # 연결·끊김을 로그에 한 번씩만 남기기 위한 직전 상태
     seen: tuple = (None, None)  # pump 가 마지막으로 본 (idx, 상태)
@@ -1450,12 +1452,19 @@ def my_turn(slot, now):
 
 
 def retry_now(slot, now=None, force=False):
-    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (웹 접속 시 등). 재생성했으면 True.
-    force: 앞선 시도와의 간격 제한을 무시 (깨우기 직후)."""
+    """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (페이지를 열 때 · 버튼을 누를 때). 재생성했으면 True.
+    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 직후)."""
     ts = time.monotonic() if now is None else now
-    if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs or slot_state(slot) == "connected"
+    if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs
             or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
         return False
+    s = slot_state(slot)
+    calling = not slot.due and s in ("initializing", "reconnecting")
+    if s == "connected" or (calling and not force):
+        return False
+    if calling and len(slots) > 1:  # 걸던 호출을 끊음: 두면 낮은 자리와 함께 걸어 뒤 자리가 먼저 붙을 수 있음
+        idx, slot.idx = slot.idx, None
+        schedule_recreate(slot, nx.remove_controller, idx)
     slot.turns, slot.due = 0, None
     reconnect(slot, "retry-now")
     return True
@@ -1690,12 +1699,14 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
         input_seqs[key] = seq
     ts = time.monotonic() if now is None else now
     if has_pad:
+        old = inputs.get(key)
         inputs[key] = (inp, ts)
         if has_shake and shake_val:
             imu_shakes[key] = ts
         else:
             imu_shakes.pop(key, None)
-        push_slot_input(slots[sid], now=ts)
+        if not push_slot_input(slots[sid], now=ts) and set(inp["b"]).difference(old[0]["b"] if old else ()):
+            retry_now(slots[sid], ts)  # 끊긴 자리에서 버튼을 새로 누름: 진짜 컨트롤러처럼 바로 다시 연결. 누르고 있는 버튼은 계속 오므로 뺌
     elif has_shake:
         if shake_val:
             imu_shakes[key] = ts
@@ -2181,6 +2192,9 @@ def status_msg(client_id=None, now=None):
         )
         claimers = sum(1 for sset in seats.values() if slot.slot_id in sset)
         you_claimed = client_id is not None and slot.slot_id in seats.get(client_id, ())
+        player = nx.state.get(slot.idx, {}).get("player") if st == "connected" else None
+        if player != slot.player[0]:
+            slot.player = (player, now)
         slot_list.append({
             "state": st,
             "mode": slot.mode,
@@ -2188,6 +2202,7 @@ def status_msg(client_id=None, now=None):
             "pairing": not slot.addrs and st != "connected" and not slot.failed,
             "claimed": {"claimers": claimers, "you": you_claimed},
             "fail": None if st in ("connected", "crashed") else slot.fail,  # 연결 안 된 이유. 재시도로 상태가 오가는 동안에도 그대로
+            **({"player": player} if player and now - slot.player[1] >= PLAYER_HOLD_SEC else {}),  # 스위치가 준 번호: 자리 번호와 다를 수 있음
         })
     s0 = slot_list[0] if slot_list else {"state": "unknown", "mode": "pro"}
     msg = {

@@ -15,7 +15,7 @@ from test_nxbt_fd_leak import ROOT, STUBS, _patched_nxbt
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="리눅스 전용 (fork, sed)")
 
 SCRIPT = STUBS + r"""
-import asyncio, errno, gc, importlib.util, pathlib, socket, tempfile, threading, traceback, weakref
+import asyncio, errno, gc, importlib.util, itertools, pathlib, socket, tempfile, threading, traceback, weakref
 import nxbt.nxbt as N
 import nxbt.controller.server as S
 
@@ -24,6 +24,7 @@ MAC = {f"hci{i}": f"AA:BB:CC:00:00:0{i}" for i in range(4)}
 SWITCH = "AA:BB:CC:00:00:99"
 shared = mp.Manager()
 log = shared.list()        # (무엇, 어댑터, ...) 을 일어난 순서대로
+lamps = shared.dict()       # 어댑터 → 스위치가 그 자리에 보낼 플레이어 등 (한 번 보내면 지움)
 flags = shared.dict(awake=True, refuse=False, drop="", gone="", busy=False, deaf=False, link=0)  # link: 스위치와의 링크를 만든 프로세스
 go = mp.Event(); go.set()  # 꺼 두면 재접속 시도가 끝나지 않음 (답 없는 스위치를 부르는 중)
 events = lambda kind: [e[1:] for e in list(log) if e[0] == kind]
@@ -75,6 +76,7 @@ class Sock:
     def accept(self): log.append(("accept", self.src)); time.sleep(600)
     def recv(self, n):
         if flags["drop"] == "recv:" + str(self.src): raise ConnectionResetError(errno.ECONNRESET, "reset")
+        if (bits := lamps.pop(self.src, None)) is not None: return bytes([0xA2, 1] + [0] * 9 + [0x30, bits]).ljust(50, b"\0")
         raise BlockingIOError
     def sendall(self, msg):
         if flags["drop"] == "send:" + str(self.src): raise OSError(errno.ECONNRESET, "reset")
@@ -210,9 +212,23 @@ def relink():  # 붙어 있는 자리를 다시 연결: 이전 프로세스가 �
     wait_states("connected")
     assert len(events("call")) == 2 and ended and not events("stale"), list(log)
 
-def lights():  # 플레이어 등: 옆으로 잡은 조이콘 R 은 거꾸로 옴. 0x10~ 은 깜빡임
+def number():  # 스위치가 준 번호가 자리 상태에 실려 server.py 까지 옴. 게임 중에 바뀌어도
+    start("11")
+    wait_states("connected", "connected")
+    clock = itertools.count(0, srv.PLAYER_HOLD_SEC)
+    players = lambda: [s.get("player") for s in srv.json.loads(srv.status_msg(now=next(clock)))["slots"]]
+    assert players() == [None, None]
+    lamps.update(hci0=0x01, hci1=0x0F)
+    wait(lambda: players() == [1, 4], "번호")
+    lamps.update(hci0=0x0F, hci1=0x01)
+    wait(lambda: players() == [4, 1], "바뀐 번호")
+    time.sleep(0.2)
+    assert players() == [4, 1], "명령이 없는 동안에도 그대로"
+
+def lights():  # 플레이어 등: 5P 부터는 켜진 개수가 번호가 아님. 옆으로 잡은 조이콘 R 은 거꾸로 옴. 0x10~ 은 깜빡임
     p = S.ControllerProtocol(S.ControllerTypes.JOYCON_R, MAC["hci0"])
-    for bits, n in {0x01: 1, 0x03: 2, 0x07: 3, 0x0F: 4, 0x10: 1, 0x30: 2, 0x70: 3, 0xF0: 4, 0x08: 1, 0x0C: 2, 0x0E: 3}.items():
+    for bits, n in {0x01: 1, 0x03: 2, 0x07: 3, 0x0F: 4, 0x10: 1, 0x30: 2, 0x70: 3, 0xF0: 4, 0x08: 1, 0x0C: 2, 0x0E: 3,
+                    0x09: 5, 0x05: 6, 0x0D: 7, 0x06: 8, 0x0A: 6, 0x0B: 7}.items():
         p.player_number = None
         p.set_player_lights(types.SimpleNamespace(subcommand=[0x30, bits]))
         assert p.player_number == n, hex(bits)
@@ -249,7 +265,7 @@ os._exit(code)  # 남은 프로세스는 테스트가 그룹째 정리
 """
 
 
-@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "relink", "lights", "sideways", "watchdog"])
+@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "relink", "number", "lights", "sideways", "watchdog"])
 def test_seats_do_not_block_each_other(tmp_path, scenario):
     pytest.importorskip("aiohttp")
     pkg = _patched_nxbt(tmp_path)
