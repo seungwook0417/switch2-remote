@@ -100,17 +100,17 @@
               border: 1px solid transparent; border-radius: 8px; background: transparent; color: #ccc;
               font: inherit; line-height: 1.2; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .seat-btn:focus-visible { outline-offset: 1px; }
-  .seat-btn[aria-checked="true"] { background: rgb(68 170 255 / .24); border-color: #4af; color: #fff; }
+  .seat-btn[aria-pressed="true"] { background: rgb(68 170 255 / .24); border-color: #4af; color: #fff; }
   .seat-btn.disconnected { opacity: .5; }
-  .seat-btn.disconnected[aria-checked="true"] { opacity: .78; }
+  .seat-btn.disconnected[aria-pressed="true"] { opacity: .78; }
   .seat-top { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   .seat-dot { inline-size: 7px; block-size: 7px; border-radius: 50%; flex: none; background: #888; }
-  .seat-btn.connected .seat-dot, .seat-pick-card.connected .seat-dot { background: #3ddc84; }
-  .seat-btn.waiting .seat-dot, .seat-pick-card.waiting .seat-dot { background: #f2cf66; }
+  :is(.seat-btn, .seat-pick-card, .pad-seat-card).connected .seat-dot { background: #3ddc84; }
+  :is(.seat-btn, .seat-pick-card, .pad-seat-card).waiting .seat-dot { background: #f2cf66; }
   .seat-btn.disconnected .seat-dot, .seat-pick-card.disconnected .seat-dot { background: #888; }
   .seat-num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .seat-mode { font-size: 10px; color: #aaa; font-weight: 500; }
-  .seat-btn[aria-checked="true"] .seat-mode { color: #d8ecff; }
+  .seat-btn[aria-pressed="true"] .seat-mode { color: #d8ecff; }
   .seat-others, .seat-game { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
   body.multi-slot #hud { max-width: max(120px, calc(50vw - var(--seat-bar-half, 145px) - 20px - env(safe-area-inset-left, 0px))); }
   body.multi-slot #slotToast { top: calc(var(--seat-bar-bottom, 60px) + 8px); }
@@ -144,11 +144,11 @@
   .ml-pin input:user-invalid { border-color: #ff7b72; }
   :lang(ko) :is(p, li, label, legend, h1, h2, span, button) { word-break: keep-all; overflow-wrap: anywhere; }
   .slot-sources, .slot-cards { display: flex; flex-direction: column; gap: 8px; }
-  .slot-sources .field label { flex: 9999 1 0; min-width: 120px; overflow-wrap: anywhere; }
-  .slot-sources .field select { min-inline-size: 92px; }
-  /* 방금 누른 패드의 줄 */
-  .slot-sources .field { margin-inline: -8px; padding-inline: 8px; border-radius: 8px; }
-  .slot-sources .live { background: rgb(68 170 255 / .16); outline: 1px solid #4af; }
+  .slot-sources { list-style: none; margin: 0; padding: 0; }
+  .slot-sources .field { min-block-size: 40px; margin-inline: -8px; padding-inline: 8px; border-radius: 8px; }
+  .slot-sources .live { background: rgb(68 170 255 / .16); outline: 1px solid #4af; } /* 방금 누른 패드의 줄 */
+  .slot-seats { display: flex; gap: 6px; color: #aaa; font-variant-numeric: tabular-nums; }
+  .slot-seats strong { color: #fff; }
   .seat-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .seat-line { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
   .seat-line > .slot-meta { flex: 1 1 auto; }
@@ -178,16 +178,46 @@
   .seat-pick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #bbb; }
   .seat-pick-free { color: #8fe3b0; font-size: 11px; }
   .seat-dlg-foot { display: flex; flex-direction: column; gap: 6px; }
-  .seat-dlg-foot[hidden] { display: none; }
-  .pad-seat-ask { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: #fff; text-wrap: pretty; }
-  .pad-seat-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-  .pad-seat-list .action-btn.on { background: rgb(68 170 255 / .24); border-color: #4af; }
   .link-btn { min-block-size: 44px; min-inline-size: 44px; padding: 8px 10px; align-self: flex-start;
               display: inline-flex; align-items: center; justify-content: center; gap: 6px;
               border: 0; border-radius: 8px; background: transparent; color: #7ac4ff;
               font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
               cursor: pointer; touch-action: manipulation; }
   .seat-dlg-foot .link-btn { align-self: center; }
+  /* --- 자리 정하기 창: 패드를 들고 멀리서도 읽히게 크게 --- */
+  #padSeatDlg { max-width: min(680px, calc(100vw - 24px)); }
+  .pad-seat-head { display: flex; align-items: start; gap: 16px; margin-block-end: 14px; }
+  .pad-seat-head > div { flex: 1; min-inline-size: 0; }
+  #padSeatTitle { font-size: clamp(20px, 4vmin, 34px); line-height: 1.1; outline: none; }
+  .pad-seat-num { font-size: clamp(52px, 11vmin, 96px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #padSeatHow { margin: 6px 0 0; font-size: clamp(15px, 2.9vmin, 24px); color: #ddd; text-wrap: pretty; }
+  .pad-seat-icon { inline-size: clamp(88px, 15vmin, 140px); flex: none; }
+  .pad-seat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(100px, 22%), 1fr)); gap: 6px; margin-block-end: 12px; }
+  .pad-seat-card { min-block-size: 56px; padding: 6px 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: start;
+                   border: 1px solid #444; border-radius: 8px; background: #1b1b1b; color: #eee; font: inherit; cursor: pointer; }
+  .pad-seat-card.ask { border-color: #4af; box-shadow: inset 0 0 0 1px #4af; background: rgb(68 170 255 / .12); }
+  .pad-seat-card > :first-child { display: flex; align-items: center; gap: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pad-seat-card > :last-child { font-size: 13px; color: #aaa; }
+  .pad-seat-card.set:not(.ask) > :last-child { color: #eee; }
+  .pad-seat-foot { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .pad-seat-pick { flex: 1 1 320px; min-inline-size: 0; }
+  #padSeatOr { margin: 0 0 4px; font-size: 12px; color: #aaa; }
+  #padSeatList { display: flex; flex-wrap: wrap; gap: 6px; }
+  #padSeatList .action-btn { inline-size: auto; padding: 8px 12px; display: flex; align-items: center; gap: 6px; }
+  #padSeatList .action-btn > :last-child { font-size: 13px; color: #bbb; font-variant-numeric: tabular-nums; }
+  #padSeatList .action-btn.on { border-color: #4af; background: rgb(68 170 255 / .2); }
+  #padSeatDone { inline-size: auto; min-inline-size: 120px; border-color: #f2f2f2; background: #f2f2f2; color: #111; }
+  #padSeatDone kbd { margin-inline-start: 4px; padding: 2px 5px; border: 1px solid #888; border-radius: 4px; font: 600 11px/1 system-ui, sans-serif; }
+  #padSeatDlg.done :is(.pad-seat-icon, .pad-seat-pick) { visibility: hidden; } /* 창 크기가 바뀌어 누르려던 카드가 움직이지 않게 자리는 둠 */
+  @media (max-width: 480px) {
+    .pad-seat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pad-seat-icon { display: none; }
+    #padSeatDone { inline-size: 100%; }
+  }
+  @media (max-height: 400px) {
+    #padSeatDlg { max-block-size: calc(100dvh - 16px); padding-block: 10px; }
+    .pad-seat-head, .pad-seat-cards { margin-block-end: 10px; }
+  }
   /* --- 자리 바꾸는 방법 도움말 대화상자 --- */
   #seatHelpDlg, #wakeHelpDlg { --pad-body: #1f2228; --pad-stroke: rgb(255 255 255 / .36); --pad-muted: rgb(255 255 255 / .12);
                  --pad-muted-stroke: rgb(255 255 255 / .28); --pad-accent: #4af;
@@ -237,7 +267,7 @@
   #slotToast { position: fixed; inset: auto; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%);
                margin: 0; padding: 7px 14px; border: 1px solid #555; border-radius: 999px; background: rgb(16 16 16 / .88);
                color: #fff; font: 600 13px/1.3 system-ui, sans-serif; pointer-events: none; z-index: 4;
-               max-width: calc(100vw - 32px); text-align: center; opacity: 0; }
+               width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; text-wrap: balance; word-break: keep-all; opacity: 0; }
   #slotToast:not(.show) { display: none; }
   #slotToast.show { display: block; opacity: 1; }
   @supports selector(:popover-open) {
@@ -320,6 +350,7 @@
   /* 가로로 넓은 화면(폰 가로 · 폴드 펼침)은 두 단이 들어가게 창을 넓힘 */
   @media (min-width: 640px) {
     #settingsDlg { max-width: min(720px, calc(100vw - 24px)); }
+    #pageSeats .col:not([hidden]) + .col { border-inline-start: 1px solid #333; padding-inline-start: 16px; }
     #remapList, #mlMapList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #mlMapList { column-gap: 20px; }
   }
@@ -391,12 +422,14 @@
     #modeDlg #modeOk:hover { border-color: #6cf; background: #1d4261; }
     body.playing #seatBar:hover { opacity: .94; }
     .seat-btn:hover { background: rgb(255 255 255 / .12); color: #fff; }
-    .seat-btn[aria-checked="true"]:hover { background: rgb(68 170 255 / .32); }
+    .seat-btn[aria-pressed="true"]:hover { background: rgb(68 170 255 / .32); }
     .seat-help-btn:hover .seat-help-ring { border-color: #4af; background: rgb(68 170 255 / .22); color: #fff; }
     .link-btn:hover { color: #a8d8ff; background: rgb(68 170 255 / .1); }
     .pad-tabs button[role="tab"]:hover { color: #fff; background: rgb(255 255 255 / .08); }
     .pad-tabs button[role="tab"][aria-selected="true"]:hover { background: rgb(68 170 255 / .24); }
     .seat-pick-card:hover { border-color: #4af; background: #222a33; }
+    .pad-seat-card:not(.ask):hover { border-color: #888; background: #2a2a2a; }
+    #padSeatDone:hover { background: #fff; }
   }
   /* --- 화면 컨트롤러 --- */
   /* --u: 버튼 크기 단위. 아래 줄(스틱+방향키 | ABXY+스틱)이 128u + 여백 6u 라 화면 폭/140 을 넘지 않게 (가운데 6u 이상 띄움) */
@@ -508,7 +541,7 @@
   <div id="stats" hidden></div>
 </div>
 <div id="seatBar" hidden>
-  <div id="seatRadios" class="seat-radios" role="radiogroup" data-i18n-aria="seatBarAria" aria-label="자리 전환"></div>
+  <div id="seatRadios" class="seat-radios" role="group" data-i18n-aria="seatBarAria" aria-label="자리 전환"></div>
   <button id="seatHelpBtn" type="button" class="seat-help-btn" data-i18n-aria="seatHelpTitle" aria-label="자리 바꾸는 방법">
     <span class="seat-help-ring" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 7v6"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -606,9 +639,8 @@
     <legend data-i18n="secSeats">자리 · 스위치 연결</legend>
     <div class="col" id="padCol" hidden>
       <h2 class="slot-subhead" data-i18n="slotSourcesHeading">이 기기의 패드</h2>
-      <div id="slotSources" class="slot-sources"></div>
-      <button id="padSeatBtn" type="button" class="action-btn" aria-haspopup="dialog" data-i18n="padSeatTitle">패드로 자리 정하기</button>
-      <p id="slotShortcutHint" class="slot-hint" data-i18n="slotShortcutHint">빠른 전환 — 패드: − / Select 누른 채 L / R · 키보드: [ / ]</p>
+      <ul id="slotSources" class="slot-sources"></ul>
+      <button id="padSeatBtn" type="button" class="action-btn" aria-haspopup="dialog" data-i18n="padSeatBtn">자리 정하기</button>
       <button id="settingsSeatHelpBtn" type="button" class="link-btn">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></svg>
         <span data-i18n="seatHelpLink">자리 바꾸는 방법</span>
@@ -618,14 +650,6 @@
         <input id="turnFollowOpt" type="checkbox" switch aria-describedby="turnFollowHint">
       </label>
       <p id="turnFollowHint" class="slot-hint" data-i18n="turnFollowHint">패드 하나로 여러 자리를 할 때 켜세요. 패드를 쉬는 동안 맡은 자리가 울리면 그 자리로 넘어갑니다. 패드 여럿이 자리를 나눠 맡으면 저절로 켜집니다.</p>
-      <details class="keymap-wrap">
-        <summary data-i18n="foldDefaultSeat">기본 자리 · 초기화</summary>
-        <div class="field">
-          <label for="deviceSeatSel" data-i18n="deviceDefaultSeat">이 기기 기본 자리</label>
-          <select id="deviceSeatSel"></select>
-        </div>
-        <button id="seatResetBtn" type="button" class="action-btn" data-i18n="seatReset">자리 선택 다시 묻기 (초기화)</button>
-      </details>
     </div>
     <div class="col">
       <h2 class="slot-subhead" data-i18n="secSwitch">스위치 연결</h2>
@@ -886,7 +910,7 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <p id="seatDlgDesc" class="seat-dlg-desc" data-i18n="seatPickerDesc">이 기기의 기본 자리를 고르세요. 나중에 위쪽 바나 설정에서 바꿀 수 있어요.</p>
+    <p id="seatDlgDesc" class="seat-dlg-desc" data-i18n="seatPickerDesc">이 기기의 자리를 고르세요. 나중에 위쪽 바에서 바꿀 수 있어요.</p>
     <div id="seatPickGrid" class="seat-pick-grid"></div>
     <div class="seat-dlg-foot">
       <button type="submit" value="cancel" class="action-btn" data-i18n="seatPickerLater">나중에 정하기</button>
@@ -894,20 +918,26 @@
     </div>
   </form>
 </dialog>
-<dialog id="padSeatDlg" aria-labelledby="padSeatTitle" aria-describedby="padSeatAsk">
-  <div class="dlg-head">
-    <h1 id="padSeatTitle">패드로 자리 정하기</h1>
+<dialog id="padSeatDlg" aria-labelledby="padSeatTitle" aria-describedby="padSeatHow">
+  <div class="pad-seat-head">
+    <div>
+      <h1 id="padSeatTitle" tabindex="-1" autofocus></h1>
+      <p id="padSeatHow"></p>
+    </div>
+    <svg class="pad-seat-icon" viewBox="0 0 120 72" aria-hidden="true" fill="none" stroke="#777" stroke-width="2"><path d="M30 20h60c12 0 17 8 20 20l5 18c2 9-9 13-15 5l-9-11H29l-9 11c-6 8-17 4-15-5l5-18c3-12 8-20 20-20z" fill="#1d1d1d"/><circle cx="45" cy="46" r="7"/><circle cx="75" cy="46" r="7"/><g fill="#4af" stroke="none"><rect x="16" y="6" width="32" height="11" rx="5"/><rect x="72" y="6" width="32" height="11" rx="5"/></g></svg>
     <button id="padSeatClose" type="button" class="dlg-close" data-i18n-aria="close" aria-label="닫기">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
-  <p id="padSeatAsk" class="pad-seat-ask" role="status"></p>
-  <div id="padSeatList" class="pad-seat-list"></div>
-  <p class="seat-dlg-desc" data-i18n="padSeatDesc">누르고 있는 패드가 밝게 보입니다. 목록에서 패드를 골라도 됩니다.</p>
-  <div id="padSeatFoot" class="seat-dlg-foot">
-    <button id="padSeatSkip" type="button" class="action-btn" data-i18n="padSeatSkip">이 자리는 비워 두기</button>
-    <button id="padSeatDone" type="button" class="action-btn" data-i18n="padSeatDone">여기까지만 정하기</button>
+  <div id="padSeatCards" class="pad-seat-cards" role="group" data-i18n-aria="padSeatCards" aria-label="자리"></div>
+  <div class="pad-seat-foot">
+    <div class="pad-seat-pick" role="group" aria-labelledby="padSeatOr">
+      <p id="padSeatOr" data-i18n="padSeatOr">또는 눌러서 고르기</p>
+      <div id="padSeatList"></div>
+    </div>
+    <button id="padSeatDone" type="button" class="action-btn"><span data-i18n="padSeatDone">끝내기</span> <kbd></kbd></button>
   </div>
+  <p id="padSeatSaid" class="visually-hidden" role="status"></p>
 </dialog>
 <dialog id="wakeHelpDlg" closedby="any" aria-labelledby="wakeHelpTitle">
   <div class="dlg-head">
@@ -984,7 +1014,7 @@
   </div>
   <section class="help-sec">
     <h2 data-i18n="seatHelpScreenHeading">화면</h2>
-    <p data-i18n="seatHelpScreenDesc">위쪽 1P / 2P / 3P 자리 버튼을 탭하세요.</p>
+    <p data-i18n="seatHelpScreenDesc">위쪽 1P / 2P / 3P 자리 버튼을 누르세요. 패드가 둘 이상이면 어느 패드가 맡을지 물어봅니다.</p>
   </section>
   <section class="help-sec">
     <h2 data-i18n="seatHelpPadHeading">게임패드</h2>
@@ -1124,7 +1154,7 @@
       <li data-i18n="seatHelpAuto5">단축키는 누른 패드의 자리만 바꿉니다. 빈 자리로 옮기고, 빈 자리가 없으면 이 기기의 다른 패드와 맞바꿉니다. 자리를 둘 이상 맡은 패드는 그 사이만 오갑니다. 더 맡기려면 위쪽에서 자리를 누르세요.</li>
     </ul>
   </section>
-  <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다, 설정에서 바꿀 수 있어요.</p>
+  <p class="help-footer-note" data-i18n="seatHelpMultiDevice">각 기기는 처음 고른 자리를 기억합니다. 위쪽 바에서 바꿀 수 있어요.</p>
 </dialog>
 <dialog id="deadzoneDlg" closedby="any" aria-labelledby="deadzoneTitle">
   <div class="dlg-head dlg-head-back">

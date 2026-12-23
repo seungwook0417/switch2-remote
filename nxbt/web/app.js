@@ -412,10 +412,7 @@ const padCol = document.getElementById('padCol');
 const seatLines = document.getElementById('seatLines');
 const slotTypes = document.getElementById('slotTypes');
 const seatsSum = document.getElementById('seatsSum');
-const deviceSeatSel = document.getElementById('deviceSeatSel');
-const seatResetBtn = document.getElementById('seatResetBtn');
 const slotSourcesEl = document.getElementById('slotSources');
-const slotShortcutHint = document.getElementById('slotShortcutHint');
 const settingsSeatHelpBtn = document.getElementById('settingsSeatHelpBtn');
 const slotCardsEl = document.getElementById('slotCards');
 const seatDlg = document.getElementById('seatDlg');
@@ -669,6 +666,13 @@ function gpDisplayName(gp, pads) {
   return dup ? `${base} #${gp.index + 1}` : base;
 }
 
+// 소스의 이름. 그사이 빠진 패드도 키(id#index)로 알 수 있음
+function sourceName(key, pads = getPads()) {
+  if (key === KBD_TOUCH_KEY) return t('sourceKbdTouch');
+  const at = key.lastIndexOf('#');
+  return gpDisplayName({ id: key.slice(0, at), index: Number(key.slice(at + 1)) }, pads);
+}
+
 function readDeviceDefaultSeatRaw() {
   const raw = readStorage(SEAT_DEFAULT_KEY);
   if (raw === null || raw === '') return null;
@@ -680,10 +684,6 @@ function getDeviceDefaultSeat() {
   const n = readDeviceDefaultSeatRaw();
   if (n === null) return null;
   return n < slotCount() ? n : 0;
-}
-
-function effectiveDeviceDefaultSeat() {
-  return getDeviceDefaultSeat() ?? 0;
 }
 
 function hasExplicitSourceSlot(key) {
@@ -776,7 +776,8 @@ function otherPadSeats(key, count, settled) {
 
 function freshAutoSeat(key, count) {
   const busy = otherPadSeats(key, count, false), others = otherPads(key);
-  return pickAutoSeat(count, new Set([...busy, ...others.flatMap(ownSeats)]), slotsInfo.map(otherClaimersCount), getDeviceDefaultSeat(), busy);
+  // 터치 · 키보드가 자리 정하기 창에서 맡은 자리도 비켜 감
+  return pickAutoSeat(count, new Set([...busy, ...ownSeatList(KBD_TOUCH_KEY), ...others.flatMap(ownSeats)]), slotsInfo.map(otherClaimersCount), getDeviceDefaultSeat(), busy);
 }
 
 // autoSlots 는 지금 쓰는 자리, 저장소(auto:<패드>)는 기억한 자리. 기억한 자리를 이미 다른 패드나 다른 기기가 쓰거나 자리가 줄어 없으면 새로 받음
@@ -788,11 +789,16 @@ function autoSeat(key, count) {
   // 자리가 줄어든 동안(기억한 자리나 다른 패드가 직접 고른 자리가 지금 없음)에는 임시 자리만 씀: 돌아오면 기억한 자리로
   const shrunk = (known && v >= count) || getPads().some((g) => (explicitSlot(gpKey(g)) ?? 0) >= count);
   // 기억한 자리를 그사이 다른 기기가 맡았으면 겹치지 않게 새로 받음(같이 쓰려면 직접 고름: 그 자리는 slot: 로 기억됨)
-  if (!known || v >= count || otherPadSeats(key, count, true).has(v) || otherPads(key).some((k) => ownSeats(k).includes(v)) || otherClaimersCount(slotsInfo[v]) > 0) {
+  if (!known || v >= count || otherPadSeats(key, count, true).has(v) || ownSeatList(KBD_TOUCH_KEY).includes(v)
+      || otherPads(key).some((k) => ownSeats(k).includes(v)) || otherClaimersCount(slotsInfo[v]) > 0) {
     v = freshAutoSeat(key, count);
     if (!shrunk) writeStorage(`auto:${key}`, String(v));
     if (!known && seatDlg?.open) seatDlg.close(); // 패드가 처음 자리를 받았으면 자리 고르기 창은 필요 없음
-    showSlotToast(t('toastSlot', { slot: slotName(v) }));
+    if (!known && getPads().length > 1) { // 둘째 패드부터는 어느 패드의 자리인지와 바꾸는 곳을 알림
+      showSlotToast(t('toastNewPad', { pad: sourceName(key), slot: slotName(v) }), 4000);
+      wakeSeatBar();
+      wakeChrome();
+    } else showSlotToast(t('toastSlot', { slot: slotName(v) }));
   }
   autoSlots.set(key, v);
   // 거의 동시에 붙은 두 기기는 서로를 못 보고 같은 자리를 받음: 기기마다 다른 때에 다시 보고, 겹쳤는데 빈 자리가 있으면 그리로
@@ -908,11 +914,21 @@ function learnSeat(key, seat) {
   syncSeatClaim();
   showSlotToast(t('toastSlot', { slot: seatNames(heldSeats(key)) }));
 }
+const knownPads = new Set(); // 붙은 뒤 자리를 확인한 패드(gpKey)
 // 혼자 붙어 있는 동안 다른 자리에 가 있던 패드는, 다른 패드가 붙으면 맡은 자리로 돌아옴(다른 기기가 쓰는 자리는 말고)
 function returnToOwnSeats(pads = getPads()) {
-  for (const key of pads.map(gpKey)) {
+  if (!isMultiSlot() || role !== 'admin') return;
+  const keys = pads.map(gpKey);
+  for (const key of keys) {
     const own = ownSeats(key), free = own.filter((s) => !otherClaimersCount(slotsInfo[s]));
     if (free.length > 0 && !own.includes(getSourceSlot(key))) setSourceSlot(key, free[0]);
+  }
+  // 방금 붙은 패드가 전에 고른 자리에 그사이 다른 패드가 앉았으면 이번에만 빈 자리로(기억한 자리는 그대로)
+  for (const key of keys) {
+    if (!knownPads.has(key) && explicitSlot(key) !== null && [...knownPads].some((k) => getSourceSlot(k) === getSourceSlot(key))) {
+      setSourceSlot(key, freshAutoSeat(key, slotCount()), { save: false, toast: true });
+    }
+    knownPads.add(key);
   }
 }
 const seatNames = (seats) => seats.map(slotName).join(' · ');
@@ -951,7 +967,6 @@ function setSourceSlot(key, nextSlot, { save = true, toast = false, follow = fal
     wakeSeatBar();
     if (toast) showSlotToast(t('toastSlot', { slot: slotName(target) }));
   }
-  syncSlotSourceSelects();
   syncSeatClaim();
 }
 
@@ -968,7 +983,6 @@ function clearSourceSlot(key) {
     syncVisualRumble(pads);
     updateSeatBarInPlace(pads);
   }
-  syncSlotSourceSelects();
   syncSeatClaim();
 }
 
@@ -980,21 +994,13 @@ function clearAllSourceOverrides() {
   clearAutoSeats();
 }
 
-function setDeviceDefaultSeat(nextSlot, { clearOverrides = false } = {}) {
-  if (nextSlot === null) {
-    removeStorage(SEAT_DEFAULT_KEY);
-  } else {
-    const count = slotCount();
-    const target = Number.isInteger(nextSlot) && nextSlot >= 0 && nextSlot < count ? nextSlot : 0;
-    writeStorage(SEAT_DEFAULT_KEY, String(target));
-  }
+// 첫 접속 창에서 고른 자리: 패드들은 이 자리부터 다시 받음
+function setDeviceDefaultSeat(seat) {
+  writeStorage(SEAT_DEFAULT_KEY, String(seat));
   turnSeat = null;
-  if (clearOverrides) clearAllSourceOverrides();
-  else clearAutoSeats(); // 자동으로 받은 자리는 새 기본 자리부터 다시 받음
+  clearAllSourceOverrides();
   const pads = getPads();
   refreshRumbleForAllPads(pads);
-  syncDeviceSeatSelect();
-  syncSlotSourceSelects();
   updateSeatBarInPlace(pads);
   syncSeatClaim(false, pads);
 }
@@ -1023,7 +1029,7 @@ function computeClaimedSeats(pads = getPads()) {
   const set = new Set(pads.flatMap((g) => heldSeats(gpKey(g))));
   // 화면만 켜 둔 기기가 자리를 차지하지 않게, 터치 · 키보드 자리는 화면 버튼이 켜져 있거나 직접 골랐거나 쓰기 시작했을 때만(startKbdTouch)
   if (document.body.classList.contains('tp-on') || hasExplicitSourceSlot(KBD_TOUCH_KEY) || lastActiveSource === KBD_TOUCH_KEY) {
-    set.add(getSourceSlot(KBD_TOUCH_KEY));
+    for (const s of heldSeats(KBD_TOUCH_KEY)) set.add(s);
   }
   return [...set].filter((s) => s >= 0 && s < slotsInfo.length).sort((a, b) => a - b);
 }
@@ -1109,26 +1115,26 @@ function syncSeatBarLayout() {
 
 function selectBarSlot(sid) {
   const pads = getPads();
-  // 패드가 여럿이면 그 자리를 맡고 다른 자리에 가 있는 패드. 없으면 어느 패드인지 물음
-  const key = pads.length > 1 && role === 'admin' ? pads.map(gpKey).find((k) => ownSeats(k).includes(sid) && getSourceSlot(k) !== sid) : barSourceKey(pads);
   wakeSeatBar();
-  if (key) moveSource(key, sid);
-  else openPadSeats(sid);
+  if (pads.length < 2) return moveSource(barSourceKey(pads), sid);
+  // 패드가 여럿이면 그 자리를 맡고 다른 자리에 가 있는 패드. 없으면 어느 패드인지 물음
+  const key = [...pads.map(gpKey), KBD_TOUCH_KEY].find((k) => ownSeats(k).includes(sid) && getSourceSlot(k) !== sid);
+  if (!key) return openPadSeats(sid);
+  moveSource(key, sid);
+  showSlotToast(`${sourceName(key, pads)} → ${slotName(sid)}`, SEAT_TOAST_MS);
 }
 
 function updateSeatBarInPlace(pads = getPads()) {
   if (!seatBar || !isMultiSlot()) return;
-  const activeSlot = getSourceSlot(barSourceKey(pads));
-  const btns = (seatRadios ?? seatBar).querySelectorAll('[role="radio"]');
+  const on = (pads.length > 1 ? pads.map(gpKey) : [barSourceKey(pads)]).map((key) => getSourceSlot(key));
+  const btns = (seatRadios ?? seatBar).children;
   let layoutChanged = false;
   for (let i = 0; i < slotsInfo.length && i < btns.length; i++) {
     const info = slotsInfo[i];
     const btn = btns[i];
     const kind = slotStateKind(info);
-    const checked = i === activeSlot;
     btn.className = `seat-btn ${kind}`;
-    btn.setAttribute('aria-checked', String(checked));
-    btn.tabIndex = checked ? 0 : -1;
+    btn.setAttribute('aria-pressed', String(on.includes(i)));
     const modeEl = btn.querySelector('.seat-mode');
     const modeText = t(`seatModeShort_${info.mode || 'pro'}`);
     if (modeEl && modeEl.textContent !== modeText) {
@@ -1185,7 +1191,6 @@ function renderSeatBar(force = false, pads = getPads()) {
   for (let i = 0; i < count; i++) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.setAttribute('role', 'radio');
     btn.className = 'seat-btn';
     btn.dataset.slot = String(i);
     const top = document.createElement('span');
@@ -1239,7 +1244,7 @@ if (seatBar) {
     }
     const group = seatRadios ?? seatBar;
     if (!group.contains(e.target)) return;
-    const btns = [...group.querySelectorAll('[role="radio"]')];
+    const btns = [...group.children];
     if (btns.length === 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1440,7 +1445,7 @@ if (seatDlg) {
       const sid = Number(choice);
       if (sid >= 0 && sid < slotCount()) {
         lastActiveSource ??= KBD_TOUCH_KEY; // 방금 고른 자리는 누르기 전이라도 차지함
-        setDeviceDefaultSeat(sid, { clearOverrides: true });
+        setDeviceDefaultSeat(sid);
         wakeSeatBar();
         showSlotToast(t('toastSlot', { slot: slotName(sid) }));
         return;
@@ -1451,114 +1456,197 @@ if (seatDlg) {
   });
 }
 
-// --- 패드로 자리 정하기: 자리를 차례로 묻고, L1 + R1 을 함께 누르거나 목록에서 고른 패드가 그 자리를 맡음 ---
+// --- 자리 정하기 창: 자리를 묻고, L1 + R1 을 함께 누르거나 화면에서 고른 패드가 맡음 ---
+// 위쪽 바에서는 그 자리 하나만 묻고 바로 저장, 설정에서는 1P 부터 차례로 묻고 끝날 때 한꺼번에 저장
 const padSeatDlg = document.getElementById('padSeatDlg');
 const padSeatTitle = document.getElementById('padSeatTitle');
-const padSeatAsk = document.getElementById('padSeatAsk');
+const padSeatHow = document.getElementById('padSeatHow');
+const padSeatCards = document.getElementById('padSeatCards');
 const padSeatList = document.getElementById('padSeatList');
-const padSeatFoot = document.getElementById('padSeatFoot');
-// 묻는 중: { seats 물을 자리들, at 지금 묻는 순번, picks 자리 → 패드, one 자리 바에서 고른 자리 하나만 물음, armed L · R 을 다 뗀 적이 있는 패드, shown 그려 둔 패드들 }
-let padSeat = null;
-const heldPads = new Set(); // 창에서 버튼을 쥐고 있는 패드: 닫힌 뒤에도 손을 다 뗄 때까지 Switch 로 보내지 않음
-const SHOULDERS = { playstation: 'L1 + R1', xbox: 'LB + RB' };
+const padSeatDone = document.getElementById('padSeatDone');
+const padSeatSaid = document.getElementById('padSeatSaid');
+const PAD_AGAIN_MS = 700; // 방금 받은 패드를 다시 받기까지: 손을 떼다 다음 자리까지 맡지 않게
+const PAD_DONE_MS = 1800; // 다 정한 뒤 고칠 틈을 주고 닫음
+// 묻는 중: { chain 차례로 묻는지, seat 묻는 자리, picks 자리 → 소스, done 다 정함, said 화면 낭독기에 먼저 말할 결과(null 이면 방금 엶),
+//   lastKey · lastAt 마지막에 받은 패드와 때, seen 열 때 보이던 패드, held 버튼을 떼야 다시 받을 패드 }
+let padSeat;
+let padSeatTimer;
+const heldPads = new Set(); // 창에서 버튼을 쥔 패드: 닫힌 뒤에도 손을 다 뗄 때까지 Switch 로 보내지 않음(flushInput)
 
 function openPadSeats(one = null) {
   if (padSeatDlg.open || !isMultiSlot() || role !== 'admin') return;
   window.resetKeyboardInput?.();
   window.resetTouchInput?.();
-  const all = slotsInfo.map((_, i) => i);
-  const free = all.filter((i) => otherClaimersCount(slotsInfo[i]) === 0); // 다른 기기가 쓰는 자리는 묻지 않음
-  const polling = padSeat !== null;
-  padSeat = { seats: one !== null ? [one] : free.length > 0 ? free : all, at: 0, picks: new Map(), one: one !== null, armed: new Set(), shown: '' };
+  hideSlotToast();
+  const pads = getPads();
+  padSeat = {
+    chain: one === null, picks: new Map(), said: null, lastKey: null, lastAt: 0, seen: new Set(pads.map(gpKey)),
+    held: new Set(pads.filter((g) => padIds(g).some((i) => g.buttons[i]?.pressed)).map(gpKey)),
+  };
   gpComboState.clear();
-  renderPadSeats();
+  padSeatCards.replaceChildren(...slotsInfo.map((_, i) => {
+    const card = document.createElement('button'), num = document.createElement('span');
+    card.type = 'button';
+    num.append(Object.assign(document.createElement('span'), { className: 'seat-dot' }), slotName(i));
+    card.append(num, document.createElement('span'));
+    card.addEventListener('click', () => {
+      padSeat.said = '';
+      askPadSeat(i);
+    });
+    return card;
+  }));
+  padSeatCards.hidden = one !== null;
+  padSeatList.replaceChildren();
+  askPadSeat(one ?? nextPadSeat(-1) ?? 0);
   padSeatDlg.showModal();
-  if (!polling) padSeatPoll(); // 바로 봄: 열리자마자 누르기 시작해도 놓치지 않게
+  padSeatPoll(); // 바로 봄: 열리자마자 누르기 시작해도 놓치지 않게
 }
 
+// from 다음부터 한 바퀴 돌며 아직 안 정했고 다른 기기가 안 쓰는 자리. 없으면 undefined
+function nextPadSeat(from) {
+  const n = slotsInfo.length;
+  return slotsInfo.map((_, i) => (from + 1 + i) % n).find((s) => !padSeat.picks.has(s) && !otherClaimersCount(slotsInfo[s]));
+}
+
+function askPadSeat(seat) {
+  clearTimeout(padSeatTimer);
+  padSeat.done = seat === undefined;
+  if (padSeat.done) {
+    if (padSeatList.contains(document.activeElement)) padSeatTitle.focus(); // 끝 화면에서는 목록이 숨음
+    padSeatTimer = setTimeout(finishPadSeats, PAD_DONE_MS);
+  } else padSeat.seat = seat;
+  renderPadSeats();
+  // 처음 열 때는 창의 제목과 설명을 읽으므로 비움
+  const who = padSeatTitle.textContent, how = padSeat.done ? '' : `${who.endsWith('?') ? '' : '.'} ${padSeatHow.textContent}`;
+  padSeatSaid.textContent = padSeat.said === null ? '' : padSeat.said + who + how;
+}
+
+// 창이 열린 동안 매 프레임 부름: 바뀐 것만 고침
 function renderPadSeats(pads = getPads()) {
-  const { seats, at, picks, one } = padSeat;
-  const slot = slotName(seats[at]);
-  const btn = [...new Set(pads.map((g) => SHOULDERS[detectPadKind(g.id)] ?? 'L + R'))].join(' / ');
-  padSeat.shown = pads.map(gpKey).join('\n');
-  padSeatTitle.textContent = one ? t('padSeatTitleOne', { slot }) : t('padSeatTitle');
-  padSeatAsk.textContent = pads.length > 0 ? t('padSeatAsk', { slot, btn }) : t('padSeatNone');
-  padSeatFoot.hidden = one;
-  const focused = [...padSeatList.children].indexOf(document.activeElement);
-  padSeatList.replaceChildren(...pads.map((g) => {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'action-btn nav-row';
-    const name = document.createElement('span');
-    name.textContent = gpDisplayName(g, pads);
-    const val = document.createElement('span');
-    val.className = 'nav-row-val';
-    val.textContent = seatNames(one ? heldSeats(gpKey(g)) : seats.filter((s) => picks.get(s) === gpKey(g)));
-    row.append(name, val);
-    row.addEventListener('click', () => takePadSeat(gpKey(g)));
-    return row;
-  }));
-  padSeatList.children[focused]?.focus();
+  const { chain, seat, picks, done } = padSeat;
+  const slot = slotName(seat), shared = otherClaimersCount(slotsInfo[seat]) > 0;
+  const keys = pads.map(gpKey);
+  const kind = ['playstation', 'xbox'].find((k) => pads.length > 0 && pads.every((g) => detectPadKind(g.id) === k)) ?? 'other';
+
+  const who = done ? t('padSeatAll') : t('padSeatWho', { slot });
+  if (padSeatTitle.textContent !== who) {
+    const [before, after] = who.split(slot);
+    const num = Object.assign(document.createElement('span'), { className: 'pad-seat-num', textContent: slot });
+    padSeatTitle.replaceChildren(...(done ? [who] : [before, num, after]));
+  }
+  let more = '';
+  if (!chain && keys.some((k) => getSourceSlot(k) === seat)) more = 'padSeatSwap';
+  else if (shared) more = 'padSeatShare';
+  else if (!chain || (keys.length > 0 && keys.every((k) => [...picks.values()].includes(k)))) more = 'padSeatToo';
+  setText(padSeatHow, done ? t('padSeatClosing') : t(`padSeatPress_${kind}`) + (more && `. ${t(more, { slot })}`));
+
+  slotsInfo.forEach((info, i) => {
+    const card = padSeatCards.children[i], ask = !done && i === seat, key = picks.get(i);
+    const cls = `pad-seat-card ${slotStateKind(info)}${ask ? ' ask' : ''}${key ? ' set' : ''}`;
+    if (card.className !== cls) {
+      card.className = cls;
+      card.setAttribute('aria-current', ask ? 'step' : 'false');
+    }
+    setText(card.lastChild, ask ? t('padSeatWaiting') : key ? sourceName(key, pads) : t(otherClaimersCount(info) ? 'padSeatOther' : 'padSeatEmpty'));
+  });
+
+  const sources = [...keys, KBD_TOUCH_KEY];
+  for (const btn of [...padSeatList.children]) {
+    if (sources.includes(btn.dataset.key)) continue;
+    if (btn === document.activeElement) padSeatTitle.focus();
+    btn.remove();
+  }
+  sources.forEach((key, i) => {
+    let btn = padSeatList.children[i];
+    if (btn?.dataset.key !== key) { // 새로 붙은 패드
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'action-btn';
+      btn.dataset.key = key;
+      btn.append(document.createElement('span'), document.createElement('span'));
+      btn.lastChild.hidden = chain;
+      btn.addEventListener('click', () => takePadSeat(key));
+      padSeatList.insertBefore(btn, padSeatList.children[i] ?? null);
+    }
+    btn.classList.toggle('on', Boolean(pads[i]?.buttons.some((b) => b.pressed))); // 누르고 있는 패드를 밝게
+    setText(btn.firstChild, sourceName(key, pads));
+    if (!chain) setText(btn.lastChild, seatNames(heldSeats(key)));
+  });
+
+  padSeatDone.hidden = picks.size === 0;
+  padSeatDone.lastChild.hidden = pads.length === 0;
+  setText(padSeatDone.lastChild, { playstation: 'Options', xbox: 'Menu', other: '+' }[kind]);
+  padSeatDlg.classList.toggle('done', done);
 }
 
 function padSeatPoll() {
-  if (!padSeatDlg.open) { padSeat = null; return; }
-  const pads = getPads();
-  if (pads.map(gpKey).join('\n') !== padSeat.shown) renderPadSeats(pads);
-  pads.forEach((g, i) => {
-    const on = g.buttons.some((b) => b.pressed);
-    padSeatList.children[i].classList.toggle('on', on); // 누르고 있는 패드를 밝게
-    heldPads[on ? 'add' : 'delete'](gpKey(g));
-  });
+  if (!padSeatDlg.open) return;
+  const pads = getPads(), now = performance.now();
+  renderPadSeats(pads);
+  for (const g of pads) if (g.buttons.some((b) => b.pressed)) heldPads.add(gpKey(g)); // 아래에서 창이 닫혀도 지금 쥔 것은 안 보냄
   for (const g of pads) {
-    const [l, r] = padIds(g).map((i) => Boolean(g.buttons[i]?.pressed));
-    if (!l && !r) padSeat.armed.add(gpKey(g));
-    else if (l && r && padSeat.armed.delete(gpKey(g))) { takePadSeat(gpKey(g)); break; } // 다 떼기 전에는 다음 자리를 받지 않음
+    const key = gpKey(g), { picks, done, held, lastKey, lastAt } = padSeat;
+    const [l, r, , , , plus] = padIds(g).map((i) => Boolean(g.buttons[i]?.pressed));
+    if (!l && !r && !plus) held.delete(key);
+    if (held.has(key) || !(plus || (l && r && !(key === lastKey && now - lastAt < PAD_AGAIN_MS)))) continue;
+    held.add(key); // 다 떼기 전에는 다음 자리를 받지 않음
+    if (plus ? picks.size === 0 : done) continue;
+    if (plus) finishPadSeats();
+    else takePadSeat(key);
+    break;
   }
   requestAnimationFrame(padSeatPoll);
 }
 
 function takePadSeat(key) {
-  const seat = padSeat.seats[padSeat.at];
-  if (padSeat.one) {
+  const { chain, seat, picks, seen } = padSeat;
+  if (!chain) {
     padSeatDlg.close();
-    if (!otherPads(key).some((k) => heldSeats(k).includes(seat))) giveSeats(key, [...new Set([...heldSeats(key), seat])], true); // 하던 자리에 더해 맡음
-    moveSource(key, seat);
+    assignSeat(key, seat, seen.has(key));
     return;
   }
-  padSeat.picks.set(seat, key);
+  picks.set(seat, key);
   const gp = getPads().find((g) => gpKey(g) === key);
   if (gp) buzzPad(gp, seat + 1);
-  nextPadSeat();
+  Object.assign(padSeat, { lastKey: key, lastAt: performance.now(), said: t('padSeatIs', { slot: slotName(seat), pad: sourceName(key) }) });
+  askPadSeat(nextPadSeat(seat));
 }
 
-function nextPadSeat() {
-  padSeat.at += 1;
-  if (padSeat.at < padSeat.seats.length) renderPadSeats();
-  else finishPadSeats();
+// 물은 자리를 key 가 맡음: 우리 다른 패드가 앉아 있으면 두 패드의 자리를 통째로 맞바꾸고, 아니면 하던 자리에 더해 맡음(창에서 처음 나타난 패드는 그 자리만)
+function assignSeat(key, seat, seen) {
+  const cur = getSourceSlot(key);
+  const other = cur === seat ? undefined : otherPads(key).find((k) => getSourceSlot(k) === seat);
+  if (other) {
+    const mine = heldSeats(key), theirs = heldSeats(other);
+    setOwnSeats(key, theirs, true);
+    setOwnSeats(other, mine, true);
+  } else if (cur !== seat && key === KBD_TOUCH_KEY) setOwnSeats(key, [], true); // 터치 · 키보드는 옮기기만 함(패드와 같은 자리도 됨)
+  else if (cur !== seat) giveSeats(key, [...new Set([...(seen ? heldSeats(key) : []), seat])], true);
+  lastActiveSource = key;
+  buzzedSeats.delete(key); // 자리가 그대로여도 번호를 알림
+  setSourceSlot(key, seat);
+  if (other && getSourceSlot(other) !== cur) setSourceSlot(other, cur);
+  showSlotToast(other ? `${slotName(cur)} ↔ ${slotName(seat)}` : `${sourceName(key)} → ${slotName(seat)}`, SEAT_TOAST_MS);
 }
 
-// 고른 대로 한꺼번에 바꿈. 자리를 못 받은 패드는 비켜서 남은 자리로
+// 고른 대로 한꺼번에 바꿈. 자리를 못 받은 패드는 비켜서 남은 자리로, 터치 · 키보드는 처음 자리로
 function finishPadSeats() {
-  const { picks, seats } = padSeat;
+  if (!padSeatDlg.open) return; // 끝 화면에서 그만둔 뒤 울린 타이머
+  const { picks } = padSeat, live = getPads().map(gpKey);
   padSeatDlg.close();
-  if (picks.size === 0) return;
-  const keys = getPads().map(gpKey);
-  const mine = new Map(keys.map((k) => [k, seats.filter((s) => picks.get(s) === k)]));
+  const mine = new Map([...live, KBD_TOUCH_KEY, ...picks.values()].map((k) => [k, slotsInfo.map((_, s) => s).filter((s) => picks.get(s) === k)]));
   for (const [k, own] of mine) {
     giveSeats(k, own, true);
     if (own.length === 0) continue;
     setSourceSlot(k, own[0]);
-    buzzedSeats.set(k, own[0]); // 고를 때 번호를 알렸음
+    if (live.includes(k)) buzzedSeats.set(k, own[0]); // 고를 때 번호를 알렸음
   }
   for (const [k, own] of mine) if (own.length === 0) clearSourceSlot(k);
 }
 
 document.getElementById('padSeatBtn').addEventListener('click', () => openPadSeats());
 document.getElementById('padSeatClose').addEventListener('click', () => padSeatDlg.close());
-document.getElementById('padSeatSkip').addEventListener('click', nextPadSeat);
-document.getElementById('padSeatDone').addEventListener('click', finishPadSeats);
-window.addEventListener('langchange', () => { if (padSeatDlg.open) renderPadSeats(); });
+padSeatDone.addEventListener('click', finishPadSeats);
 
 // 이 기기의 다른 패드들. 키보드 · 터치는 패드와 같은 자리도 고를 수 있으므로 비켜 갈 것이 없음
 const otherPads = (key) => (key === KBD_TOUCH_KEY ? [] : getPads().map(gpKey).filter((k) => k !== key));
@@ -1604,6 +1692,7 @@ function hideSlotToast() {
   }
   slotToast.textContent = '';
 }
+const SEAT_TOAST_MS = 2500; // 어느 패드가 어느 자리로 갔는지
 function showSlotToast(text, ms = 1000) {
   if (!slotToast || document.querySelector('dialog[open]')) return;
   clearTimeout(toastTimer);
@@ -1764,133 +1853,32 @@ window.addEventListener('langchange', syncWakeUi);
 syncWakeUi();
 
 // 설정의 '이 기기의 패드' 단과 자리별 종류: 2자리 이상일 때만 표시, 1자리일 때는 단일 컨트롤러 UI
-let lastDeviceSeatSig = '';
 let lastSourcesSig = '';
 let lastCardsSig = '';
 const MODE_OPTS = ['pro', 'joycon_l', 'joycon_r'];
 
-function syncDeviceSeatSelect() {
-  if (!deviceSeatSel || document.activeElement === deviceSeatSel) return;
-  const def = getDeviceDefaultSeat();
-  deviceSeatSel.value = def !== null ? String(def) : '';
-}
-
-function renderDeviceSeatSelect(force = false) {
-  if (!deviceSeatSel || !isMultiSlot()) return;
-  const count = slotsInfo.length;
-  const sig = `${i18n.getLang()}|${count}`;
-  if (!force && sig === lastDeviceSeatSig) {
-    syncDeviceSeatSelect();
-    return;
-  }
-  lastDeviceSeatSig = sig;
-  const frag = document.createDocumentFragment();
-  const unsetOpt = document.createElement('option');
-  unsetOpt.value = '';
-  unsetOpt.textContent = t('deviceSeatUnset');
-  frag.appendChild(unsetOpt);
-  for (let s = 0; s < count; s++) {
-    const opt = document.createElement('option');
-    opt.value = String(s);
-    opt.textContent = slotName(s);
-    frag.appendChild(opt);
-  }
-  deviceSeatSel.replaceChildren(frag);
-  syncDeviceSeatSelect();
-}
-
-if (deviceSeatSel) {
-  deviceSeatSel.addEventListener('change', () => {
-    setDeviceDefaultSeat(deviceSeatSel.value === '' ? null : Number(deviceSeatSel.value));
-  });
-}
-
-function resetSeatChoices() {
-  removeStorage(SEAT_DEFAULT_KEY);
-  clearAllSourceOverrides();
-  seatPromptDone = false;
-  const pads = getPads();
-  refreshRumbleForAllPads(pads);
-  updateSeatBarInPlace(pads);
-  syncDeviceSeatSelect();
-  syncSlotSourceSelects();
-  syncSeatClaim(true, pads);
-  if (settingsDlg.open) settingsDlg.close();
-  if (isMultiSlot()) openSeatPicker();
-}
-seatResetBtn.addEventListener('click', () => openConfirm({
-  title: t('seatResetTitle'), msg: t('seatResetMsg'), okLabel: t('seatResetOk'), action: { type: 'seatReset' },
-}));
-
-// 직접 고르지 않았을 때의 자리: 패드는 자동 자리, 터치 · 키보드는 이 기기 기본 자리
-function sourceDefLabel(key) {
-  if (key === KBD_TOUCH_KEY || !isMultiSlot() || role !== 'admin') return t('slotDefaultOpt', { slot: slotName(effectiveDeviceDefaultSeat()) });
-  // 직접 고른 패드는 자동 자리를 새로 정하지 않고(기억 · 알림 없이) 받을 자리만 보여 줌
-  const seat = hasExplicitSourceSlot(key) ? freshAutoSeat(key, slotCount()) : getSourceSlot(key);
-  return t('slotAutoOpt', { slot: slotName(seat) });
-}
-
 const LIVE_ROW_MS = 1500; // 방금 누른 패드의 줄을 밝혀 두는 시간
-function syncSlotSourceSelects() {
-  if (!slotSourcesEl) return;
-  for (const sel of slotSourcesEl.querySelectorAll('select[data-src-key]')) {
-    sel.parentElement.classList.toggle('live', sel.dataset.srcKey === lastActiveSource && performance.now() - pressedAt < LIVE_ROW_MS);
-    const defOpt = sel.querySelector('option[value="default"]');
-    const defLabel = sourceDefLabel(sel.dataset.srcKey);
-    if (defOpt && defOpt.textContent !== defLabel) defOpt.textContent = defLabel;
-    if (document.activeElement === sel) continue;
-    sel.value = sourceChoice(sel.dataset.srcKey);
-  }
-}
-const sourceChoice = (key) => (ownSeats(key).length > 0 ? 'own' : hasExplicitSourceSlot(key) ? String(getSourceSlot(key)) : 'default');
-
-function renderSlotSources(force = false, pads = getPads()) {
-  if (!slotSourcesEl || !isMultiSlot()) return;
+// 패드마다 한 줄: 이름과 맡은 자리(지금 자리만 굵게)
+function renderSlotSources(pads = getPads()) {
+  if (!isMultiSlot()) return;
   if (turnFollowOpt) turnFollowOpt.checked = isTurnFollowOn(pads);
-  const count = slotsInfo.length;
-  const list = [
-    ...pads.map((g) => ({ key: gpKey(g), label: gpDisplayName(g, pads) })),
-    { key: KBD_TOUCH_KEY, label: t('sourceKbdTouch') },
-  ];
-  const sig = `${i18n.getLang()}|${count}|${list.map((x) => `${x.key}=${x.label}=${ownSeats(x.key)}`).join('|')}`;
-  if (!force && sig === lastSourcesSig) {
-    syncSlotSourceSelects();
-    return;
+  const rows = [...pads.map(gpKey), KBD_TOUCH_KEY].map((key) => ({ key, name: sourceName(key, pads), now: getSourceSlot(key), seats: heldSeats(key) }));
+  const sig = JSON.stringify(rows);
+  if (sig !== lastSourcesSig) {
+    lastSourcesSig = sig;
+    slotSourcesEl.replaceChildren(...rows.map(({ name, now, seats }) => {
+      const row = Object.assign(document.createElement('li'), { className: 'field' });
+      const val = Object.assign(document.createElement('span'), { className: 'slot-seats' });
+      val.append(...seats.map((s) => {
+        const el = Object.assign(document.createElement(s === now ? 'strong' : 'span'), { textContent: slotName(s) });
+        if (s === now) el.setAttribute('aria-current', 'true');
+        return el;
+      }));
+      row.append(Object.assign(document.createElement('span'), { textContent: name }), val);
+      return row;
+    }));
   }
-  lastSourcesSig = sig;
-  const frag = document.createDocumentFragment();
-  list.forEach((src, i) => {
-    const row = document.createElement('div');
-    row.className = 'field';
-    const id = `slotSrc_${i}`;
-    const label = document.createElement('label');
-    label.htmlFor = id;
-    label.textContent = src.label;
-    const sel = document.createElement('select');
-    sel.id = id;
-    sel.dataset.srcKey = src.key;
-    const defOpt = document.createElement('option');
-    defOpt.value = 'default';
-    defOpt.textContent = sourceDefLabel(src.key);
-    sel.appendChild(defOpt);
-    if (ownSeats(src.key).length > 0) sel.add(new Option(seatNames(ownSeats(src.key)), 'own')); // 여러 자리를 맡음(패드로 자리 정하기)
-    for (let s = 0; s < count; s++) {
-      const opt = document.createElement('option');
-      opt.value = String(s);
-      opt.textContent = slotName(s);
-      sel.appendChild(opt);
-    }
-    sel.value = sourceChoice(src.key);
-    sel.addEventListener('change', () => {
-      if (sel.value === 'own') return;
-      setOwnSeats(src.key, []); // 한 자리나 자동을 고르면 맡은 자리는 끝
-      if (sel.value === 'default') clearSourceSlot(src.key);
-      else setSourceSlot(src.key, Number(sel.value), { save: true, toast: false });
-    });
-    row.append(label, sel);
-    frag.appendChild(row);
-  });
-  slotSourcesEl.replaceChildren(frag);
+  rows.forEach(({ key }, i) => slotSourcesEl.children[i].classList.toggle('live', key === lastActiveSource && performance.now() - pressedAt < LIVE_ROW_MS));
 }
 
 function updateSlotCardsInPlace() {
@@ -1982,14 +1970,6 @@ function renderSlotCards(force = false) {
   updateSlotCardsInPlace();
 }
 
-function renderSlotShortcutHint(pads = getPads()) {
-  if (!slotShortcutHint) return;
-  const gp = primaryPad(pads);
-  const kind = gp ? detectPadKind(gp.id) : 'generic';
-  const key = kind === 'generic' ? 'slotShortcutHint' : `slotShortcutHint_${kind}`;
-  setText(slotShortcutHint, t(key).replace('[ / ]', '[\u00a0/\u00a0]')); // 키 이름 가운데에서 줄이 나뉘지 않게
-}
-
 function renderSlotsPanel(force = false) {
   const multi = isMultiSlot();
   padCol.hidden = slotTypes.hidden = !multi;
@@ -1998,15 +1978,10 @@ function renderSlotsPanel(force = false) {
   if (singleModeField) singleModeField.hidden = multi;
   if (pairBtn) pairBtn.hidden = multi;
   if (!multi) {
-    lastDeviceSeatSig = '';
-    lastSourcesSig = '';
     lastCardsSig = '';
     return;
   }
-  const pads = getPads();
-  renderDeviceSeatSelect(force);
-  renderSlotSources(force, pads);
-  renderSlotShortcutHint(pads);
+  renderSlotSources();
   renderSlotCards(force);
 }
 
@@ -2094,8 +2069,6 @@ modeDlg.addEventListener('close', () => {
     if (ok) ws.send(JSON.stringify({ link_del: action.value }));
   } else if (action.type === 'tpReset') {
     if (choice === 'ok') window.resetTouchLayout?.(); // 이 기기 안의 일이라 서버 연결과 무관
-  } else if (action.type === 'seatReset') {
-    if (choice === 'ok') resetSeatChoices();
   } else if (action.type === 'mlUnpair') {
     if (ok) ws.send(JSON.stringify({ ml: 'unpair', id: action.value }));
   } else if (action.type === 'pair' && ok) {
@@ -2767,7 +2740,7 @@ function applyRumbleToPad(gp, sid, now = performance.now(), { force = false } = 
   if (!act) return;
   const key = gpKey(gp);
   if (now < buzzUntil.get(key)) return;
-  const [rawLf, rawHf] = slotRumble.get(sid)?.lh ?? [0, 0];
+  const [rawLf, rawHf] = (!padSeatDlg.open && slotRumble.get(sid)?.lh) || [0, 0]; // 창에서는 번호를 알리는 진동만
   const kind = detectPadKind(gp.id);
   const lf = mapPadAmplitude(rawLf, kind);
   const hf = mapPadAmplitude(rawHf, kind);
@@ -2884,7 +2857,9 @@ function applySlotsInfo(nextSlots) {
   slotsInfo = nextSlots;
   if (resized) { // 자리 수가 바뀜: 기억한 자리부터 다시 받음
     autoSlots.clear();
+    knownPads.clear();
     turnSeat = null;
+    padSeatDlg.close(); // 묻던 자리가 없어졌을 수 있음
     returnToOwnSeats();
   }
   slotsInfo.forEach((s, i) => { if (s.state !== 'connected') stopSlotRumble(i); });
@@ -3017,8 +2992,7 @@ window.addEventListener('gamepadconnected', () => {
   returnToOwnSeats(pads);
   syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
-  renderSlotSources(false, pads);
-  renderSlotShortcutHint(pads);
+  renderSlotSources(pads);
   updateSeatBarInPlace(pads);
   syncSeatClaim(false, pads);
 });
@@ -3031,15 +3005,14 @@ window.addEventListener('gamepaddisconnected', () => {
       padRumbleState.delete(key);
     }
   }
-  for (const m of [gpComboState, buzzedSeats, leftSeats, autoSlots]) { // autoSlots: 다시 붙으면 기억한 자리가 비어 있는지부터 봄
+  for (const m of [gpComboState, buzzedSeats, leftSeats, knownPads, autoSlots]) { // autoSlots: 다시 붙으면 기억한 자리가 비어 있는지부터 봄
     for (const key of m.keys()) if (!liveKeys.has(key)) m.delete(key);
   }
   if (pads.length === 0) padsGoneAt = Date.now();
   turnSeat = null;
   syncInputLoop(pads.length > 0);
   syncRumbleVisOpt();
-  renderSlotSources(false, pads);
-  renderSlotShortcutHint(pads);
+  renderSlotSources(pads);
   updateSeatBarInPlace(pads);
   syncSeatClaim(false, pads);
 });
@@ -3465,8 +3438,8 @@ function scheduleTrailingInput() {
   }, STICK_MIN_INTERVAL_MS);
 }
 
-// 그 패드의 L · R · − · 왼쪽 스틱 · 오른쪽 스틱 버튼 번호. 표준 배치가 아닌 패드는 번호가 제각각: 버튼 재지정에서 그 버튼으로 정한 번호를 씀
-const padIds = (pad) => (pad.mapping === 'standard' ? [4, 5, 8, 10, 11] : ['L', 'R', 'MINUS', 'LS', 'RS'].map((b) => padMap(pad.id).indexOf(b)));
+// 그 패드의 L · R · − · 왼쪽 스틱 · 오른쪽 스틱 · + 버튼 번호. 표준 배치가 아닌 패드는 번호가 제각각: 버튼 재지정에서 그 버튼으로 정한 번호를 씀
+const padIds = (pad) => (pad.mapping === 'standard' ? [4, 5, 8, 10, 11, 9] : ['L', 'R', 'MINUS', 'LS', 'RS', 'PLUS'].map((b) => padMap(pad.id).indexOf(b)));
 
 function flushInput(tNow = performance.now()) {
   if (document.hidden) return;
@@ -3483,12 +3456,11 @@ function flushInput(tNow = performance.now()) {
   // - 자리 순환 조합(seatComboStep): 선택 버튼(−) + L/R → Switch 미전송
   // - 흔들기 트리거: buttons[17](DualSense 터치패드 클릭, 존재 시) 또는 −(8) + R3(11) 조합(Switch 미전송)
   for (const pad of pads) {
-    if (remapBusy || padSeatDlg.open) break;
+    if (remapBusy) break;
     const key = gpKey(pad);
-    if (heldPads.has(key)) {
-      if (pad.buttons.some((b) => b.pressed)) continue;
-      heldPads.delete(key);
-    }
+    if (!pad.buttons.some((b) => b.pressed)) heldPads.delete(key);
+    else if (padSeatDlg.open) heldPads.add(key);
+    if (padSeatDlg.open || heldPads.has(key)) continue;
     const activeMap = padActiveMap(pad.id);
     const btns = new Set(activeMap.filter((b, i) => b && pad.buttons[i]?.pressed));
     let st = gpComboState.get(key);
@@ -3649,10 +3621,7 @@ function renderFrame(tNow) {
       syncSeatClaim(false, pads);
     }
   }
-  if (settingsDlg.open && multi) {
-    renderSlotSources(false, pads);
-    renderSlotShortcutHint(pads);
-  }
+  if (settingsDlg.open) renderSlotSources(pads);
 
   // 패드가 안 잡힐 때 원인 구분용: 보안 컨텍스트 / API 존재 / 연결 이벤트 수
   const diag = t('diag', {
@@ -3845,7 +3814,6 @@ if (turnFollowOpt) {
       const pads = getPads();
       refreshRumbleForAllPads(pads);
       updateSeatBarInPlace(pads);
-      syncSlotSourceSelects();
       syncSeatClaim(false, pads);
     }
   });
