@@ -989,6 +989,8 @@ function clearSourceSlot(key) {
 function clearAllSourceOverrides() {
   sourceSlots.clear();
   ownSeatLists.clear();
+  leftSeats.clear();
+  turnSeat = null;
   clearStoredSeats('slot:');
   clearStoredSeats('own:');
   clearAutoSeats();
@@ -997,7 +999,6 @@ function clearAllSourceOverrides() {
 // 첫 접속 창에서 고른 자리: 패드들은 이 자리부터 다시 받음
 function setDeviceDefaultSeat(seat) {
   writeStorage(SEAT_DEFAULT_KEY, String(seat));
-  turnSeat = null;
   clearAllSourceOverrides();
   const pads = getPads();
   refreshRumbleForAllPads(pads);
@@ -1478,6 +1479,7 @@ function openPadSeats(one = null) {
   window.resetKeyboardInput?.();
   window.resetTouchInput?.();
   hideSlotToast();
+  stopAllRumble();
   const pads = getPads();
   padSeat = {
     chain: one === null, picks: new Map(), said: null, lastKey: null, lastAt: 0, seen: new Set(pads.map(gpKey)),
@@ -1629,19 +1631,22 @@ function assignSeat(key, seat, seen) {
   showSlotToast(other ? `${slotName(cur)} ↔ ${slotName(seat)}` : `${sourceName(key)} → ${slotName(seat)}`, SEAT_TOAST_MS);
 }
 
-// 고른 대로 한꺼번에 바꿈. 자리를 못 받은 패드는 비켜서 남은 자리로, 터치 · 키보드는 처음 자리로
+// 처음부터 새로 정함: 빠져 있는 패드의 기억까지 지우고 고른 대로 한꺼번에 적음. 자리를 못 받은 패드는 남은 자리로, 터치 · 키보드는 처음 자리로
 function finishPadSeats() {
   if (!padSeatDlg.open) return; // 끝 화면에서 그만둔 뒤 울린 타이머
-  const { picks } = padSeat, live = getPads().map(gpKey);
+  const { picks } = padSeat, pads = getPads();
   padSeatDlg.close();
-  const mine = new Map([...live, KBD_TOUCH_KEY, ...picks.values()].map((k) => [k, slotsInfo.map((_, s) => s).filter((s) => picks.get(s) === k)]));
-  for (const [k, own] of mine) {
-    giveSeats(k, own, true);
-    if (own.length === 0) continue;
-    setSourceSlot(k, own[0]);
-    if (live.includes(k)) buzzedSeats.set(k, own[0]); // 고를 때 번호를 알렸음
+  clearAllSourceOverrides();
+  for (const key of new Set(picks.values())) {
+    const own = slotsInfo.map((_, s) => s).filter((s) => picks.get(s) === key);
+    sourceSlots.set(key, own[0]);
+    seatUsedAt.set(own[0], performance.now()); // 방금 고른 자리를 차례 따라가기가 바로 되돌리지 않게
+    setOwnSeats(key, own, true); // 지금 자리도 함께 적음
+    if (pads.some((g) => gpKey(g) === key)) buzzedSeats.set(key, own[0]); // 고를 때 번호를 알렸음
   }
-  for (const [k, own] of mine) if (own.length === 0) clearSourceSlot(k);
+  updateSeatBarInPlace(pads);
+  wakeSeatBar();
+  syncSeatClaim(false, pads);
 }
 
 document.getElementById('padSeatBtn').addEventListener('click', () => openPadSeats());
@@ -2740,7 +2745,7 @@ function applyRumbleToPad(gp, sid, now = performance.now(), { force = false } = 
   if (!act) return;
   const key = gpKey(gp);
   if (now < buzzUntil.get(key)) return;
-  const [rawLf, rawHf] = (!padSeatDlg.open && slotRumble.get(sid)?.lh) || [0, 0]; // 창에서는 번호를 알리는 진동만
+  const [rawLf, rawHf] = slotRumble.get(sid)?.lh ?? [0, 0];
   const kind = detectPadKind(gp.id);
   const lf = mapPadAmplitude(rawLf, kind);
   const hf = mapPadAmplitude(rawHf, kind);
@@ -2831,6 +2836,7 @@ function handleRumbleMessage(m) {
   const now = performance.now();
   slotRumble.set(sid, { amp, lh, at: now, rseq });
   noteTurnRumble(turnRumbles, sid, Math.max(...amp), now);
+  if (padSeatDlg.open) return stopSlotRumble(sid); // 자리 정하기 창에서는 번호를 알리는 진동만. rseq 는 남겨야 닫힌 뒤 늦게 온 옛 진동을 거름
   playSlotRumble(sid, getPads(), now);
 }
 
@@ -3171,7 +3177,7 @@ function lockAndroidLandscape() {
 }
 
 function sendMotionFrame(sample = latestMotionSample, { force = false, sid = getSourceSlot(barSourceKey()), fresh = performance.now() - latestMotionAt <= 300 } = {}) {
-  if (!sample || role === 'watch') return;
+  if (!sample || role === 'watch' || padSeatDlg.open) return;
   if (!force && !fresh) return;
   const dcOpen = isDcOpen();
   const wsOpen = ws?.readyState === WebSocket.OPEN;

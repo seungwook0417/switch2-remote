@@ -333,14 +333,22 @@ def test_bar_with_one_pad_or_none_moves_at_once(browser, srv):
 def test_game_rumble_waits_until_the_window_closes(browser, srv):
     page = _device(browser, srv, pads=(0, 1))
     _buzz(page)
-    for one, rumbles in ((None, False), (2, False), (None, True)):
-        if not rumbles:
-            page.evaluate("(one) => openPadSeats(one)", one)
-        page.evaluate("window.__fx = {}")
-        srv.rumble([0, 1], 300)
-        assert bool(page.evaluate("Object.keys(window.__fx).length")) == rumbles
-        page.evaluate("padSeatDlg.close()")
-    assert page.errors == []
+    page.evaluate("rumbleVisOpt.click(); new MutationObserver(() => { if (rumbleFx.classList.contains('on')) window.__fx.screen = 1; }).observe(rumbleFx, { attributes: true })")
+    fx = "Object.keys(window.__fx).sort()"
+    for one in (None, 2):
+        srv.get("__t/rumble?s=0")
+        page.wait_for_function(f"{fx}.join() === '0,screen'")
+        page.evaluate("(one) => { openPadSeats(one); window.__fx = {}; }", one)
+        page.wait_for_timeout(200)  # 멈춤이 오기 전에는 브라우저가 이어서 울림: 울리는 중에 열어도, 열린 동안 와도 조용함
+        srv.get("__t/rumble?s=1")
+        page.wait_for_timeout(200)
+        srv.get("__t/rumble?s=1&v=0")
+        page.wait_for_timeout(100)
+        # 닫힌 뒤 늦게 도착한 옛 진동은 버림: 멈춤은 이미 왔으므로 받으면 끝없이 떪
+        page.evaluate("padSeatDlg.close(); handleRumbleMessage({ s: 1, rumble: [1, 1], rseq: slotRumble.get(1).rseq - 1 })")
+        assert page.evaluate(fx) == []
+    srv.rumble([0, 1], 300)
+    assert page.evaluate(fx) == ["0", "1", "screen"] and page.errors == []
 
 
 def test_the_second_new_pad_says_where_it_went(browser, srv):
@@ -356,6 +364,37 @@ def test_the_second_new_pad_says_where_it_went(browser, srv):
     page.evaluate("window.__unplug(1); window.__plug(2)")
     assert page.evaluate(plug, 1) == ["3P 조작 중", True, True]  # 기억한 2P 를 셋째 패드가 받았음
     assert page.errors == []
+
+
+@four
+def test_assigning_again_forgets_everything_before(browser, srv):
+    """설정에서 다시 정하면 처음부터: 그때 빠져 있던 패드가 예전 자리로 돌아와 새로 맡은 패드의 자리를 뺏지 않음."""
+    page = _device(browser, srv, pads=(0, 1))
+    page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [i, i + 2], true); setSourceSlot(gpKey(g), [2, 1][i]); }); window.__unplug(1); openPadSeats()")
+    for _ in range(2):
+        _pick(page, 0)
+    # 끝나면 바로: 위쪽 바를 깨워 1P 를 켜고, 서버에 알리고, 2P 차례가 와도 1초는 그대로 둠
+    assert page.evaluate("""() => {
+      const turn = (t) => { turnRumbles.set(1, { since: t - 300, last: t, at: t, sum: 300, max: 0.1 }); followTurn(getPads(), t); return getSourceSlot(gpKey(getPads()[0])); };
+      seatBar.classList.add('dim'); seatUsedAt.clear(); padSeatDone.click();
+      const now = performance.now(), lit = [...seatRadios.children].map((b) => b.getAttribute('aria-pressed'));
+      const got = [seatBar.classList.contains('dim'), lit.indexOf('true'), lastSentSeatJson, turn(now + 500), turn(now + 5000)];
+      turnRumbles.clear(); openPadSeats(); return got; }""") == [False, 0, "[0]", 0, 1]
+    for _ in range(2):
+        _pick(page, 0)
+    page.click("#padSeatDone")
+    assert _seats(page) == [0]  # 차례를 따라 2P 에 가 있던 것도 잊음
+    page.evaluate("window.__plug(1)")
+    assert _seats(page) == [0, 2] and _owned(page) == [[0, 1], []]
+    _reload(page, pads=(1, 0))  # 예전 패드가 먼저 보여도
+    assert _seats(page) == [2, 0] and _owned(page) == [[], [0, 1]]
+    # 단축키로 4P 를 떠나온 것도 잊음: 새로 받은 자리에서 눌러도 4P 를 함께 맡지 않음
+    page.evaluate("() => { const [b] = getPads().map(gpKey); setSourceSlot(b, 3); cycleSourceSlot(b, -1); openPadSeats(); }")
+    _pick(page, 1)
+    page.click("#padSeatDone")
+    _play(page, 1, [])
+    assert _seats(page) == [1, 0] and _press(page, srv, 1) == [1]
+    assert _owned(page) == [[], []] and _saved(page) == [] and page.errors == []
 
 
 @four

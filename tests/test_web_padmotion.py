@@ -123,11 +123,14 @@ def test_each_pads_gyro_goes_to_that_pads_seat(browser, base):
     page.wait_for_timeout(400)
     assert _motion(page) == [], "리포트가 끊기면 보내지 않음(서버가 0.3초 뒤 정지 자세로 돌림)"
 
-    # 폰 기울여 조작을 켰다 꺼도 게임패드 자이로 전송은 멈추지 않음
-    page.evaluate("startMotion(); stopMotion(); window.__sent.length = 0")
-    page.evaluate("""async (bytes) => { for (let i = 0; i < 5; i++) { window.__report(window.__pick[1], 0x01, bytes);
-      await new Promise((r) => setTimeout(r, 16)); } }""", report(63, 15, (0, 0, 0), (0, 8192, 0)))
-    assert [m for m in _motion(page) if m["m"][2] == 1 and m["s"] == 1]
+    # 폰 기울여 조작을 켰다 꺼도 게임패드 자이로 전송은 멈추지 않음. 자리 정하기 창이 열린 동안에는 쉼
+    page.evaluate("startMotion(); stopMotion(); openPadSeats()")
+    for sends in (False, True):
+        page.evaluate("window.__sent.length = 0")
+        page.evaluate("""async (bytes) => { for (let i = 0; i < 5; i++) { window.__report(window.__pick[1], 0x01, bytes);
+          await new Promise((r) => setTimeout(r, 16)); } }""", report(63, 15, (0, 0, 0), (0, 8192, 0)))
+        assert bool([m for m in _motion(page) if m["m"][2] == 1 and m["s"] == 1]) == sends
+        page.evaluate("padSeatDlg.close()")
 
     # 같은 모델 두 개 중 하나만 Gamepad API 에 보이면 어느 쪽인지 알 수 없어 보내지 않음
     page.evaluate("window.__unplug(0); window.__sent.length = 0")
