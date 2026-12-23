@@ -17,12 +17,14 @@ sync_api = pytest.importorskip("playwright.sync_api")
 from test_web import FAKE_NET, INIT, LIVE_VIDEO, WHEP_LOG, browser  # noqa: E402,F401 (browser 는 픽스처)
 
 RUNNER = Path(__file__).with_name("fake_server.py")
-# 같은 모델 패드 여러 개: __plug(i) · __unplug(i) 로 붙이고 떼며, __down[i] 에 눌린 버튼 번호를 넣음. 받은 진동은 __fx[i] 에 쌓임
+# 같은 모델 패드 여러 개: __plug(i) · __unplug(i) 로 붙이고 떼며, __down[i] 에 눌린 버튼 번호를 넣음.
+# 받은 게임 진동(100ms 씩)은 __fx[i] 에 횟수로, 자리 번호 진동은 __buzz[i] 에 길이로 쌓임
 PADS = """
-window.__live = []; window.__down = {}; window.__fx = {};
+window.__live = []; window.__down = {}; window.__fx = {}; window.__buzz = {};
 navigator.getGamepads = () => window.__live.map((i) => ({ id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
   index: i, mapping: 'standard', connected: true, timestamp: performance.now(), axes: [0, 0, 0, 0],
-  vibrationActuator: { playEffect: async () => { window.__fx[i] = (window.__fx[i] || 0) + 1; }, reset: async () => {} },
+  vibrationActuator: { reset: async () => {}, playEffect: async (_, { duration }) => {
+    if (duration === 100) window.__fx[i] = (window.__fx[i] || 0) + 1; else (window.__buzz[i] ??= []).push(duration); } },
   buttons: Array.from({ length: 17 }, (_, b) => ({ pressed: (window.__down[i] || []).includes(b), value: 0 })) }));
 window.__plug = (i) => { window.__live.push(i); window.dispatchEvent(new Event('gamepadconnected')); };
 window.__unplug = (i) => { window.__live = window.__live.filter((x) => x !== i); window.dispatchEvent(new Event('gamepaddisconnected')); };
@@ -112,12 +114,18 @@ def _device(browser, srv, k="adm", pads=(), extra="", start=True, ctx=None, **ct
 
 def _press(page, srv, i):
     """패드 i 의 버튼을 누르고 있는 동안 눌린 자리들."""
+    def pressed(want):  # 바쁜 PC 에서는 늦게 닿음
+        for _ in range(8):
+            page.wait_for_timeout(150)
+            seats = [s for s, on in enumerate(srv.pressed()) if on]
+            if bool(seats) == want:
+                break
+        return seats
+
     page.evaluate("(i) => { window.__down[i] = [1]; }", i)
-    page.wait_for_timeout(150)
-    seats = [s for s, on in enumerate(srv.pressed()) if on]
+    seats = pressed(True)
     page.evaluate("(i) => { window.__down[i] = []; }", i)
-    page.wait_for_timeout(150)
-    assert not any(srv.pressed()), "떼면 중립으로 돌아가야 함"
+    assert not pressed(False), "떼면 중립으로 돌아가야 함"
     return seats
 
 
@@ -167,7 +175,9 @@ def test_remembered_seat_taken_by_another_device_gives_the_next_free_one(browser
     assert _press(b, srv, 0) == [0]
     ctx = b.context
     b.close()
-    a = _device(browser, srv, pads=(0, 1))  # 다른 날 기기 A 가 먼저 와서 패드 둘로 1P · 2P
+    a = _device(browser, srv)  # 다른 날 기기 A 가 먼저 와서 패드 둘로 1P · 2P
+    a.wait_for_function("!otherClaimersCount(slotsInfo[0])")  # B 가 나간 소식이 닿은 뒤
+    a.evaluate("window.__plug(0); window.__plug(1)")
     assert [_press(a, srv, i) for i in (0, 1)] == [[0], [1]]
     b = _device(browser, srv, pads=(0,), ctx=ctx)
     assert _press(b, srv, 0) == [2] and [_press(a, srv, i) for i in (0, 1)] == [[0], [1]]
@@ -187,6 +197,67 @@ def test_remembered_seat_taken_by_another_device_gives_the_next_free_one(browser
     assert _press(b, srv, 0) == [0] and _press(a, srv, 0) == [0]
     assert a.evaluate("slotsInfo[0].claimed") == {"claimers": 2, "you": True}
     assert a.errors == b.errors == []
+
+
+def test_a_screen_that_only_watches_holds_no_seat(browser, srv):
+    """예전에 패드를 써 본 PC 에서 화면만 켜 둠: 그 PC 의 자리는 비어 있는 자리이고, 키보드를 쓰기 시작하면 그때부터 차지."""
+    others = "slotsInfo.map(otherClaimersCount)"
+    pc = _device(browser, srv, pads=(0,))
+    assert _press(pc, srv, 0) == [0]
+    ctx = pc.context
+    pc.close()
+    pc = _device(browser, srv, ctx=ctx)
+    tablet = _device(browser, srv)
+    tablet.wait_for_function(f"{others}.join() === '0,0,0'")  # 바쁜 PC 에서는 닫은 창의 자리가 늦게 풀림
+    tablet.evaluate("window.__plug(0)")  # 다른 기기의 첫 패드가 1P 를 받고, 단축키로 다녀올 수도 있음
+    assert _press(tablet, srv, 0) == [0] and tablet.evaluate(others) == [0, 0, 0]
+    tablet.evaluate("window.cyclePrimarySlot(1)")
+    pc.keyboard.press("KeyL", delay=80)
+    tablet.wait_for_function(f"{others}.join() === '1,0,0'")
+    pc.evaluate("selectBarSlot(0)")  # 자리 바에서 직접 고른 자리는 다시 열어 화면만 봐도 차지
+    _reload(pc, pads=())
+    pc.wait_for_function("slotsInfo[0].claimed.you")
+
+    new = _device(browser, srv)  # 처음 온 기기: 창에서 고른 자리는 누르기 전이라도 차지
+    new.click("#seatPickGrid button >> nth=2")
+    tablet.wait_for_function(f"{others}.join() === '1,0,1'")
+    _reload(new, pads=())  # 다시 열어 화면만 보는 동안은 아님
+    tablet.wait_for_function(f"{others}.join() === '1,0,0'")
+    phone = _device(browser, srv, has_touch=True, is_mobile=True)  # 화면 버튼이 켜진 폰은 보고만 있어도 차지
+    phone.click("#seatPickGrid button >> nth=2")
+    tablet.wait_for_function(f"{others}.join() === '1,0,1'")
+    _reload(phone, pads=())
+    phone.wait_for_function("slotsInfo[2].claimed.you")
+    phone.click("#tpToggle")
+    tablet.wait_for_function(f"{others}.join() === '1,0,0'")
+    assert pc.errors == tablet.errors == new.errors == phone.errors == []
+
+
+def test_a_keyboard_left_open_does_not_mix_with_a_pad_that_joined_later(browser, srv):
+    """키보드로 할 PC 를 먼저 열어 둔 사이 태블릿 패드가 1P 를 받음: 첫 키부터 빈 자리로 감."""
+    pc = _device(browser, srv, extra="try { localStorage.setItem('seat:default', '0'); } catch {}")
+    tablet = _device(browser, srv, pads=(0,))
+    assert _press(tablet, srv, 0) == [0] and srv.presses() == [[0, "A"]]
+    pc.wait_for_function("otherClaimersCount(slotsInfo[0]) === 1")
+    pc.keyboard.press("KeyL", delay=80)
+    tablet.wait_for_function("slotsInfo.map(otherClaimersCount).join() === '0,1,0'")
+    assert _press(tablet, srv, 0) == [0] and srv.presses() == [[1, "A"], [0, "A"]]
+    assert pc.errors == tablet.errors == []
+
+
+def test_devices_that_join_at_the_same_moment_end_up_on_different_seats(browser, srv):
+    """서로의 자리를 알기 전에 붙은 두 기기: 둘 다 1P 를 받았다가 먼저 다시 본 쪽이 비킴. 다시 보는 때(무작위)는 100ms 와 2.1초로 고정."""
+    a, b = pages = [_device(browser, srv, extra=f"Math.random = () => {r};") for r in (0, 5)]
+    seat = "getSourceSlot(gpKey(getPads()[0]))"
+    for js in ("window.__on = ws.onmessage; window.__late = []; ws.onmessage = (e) => { window.__late.push(e); }; 0", "window.__plug(0)"):
+        for p in pages:
+            p.evaluate(js)
+    assert [p.evaluate(seat) for p in pages] == [0, 0]
+    for p in pages:
+        p.evaluate("window.__late.forEach((e) => window.__on(e)); ws.onmessage = window.__on; 0")
+    for p in pages:
+        p.wait_for_function("slotsInfo.slice(0, 2).every((s) => s.claimed.claimers === 1)")
+    assert sorted(_press(p, srv, 0)[0] for p in pages) == [0, 1] and a.errors == b.errors == []
 
 
 def test_seat_link_cannot_leave_its_seat_or_reach_admin(browser, srv):

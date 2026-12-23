@@ -265,6 +265,9 @@ def test_a_seat_the_game_does_not_take(browser, base):
         page.evaluate("(i) => window.__unplug(i)", i)
     page.st["slots"] = [held, held, UP, UP]
     _open_settings(page)
+    assert page.evaluate(look) == ["페어링 · 깨우기", False, False, False]  # 화면만 켜 둔 기기: 쓰는 자리가 없음
+    page.evaluate("tpToggle.click()")
+    _open_settings(page)
     assert page.evaluate(look) == ["1P · 게임이 받지 않음", True, False, True]  # 패드 없이 화면 컨트롤러로 하는 기기: 기본 자리 하나
     page.select_option("#langSel", "en")
     assert page.inner_text("#seatsSum") == "1P not accepted"

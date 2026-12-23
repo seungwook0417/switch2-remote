@@ -143,7 +143,7 @@ def test_seat_link_has_no_shortcut_and_no_delay(browser, srv):
     _play(guest, 0, [SEL], ms=150)
     assert srv.presses() == [[1, "MINUS"]]
     _play(guest, 0, [SEL, R], ms=150)
-    assert srv.presses() == [[1, "R"]] and srv.pressed() == [False, True, False]
+    assert srv.presses() == [[1, "R"]] and srv.pressed() == [False, True, False] and guest.evaluate("window.__buzz") == {}
 
 
 @pytest.mark.parametrize("srv", [1], indirect=True)
@@ -152,7 +152,7 @@ def test_single_seat_has_no_delay(browser, srv):
     _play(page, 0, [SEL], ms=150)
     assert srv.presses() == [[0, "MINUS"]] and srv.pressed() == [True]
     _play(page, 0, [], ms=150)
-    assert srv.presses() == [] and srv.pressed() == [False]
+    assert srv.presses() == [] and srv.pressed() == [False] and page.evaluate("window.__buzz") == {}  # 알릴 번호가 없음
 
 
 @pytest.mark.parametrize("srv", [4], indirect=True)
@@ -163,17 +163,18 @@ def test_two_pads_skip_each_others_seat(browser, srv):
     for pad, shoulder, want in ((0, R, [2, 1]), (0, R, [3, 1]), (0, R, [0, 1]), (1, L, [0, 3]), (1, L, [0, 2]), (0, R, [1, 2])):
         _combo(page, pad, shoulder)
         assert _seats(page) == want
-    assert srv.presses() == [] and [_press(page, srv, i) for i in (0, 1)] == [[1], [2]]
+    assert srv.presses() == []
     other = _device(browser, srv, pads=(0,))
     assert _seats(other) == [0]
     page.wait_for_function("otherClaimersCount(slotsInfo[0])")
     _combo(page, 0, L)  # 다른 기기가 하는 1P 도 건너뜀
     assert _seats(page) == [3, 2]
+    other.wait_for_function("!otherClaimersCount(slotsInfo[1])")
     other.evaluate("window.__plug(1)")
     assert _seats(other) == [0, 1]
     page.wait_for_function("otherClaimersCount(slotsInfo[1])")
     _combo(page, 0, R)  # 빈 자리가 없음: 다른 기기의 1P 로 가지 않고 내 패드끼리 맞바꿈
-    assert _seats(page) == [2, 3]
+    assert _seats(page) == [2, 3] and [_press(page, srv, i) for i in (0, 1)] == [[2], [3]]
     third = _device(browser, srv, pads=(0,))
     assert _seats(third) == [0]
     _combo(third, 0, R)  # 바꿀 내 패드도 없으면 다른 기기가 하는 자리로
@@ -186,7 +187,7 @@ def test_two_pads_swap_when_there_is_no_other_seat(browser, srv):
     toast = "document.getElementById('slotToast').textContent"
     _combo(page, 0, R)
     assert _seats(page) == [1, 0] and page.evaluate(toast) == "1P ↔ 2P"
-    page.evaluate("document.querySelector('.seat-btn').click()")  # 맞바꾼 뒤 자리 바에서 1P: 가만히 있던 둘째는 자동 자리 그대로라 비켜 줌
+    page.evaluate("setSourceSlot(gpKey(getPads()[0]), 0)")  # 맞바꾼 뒤 설정에서 1P: 가만히 있던 둘째는 자동 자리 그대로라 비켜 줌
     assert _seats(page) == [0, 1]
     for pad, shoulder, want in ((0, R, [1, 0]), (0, L, [0, 1]), (1, R, [1, 0])):
         _combo(page, pad, shoulder)
@@ -254,3 +255,22 @@ def test_raw_layout_pad_uses_the_buttons_picked_in_remapping(browser, srv):
     assert _seats(page) == [1] and srv.presses() == []
     _play(page, 0, [SEL], [SEL, R], ms=100)
     assert _seats(page) == [1] and srv.presses() == [[1, "LS"], [1, "ZR"]]  # 맞바뀐 버튼이 바로 감
+
+
+@pytest.mark.parametrize("srv", [2], indirect=True)
+def test_combo_on_sideways_joycon_seats(browser, srv):
+    """옆으로 잡은 조이콘 자리(1P 왼쪽, 2P 오른쪽): 조합은 SL·SR·−·+ 로도 새지 않고, 짧게 누른 − 는 그 조이콘에 있는 버튼으로 감."""
+    page = _device(browser, srv, pads=(0,))
+    page.evaluate("[{ mode: 'joycon_l', s: 0 }, { mode: 'joycon_r', s: 1 }].forEach((m) => ws.send(JSON.stringify(m)))")
+    page.wait_for_function("slotsInfo.map((s) => s.mode + s.state).join() === 'joycon_lconnected,joycon_rconnected'")
+    srv.presses()
+    _play(page, 0, [SEL], [SEL, R], [SEL], [SEL, L], [SEL], [SEL, R], [R], [])
+    page.wait_for_timeout(150)
+    assert _seats(page) == [1] and srv.presses() == []
+    _play(page, 0, [SEL], [SEL, LS], [SEL, LS, L], [LS], [])
+    page.wait_for_timeout(150)
+    assert _seats(page) == [0] and srv.presses() == []
+    _play(page, 0, [SEL], [], [], [], [L], [], [A], [])
+    _combo(page, 0, R)
+    _play(page, 0, [SEL], [], [], [], [R], [], [A], [])
+    assert srv.presses() == [[0, "MINUS"], [0, "JCL_SL"], [0, "DPAD_DOWN"], [1, "PLUS"], [1, "JCR_SR"], [1, "X"]]
