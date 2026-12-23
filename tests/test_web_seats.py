@@ -185,6 +185,12 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     assert _seat_of_press(page, 2) in (0, 1)  # 패드 셋에 자리 둘: 어디든 같이 씀
     page.evaluate(STATUS, three)
     assert _seat_of_press(page, 2) == 2
+    # 자리가 모자라 같이 앉은 패드도, 자리가 나면 그 자리를 직접 고른 패드에게 비켜 줌
+    page.evaluate("clearAllSourceOverrides()")
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected"})
+    first, second, third = page.evaluate("getPads().map((g) => g.index)")
+    page.evaluate("(i) => { window.__unplug(i); setSourceSlot(gpKey(getPads()[0]), 0); }", second)
+    assert [_seat_of_press(page, i) for i in (first, third)] == [0, 1]
     ctx.close()
 
 
