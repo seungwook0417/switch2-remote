@@ -19,6 +19,7 @@ def _install_stubs():
     fake_nxbt.JOYCON_L = "JOYCON_L"
     fake_nxbt.JOYCON_R = "JOYCON_R"
     fake_nxbt.Nxbt = FakeNxbt
+    fake_nxbt.BlueZ = lambda path: types.SimpleNamespace(set_powered=lambda on: None, bus=types.SimpleNamespace(close=lambda: None))
     # 실제 하드웨어 nxbt 가 설치돼 있더라도 테스트는 항상 가짜 모듈 사용
     sys.modules["nxbt"] = fake_nxbt
 

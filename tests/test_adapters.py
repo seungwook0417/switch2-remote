@@ -117,6 +117,139 @@ def test_adapter_addresses_stay_in_the_settings_file(host, capsys):
     assert not any(mac in out.upper() for mac in (A, B, C))
 
 
+SCAN_PAIRING, SCAN_DEFAULT = ("18:512", "18:256"), ("18:4096", "18:2048")  # inquiry · page (창:간격)
+
+
+@pytest.fixture
+def radio(host, monkeypatch):
+    """어댑터를 끄고 켠 것과 자리를 지우고 만든 것을 순서대로 기록. scan: 어댑터마다 지금 스캔 간격. fail: 실패할 전원 명령의 차례 (0 은 D-Bus 연결)."""
+    r = types.SimpleNamespace(log=[], scan={}, fail=(), calls=0, buses=0)
+
+    class BlueZ:
+        def __init__(self, path):
+            if 0 in r.fail:
+                raise RuntimeError("org.freedesktop.DBus.Error.NoReply")
+            r.buses += 1
+            self.hci, self.bus = path.rsplit("/", 1)[-1], self
+
+        def close(self):
+            r.buses -= 1
+
+        def set_powered(self, on):
+            r.log.append(f"{self.hci} {'on' if on else 'off'}")
+            r.scan[self.hci] = SCAN_DEFAULT  # 껐다 켜면 기본값으로 돌아감
+            r.calls += 1
+            if r.calls in r.fail:
+                raise RuntimeError("org.bluez.Error.Failed")
+
+    def take():
+        out, r.log = r.log, []
+        return out
+
+    r.take, create, remove = take, host.fake.create_controller, host.fake.remove_controller
+    monkeypatch.setattr(server.time, "sleep", lambda sec: r.log.append("wait"))
+    monkeypatch.setattr(server.nxbt, "BlueZ", BlueZ)
+    host.fake.create_controller = lambda *a, **kw: (r.log.append(kw["adapter_path"].rsplit("/", 1)[-1] + " create"), create(*a, **kw))[1]
+    host.fake.remove_controller = lambda idx: (r.log.append("remove"), remove(idx))
+    return r
+
+
+def test_only_a_seat_waiting_for_pairing_restarts_its_adapter(host, radio):
+    """실기에서 본 일: 어댑터가 스위치의 연결 요청을 모두 거절하는 상태로 남으면, 껐다 켜기 전에는 다시 페어링해도 붙지 않음."""
+    waiting = lambda hci: [f"{hci} off", f"{hci} on", f"{hci} create"]
+    host.boot(A, B)
+    assert radio.take() == waiting("hci0") + waiting("hci1"), "서버 시작"
+    server.request_pair(1)
+    assert radio.take() == ["remove", *waiting("hci1")], "그 자리의 어댑터만, 이전 프로세스를 지운 뒤에"
+    server.switch_mode("joycon_l", 0)
+    assert radio.take() == ["remove", *waiting("hci0")], "종류 변경"
+    host.plug(A, None, B)
+    server.recreate_slot(server.slots[1], reason="adapter-gone")
+    assert radio.take() == ["remove", *waiting("hci2")], "다시 꽂아 번호가 바뀐 어댑터"
+    server.slots[1].addrs = [SWITCH]
+    server.recreate_slot(server.slots[1], pair=False, reason="retry")
+    assert radio.take() == ["remove", "hci2 create"], "재연결은 그대로"
+    assert radio.buses == 0, "D-Bus 연결을 닫음"
+
+
+def test_an_adapter_another_seat_uses_is_not_restarted(host, radio):
+    """주소를 못 읽은 1P 의 어댑터는 번호로만 찾음: 모두 빠졌다 돌아오면서 2P 의 어댑터가 그 번호를 받은 경우."""
+    host.boot("unreadable", B)
+    first, second = server.slots
+    host.plug()
+    server.recreate_slot(first, reason="adapter-gone")
+    host.plug(B)
+    server.recreate_slot(second, reason="adapter-gone")
+    radio.take()
+    server.recreate_slot(first, reason="retry")
+    assert radio.take() == ["hci0 create"], "게임 중인 2P 의 어댑터를 끄지 않음 (진짜 nxbt 는 이 생성을 거절)"
+
+
+@pytest.mark.parametrize("fail, power, lines", [
+    ({0}, [], 1),  # D-Bus 에 붙지 못함
+    ({1}, ["off"], 1),
+    ({2}, ["off", "on", "wait", "on"], 0),  # 켜기만 실패: 꺼진 채로 두지 않게 잠깐 뒤에 한 번 더
+    ({2, 3}, ["off", "on", "wait", "on"], 1),
+])
+def test_pairing_goes_on_when_the_adapter_does_not_restart(host, radio, capsys, fail, power, lines):
+    host.boot(A, B)
+    radio.take(), capsys.readouterr()
+    radio.fail, radio.calls = fail, 0
+    server.request_pair(0)
+    assert radio.take() == ["remove", *(p if p == "wait" else f"hci0 {p}" for p in power), "hci0 create"]
+    assert server.slot_state(server.slots[0]) == "connected" and radio.buses == 0
+    out = capsys.readouterr().out
+    assert out.count("어댑터를 껐다 켜지 못함(hci0)") == lines and len(out.splitlines()) == lines + 1
+
+
+def test_scan_interval_is_short_only_while_waiting_for_pairing(host, radio, monkeypatch):
+    """기다리는 동안은 스위치의 호출을 더 자주 듣고, 붙은 뒤에는 남기지 않음 (게임 중에 전파 시간을 뺏음)."""
+    sent, busy = [], []
+
+    async def spawn(*cmd, **kw):
+        sent.append(cmd[1])
+        if cmd[2] == "inqparms" and not busy:
+            radio.scan[cmd[1]] = cmd[3], cmd[cmd.index("pageparms") + 1]
+
+        async def wait():
+            return len(busy)
+
+        async def communicate():
+            return b"Class: 0x002508", None
+
+        return types.SimpleNamespace(wait=wait, communicate=communicate)
+
+    monkeypatch.setattr(server.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(server.asyncio, "sleep", types.coroutine(lambda sec: (yield)))
+    host.boot(A, B)
+    first, second = server.slots
+    second.addrs = [SWITCH]
+    radio.scan["hci1"] = SCAN_PAIRING  # 2P 가 등록을 기다리던 중에 서버가 다시 시작해 남은 값
+    guard = server.class_guard()
+
+    def tick(state):  # 1P 가 이 상태일 때 class_guard 한 바퀴
+        host.fake.state[first.idx]["state"] = state
+        sent.clear()
+        guard.send(None)
+        return radio.scan["hci0"]
+
+    assert tick("connecting") == SCAN_PAIRING
+    assert radio.scan["hci1"] == SCAN_DEFAULT, "등록된 자리는 서버가 시작할 때 기본값으로"
+    assert tick("connecting") == SCAN_PAIRING and "hci1" not in sent, "붙어 있는 자리에는 더 보내지 않음"
+    server.request_pair(0)
+    assert radio.scan["hci0"] == SCAN_DEFAULT and tick("connecting") == SCAN_PAIRING, "껐다 켜졌으므로 다시"
+    busy.append("hciconfig 실패")
+    assert tick("connected") == SCAN_PAIRING
+    busy.clear()
+    assert tick("connected") == SCAN_DEFAULT, "되돌리지 못했으면 다음 바퀴에 다시"
+    server.request_pair(0)
+    assert tick("connecting") == SCAN_PAIRING
+    first.prev_addrs = [SWITCH]
+    server.recreate_slot(first, pair=False, reason="pair-cancel")
+    assert tick("connecting") == SCAN_DEFAULT, "페어링을 취소하고 재연결"
+    guard.close()
+
+
 def _run_pump(monkeypatch, steps):
     """가짜 시계로 pump 를 돌리며 steps(advance) 실행. advance 는 모든 자리의 재생성이 끝날 때까지 기다림."""
     clock, fake_time, advance_one, _ = _pump_clock(server.slots[0])
