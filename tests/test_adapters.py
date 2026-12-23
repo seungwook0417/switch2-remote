@@ -709,8 +709,10 @@ def test_button_on_a_waiting_seat_calls_once(host, monkeypatch):
     _run_pump(monkeypatch, steps)
 
 
-def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch):
-    """첫 화면의 "끊긴 자리 4개 다시 연결": 명령 넷이 한꺼번에 오고 스위치가 첫 호출을 거절해도 1P 부터 하나씩 부름."""
+@pytest.mark.parametrize("calling", [False, True])
+def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch, calling):
+    """첫 화면의 "끊긴 자리 4개 다시 연결": 명령 넷이 한꺼번에 오고 스위치가 첫 호출을 거절해도 1P 부터 하나씩 부름.
+    calling: 2P 가 자는 스위치를 부르는 중에 누르고 1초 뒤 스위치가 켜짐. 그 호출을 두면 1P 와 함께 걸어 2P 가 먼저 붙음."""
     switch = Switch(host, monkeypatch)
     switch.refuse = 0
     host.boot(A, B, C, D)
@@ -722,11 +724,14 @@ def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch):
         switch.silent = {0, 1, 2, 3}  # 스위치가 잠듦
         _drop(host)
         await switch.play(advance, 120)
-        while any(server.slot_state(s) != "connecting" for s in server.slots):  # 네 자리 모두 다음 시도를 기다리는 때
+        busy = [server.slots[1]] if calling else []  # 나머지는 다음 시도를 기다리는 때
+        while [s for s in server.slots if server.slot_state(s) != "connecting"] != busy:
             await switch.play(advance, 0.25)
-        switch.silent, switch.refuse, switch.players, switch.overlap = set(), 1, [], 0
+        switch.refuse, switch.players, switch.overlap = int(not calling), [], 0
         for sid in range(4):
             _Sock.last.inbox.put_nowait({"reconnect": True, "s": sid})
+        await switch.play(advance, 1 if calling else 0)
+        switch.silent = set()
         await switch.play(advance, 20)
         assert switch.players == [0, 1, 2, 3] and switch.overlap == 1
         page.cancel()

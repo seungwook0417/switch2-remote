@@ -598,7 +598,7 @@ function slotStateKind(info) {
   if (!info) return 'disconnected';
   if (info.state === 'connected') return 'connected';
   if (info.fail) return 'disconnected'; // 이유를 아는 동안은 재시도로 상태가 오가도 그대로
-  if (info.pairing || info.state === 'connecting' || info.state === 'initializing') return 'waiting';
+  if (info.pairing || ['connecting', 'initializing', 'reconnecting'].includes(info.state)) return 'waiting';
   return 'disconnected';
 }
 // 연결 안 된 이유(서버가 알려 줌). 다시 페어링은 관리자만 할 수 있어 링크로 들어온 사람에게는 이유만 보임
@@ -606,7 +606,7 @@ const failText = (fail) => t(fail.why === 'refused' && role === 'admin' ? 'fail_
 const slotStateText = (info) => {
   if (info?.fail) return failText(info.fail);
   const kind = slotStateKind(info);
-  return t(`slotState_${kind === 'waiting' && !info.pairing ? 'connecting' : kind}`); // 등록된 자리가 다시 이어질 차례를 기다리는 동안은 페어링 대기가 아님
+  return t(`slotState_${kind === 'waiting' && !info.pairing ? 'connecting' : kind}`); // 등록된 자리가 다시 이어질 차례를 기다리거나 스위치를 부르는 동안은 페어링 대기가 아님
 };
 // 스위치가 이 자리에 준 번호. 우리 자리 번호와 같거나 아직 모르거나, 자리가 하나라 번호를 쓰지 않으면 0
 const gameNumber = (i) => (!isMultiSlot() || slotsInfo[i]?.player === i + 1 ? 0 : slotsInfo[i]?.player ?? 0);
@@ -1702,9 +1702,9 @@ function renderSeatLines() {
   const isKicked = (i) => slotsInfo[i]?.fail?.why === 'kicked';
   const kicked = (multi ? computeClaimedSeats() : [0]).filter(isKicked);
   kickedHint.hidden = !kicked.length;
-  // 페어링 중인 자리와 다시 연결이 없는 USB 자리도 뺌. 다시 만들거나 차례를 기다리는 동안(initializing)은 보이던 대로 두어 버튼이 깜빡이지 않게
+  // 페어링 중인 자리와 다시 연결이 없는 USB 자리도 뺌. 다시 만들거나 차례를 기다리거나(initializing) 부르는 동안은 보이던 대로 두어 버튼이 깜빡이지 않게
   lostSeats = [...slotsInfo.keys()].filter((i) => slotsInfo[i].mode !== 'usb' && !slotsInfo[i].pairing && !isKicked(i)
-    && (slotStateKind(slotsInfo[i]) === 'disconnected' || (slotsInfo[i].state === 'initializing' && lostSeats.includes(i))));
+    && (slotStateKind(slotsInfo[i]) === 'disconnected' || (['initializing', 'reconnecting'].includes(slotsInfo[i].state) && lostSeats.includes(i))));
   const n = lostSeats.length, [first] = lostSeats;
   seatsSum.classList.toggle('bad', kicked.length + n > 0);
   setText(seatsSum, kicked.length > 1 ? t('seatsKicked', { n: kicked.length })
@@ -3977,7 +3977,7 @@ function diagRows(d) {
       if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
       else if (sl.state === 'crashed') add(`slot${i}`, 'bad', t('diagCrashed'), 'crashed', name);
       else if (sl.fail) add(`slot${i}`, 'warn', join(t(`fail_${sl.fail.why}`, sl.fail), mode), sl.fail.why === 'refused' ? 'pair' : `fail_${sl.fail.why}`, name);
-      else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
+      else add(`slot${i}`, 'warn', join(slotStateText(sl), mode), slotStateKind(sl) === 'waiting' && !sl.pairing ? '' : 'pair', name); // 서버가 다시 잇는 중이면 사용자가 할 일이 없음
     });
     if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
     else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, e.backend, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));

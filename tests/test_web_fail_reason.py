@@ -111,6 +111,18 @@ def test_diagnostics_show_reason_and_hint(browser, base):
     assert rows["slot4"] == ("warn", "게임이 받지 않음 (인원·컨트롤러 종류) · Pro") and "쓰는 자리를 모두 조이콘 R로" in hints["slot4"] and "페어링" not in hints["slot4"]
 
 
+def test_diagnostics_ask_to_pair_only_when_it_helps(browser, base):
+    """자리 목록처럼, 등록된 자리가 차례를 기다리거나 스위치를 부르는 동안은 연결 중이고 안내가 없음. 등록을 기다리는 자리와 끊긴 자리는 다시 페어링 안내가 그대로."""
+    slots = [{"state": state, "mode": "pro", "pairing": pairing, "fail": None} for state, pairing in (
+        ("initializing", False), ("connecting", False), ("reconnecting", False), ("connecting", True), ("unknown", False))]
+    ctx, page, _ = _open_diag(browser, base, {**DIAG_OK, "slots": slots})
+    page.click('[data-page="pageDiag"]')
+    seen = page.evaluate("""[...document.querySelectorAll('#diagList [data-key^=slot]')].map((li) =>
+      [li.dataset.level, li.children[2].textContent, li.querySelector('.diag-hint')?.textContent.includes('다시 페어링')])""")
+    ctx.close()
+    assert seen == [["warn", "연결 중 · Pro", None]] * 3 + [["warn", "페어링 대기 · Pro", True], ["warn", "끊김 · Pro", True]]
+
+
 def test_seat_cards_show_the_reason(browser, base):
     """자리 고르기 창과 설정의 자리 카드 뱃지: 이유를 보이고, 폰 폭에서 카드 밖으로 넘치지 않음. 자리마다 한 줄인 목록에는 짧은 이유."""
     ctx, page = _page(browser, base, size=(390, 844))
@@ -129,11 +141,12 @@ def test_seat_cards_show_the_reason(browser, base):
     ctx.close()
 
 
+@pytest.mark.parametrize("state", ["initializing", "reconnecting"])  # 차례를 기다림 · 스위치를 부름
 @pytest.mark.parametrize("lang, connecting, pairing", [("en-US", "Connecting", "Waiting to pair"), ("ko-KR", "연결 중", "페어링 대기")])
-def test_registered_seat_waiting_for_its_turn_is_not_pairing(browser, base, lang, connecting, pairing):
-    """서버가 자리를 하나씩 다시 잇는 동안 차례를 기다리는 자리는 연결 중. 페어링 대기는 정말 등록을 기다리는 자리만, 색은 둘 다 같음."""
+def test_registered_seat_being_reconnected_says_connecting(browser, base, lang, connecting, pairing, state):
+    """서버가 자리를 하나씩 다시 잇는 동안 차례를 기다리거나 부르는 자리는 연결 중. 페어링 대기는 정말 등록을 기다리는 자리만, 색은 둘 다 같음."""
     ctx, page = _page(browser, base, lang)
-    turn = {**SLOT, "state": "initializing"}
+    turn = {**SLOT, "state": state}
     _show(page, UP, turn, {**SLOT, "pairing": True}, {**turn, "pairing": True})
     for sel in ("#seatPickGrid .slot-badge", "#seatLines .slot-badge", "#slotCards .slot-badge"):
         seen = page.evaluate("(sel) => [...document.querySelectorAll(sel)].map((b) => [b.className, b.textContent])", sel)
