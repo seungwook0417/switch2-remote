@@ -1077,9 +1077,28 @@ def wait_link_gone(hci, addrs):
     return linked
 
 
+def power_cycle(adapter_path):
+    """등록 대기 전에 어댑터를 껐다 켬(약 0.1초): 드물게 스위치의 연결 요청을 모두 거절하는 상태로 남는데, 겉으로는 정상이고 자리를 다시 만들어도 풀리지 않음.
+    실패해도 등록은 그대로 기다림."""
+    try:
+        bt = nxbt.BlueZ(adapter_path)
+        try:
+            bt.set_powered(False)
+            try:
+                bt.set_powered(True)
+            except Exception:
+                bt.set_powered(True)  # 꺼진 채로 두지 않게 한 번 더
+        finally:
+            bt.bus.close()  # 닫지 않으면 부를 때마다 FD 가 하나씩 남음
+    except Exception as e:
+        print(f"어댑터를 껐다 켜지 못함({adapter_path.rsplit('/', 1)[-1]}): {e}", flush=True)
+
+
 def _create_controller(controller_type, *, adapter_path, reconnect_address):
     """가능하면 단방향 rumble/imu Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백. (idx, 진동 Pipe, IMU Pipe, 이전 링크가 남아 있었는지)"""
     linked = bool(reconnect_address) and wait_link_gone(adapter_path.rsplit("/", 1)[-1], reconnect_address)
+    if not reconnect_address:
+        power_cycle(adapter_path)
     r_conn, w_conn = _open_nonblocking_pipe("rumble") if _supports_rumble_pipe() else (None, None)
     imu_r, imu_w = _open_nonblocking_pipe("imu") if _supports_imu_pipe() else (None, None)
     extra = {}
@@ -2098,18 +2117,36 @@ async def rumble_watch():
             await asyncio.sleep(0.02)
 
 
+# 스위치의 호출을 듣는 창:간격(0.625ms 단위). 실기에서 등록이 평균 25초 → 10초. 창까지 넓히면(128:256) 스위치에 아예 안 보였음
+SCAN_PAIRING = ("inqparms", "18:512", "pageparms", "18:256")
+SCAN_DEFAULT = ("inqparms", "18:4096", "pageparms", "18:2048")
+
+
 async def class_guard():
     """페어링 대기 중인 자리마다 해당 hciN 의 Class 를 게임패드(0x002508)로 유지.
-    nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음."""
+    nxbt 가 설정한 직후 bluetoothd 가 0 으로 되돌리는 경우가 있어 (nxbt 주석의 경쟁 조건) Switch 가 못 찾음.
+    스캔 간격도 대기하는 동안만 줄이고, 붙거나 취소하면 되돌림: 남으면 게임 중에 전파 시간을 뺏음."""
+    scans = {}  # 자리마다 간격을 줄여 둔 컨트롤러 (None: 기본값). 처음엔 비어 있어, 다시 시작하기 전에 줄여 둔 값도 되돌림
     while True:
         for slot in slots:
-            if slot.recreating or slot.failed or slot.addrs or slot_state(slot) == "connected":
+            if slot.recreating or slot.failed:
                 continue
-            if len(slots) > 1 and SYS_BT.is_dir() and not (SYS_BT / slot.hci).exists():
+            waiting = not slot.addrs and slot_state(slot) != "connected"
+            if waiting and len(slots) > 1 and SYS_BT.is_dir() and not (SYS_BT / slot.hci).exists():
                 # 접속 대기 중에는 어댑터가 빠져도 nxbt 가 모름: 다시 꽂으면 페어링 대기를 새로 시작하게 자리를 내려 둠
                 schedule_recreate(slot, recreate_slot, slot, reason="adapter-gone")
                 continue
             try:
+                scan = slot.idx if waiting else None  # 새로 대기할 때마다 어댑터가 껐다 켜져 기본값이 되므로 컨트롤러마다 다시 넣음
+                if scans.get(slot.slot_id, "") != scan:
+                    p = await asyncio.create_subprocess_exec(
+                        "hciconfig", slot.hci, *(SCAN_PAIRING if waiting else SCAN_DEFAULT),
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    if await p.wait() == 0:  # 어댑터가 꺼져 있었으면 다음에 다시
+                        scans[slot.slot_id] = scan
+                if not waiting:
+                    continue
                 p = await asyncio.create_subprocess_exec(
                     "hciconfig", slot.hci, "class",
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,

@@ -90,6 +90,7 @@ PRIVATE = {"private": True} if "self.bus = dbus.SystemBus(private=True)" in (pat
 N.dbus = types.SimpleNamespace(SystemBus=system_bus)
 N.BlueZ = S.BlueZ = BlueZ
 N.toggle_clean_bluez = lambda on: None
+sys.modules["nxbt"].BlueZ.set_powered = lambda self, on: log.append(("power", self.device_id, on))  # server.py 가 쓰는 진짜 클래스
 S.socket = types.SimpleNamespace(socket=lambda **k: Sock(), AF_BLUETOOTH=31, SOCK_SEQPACKET=5, BTPROTO_L2CAP=0, BDADDR_ANY="ANY")
 S.fcntl = types.SimpleNamespace(fcntl=lambda *a: 0, F_SETFL=4)
 import nxbt.controller.controller as C
@@ -197,6 +198,11 @@ def repair():  # 재페어링에 이어 곧바로 종류 바꾸기: 막 시작�
     srv.switch_mode("joycon_l", 0)
     wait(lambda: len(events("sdp")) == 4 and events("port")[-1] == ("hci0", events("sdp")[3][2]), "새 프로세스가 포트를 잡음")
 
+def power():  # 등록을 기다릴 2P 의 어댑터만, 자리 프로세스를 띄우기 전에 껐다 켬
+    start("10")
+    wait(lambda: events("port"), "접속 대기")
+    assert [e[:3] if e[0] == "power" else e[:2] for e in list(log) if e[0] in ("power", "port")][:3] == [("power", "hci1", False), ("power", "hci1", True), ("port", "hci1")]
+
 def relink():  # 붙어 있는 자리를 다시 연결: 이전 프로세스가 늦게 끝나도(제거는 비동기) 그 링크까지 사라진 뒤에 걺
     remove, ended = N._ControllerManager.remove_controller, []
     N._ControllerManager.remove_controller = lambda self, i: (time.sleep(0.5), remove(self, i))
@@ -265,7 +271,7 @@ os._exit(code)  # 남은 프로세스는 테스트가 그룹째 정리
 """
 
 
-@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "relink", "number", "lights", "sideways", "watchdog"])
+@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "power", "relink", "number", "lights", "sideways", "watchdog"])
 def test_seats_do_not_block_each_other(tmp_path, scenario):
     pytest.importorskip("aiohttp")
     pkg = _patched_nxbt(tmp_path)
