@@ -8,6 +8,10 @@
 - Press a button on a seat that lost the Switch, and it reconnects right away, like a real controller. Before, you waited for the next automatic try (45 to 300 seconds) or pressed **Reconnect Now**. It works from the browser and from Moonlight, at most once every 10 seconds per seat. Sticks and a button you keep holding do not count
 - When the Switch gave a seat another player number than its own, the page says so: **Game 4P** on the seat button, and **Player 4 on the Switch** in the seat's row in Settings, with a line on how to match the numbers
 - `tests/net_profiles.py` measures a running server on ten emulated connections (from wired down to 1 Mbps, an outage, a network change): picture, sound, input delay, auto quality, and recovery. It only watches, prints the tables in `docs/latency.md`, and is not part of CI
+- Two gamepads for 3 or 4 players: a gamepad can play several seats. Reach a seat with the shortcut and press any button there, in the browser or in the Moonlight app. In the browser you can also tap a seat in the bar, or use Settings → Seats & Switch connection → Assign seats, and press L1 + R1 on the gamepad that should play it
+- A gamepad buzzes its seat number when it gets or changes a seat (1P once, 4P four times)
+- Settings → Seats & Switch connection → Assign seats asks for every seat from 1P in large type, and saves them together at the end
+- When a second new gamepad connects, a message says which seat it got and where to change it
 
 ### Changed
 - When the Switch goes to sleep and drops the connection, the `nxbt` log shows one line instead of a full traceback. Other errors still log the full traceback
@@ -20,8 +24,14 @@
 - **Disable A/V sync** is now **Keep sound and video in sync**, with the switch the other way round. Your choice stays the same
 - When the game does not take a seat that this device uses, the first screen of the settings says so (`1P not accepted`), and the seats page says what to change. Such a seat does not count as lost, because reconnecting does not help it
 - Diagnostics and share links now call seats **1P** to **4P**, like the rest of the page (**Play 3P** instead of **Play Seat 3**)
-- Resetting the seat choice asks for confirmation first
 - In settings, Back, `Esc`, and a tap outside go up one level, and Back and Close stay on screen while a long page scrolls
+- Follow the Turn works with several gamepads: only the gamepad that plays the rumbling seat moves. It turns on by itself when several gamepads share the seats, and stays off once you turn it off
+- Follow the Turn tells a turn from other rumble by rules taken from real recordings, so effects and answers to your own input no longer move a gamepad
+- Moonlight: `TURN_FOLLOW` is now on by default, and a gamepad moves only to seats where you pressed a button on it. With one gamepad, press a button once on each seat first. `TURN_FOLLOW=0` turns it off
+- With two or more gamepads, tapping a seat on the top bar asks who plays it. The gamepad that presses L1 + R1 takes that seat too, or swaps all its seats with the gamepad sitting there. A seat a gamepad already has is reached without asking. It used to move the first gamepad, whoever tapped
+
+### Removed
+- Settings: the seat picker for each gamepad, the default seat, and the seat reset. Use the seat bar or Assign seats; running it again starts over
 
 ### Fixed
 - With two or more Bluetooth adapters, the server starts right away and seats no longer block each other. Before, one seat waiting for pairing kept every other seat from starting, so the page on port 8080 never opened, and a seat that dropped could not reconnect until the waiting seat was paired.
@@ -47,6 +57,9 @@
 - On a connection too slow for the picked preset, the quality now goes down step by step until the picture plays. Before, the page gave up on every connection before it could report the problem, so the quality stayed at the top and the picture never came
 - The page reconnects the video again when the picture freezes for 3 seconds while video data still arrives. This had stopped working, because current Chrome keeps the video clock running without new pictures. After a short outage the same connection goes on, which is faster
 - When the picture is already frozen, a quality change closes the old stream first, so a slow connection is free for the new one
+- A device that only has the page open no longer holds 1P. If another device has taken that seat when somebody starts using its keyboard, the keyboard moves to a free seat
+- Two devices that join at the same moment no longer stay on the same seat
+- Two gamepads that remember the same seat no longer start on it together. The one that connects later takes a free seat, and what it remembers stays
 
 ## v0.7.1 — 2026-12-22
 

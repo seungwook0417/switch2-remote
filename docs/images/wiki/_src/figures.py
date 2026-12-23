@@ -731,11 +731,11 @@ def fig_seats(lang):
 
 def fig_multipad(lang):
     f = Fig("multipad", 1200, 470, lang, f_t(lang, "Several gamepads: seats, turn rumble, follow the turn", "여러 패드: 자리, 차례 진동, 차례 따라가기"),
-            f_t(lang, "Three panels. One: gamepads get 1P, 2P and 3P in the order they connect and keep that seat when they reconnect. Two: rumble goes only to the gamepad on that seat, so you feel your turn. Three: with Follow the Turn on, one idle gamepad moves to the seat that rumbles.",
-                "세 칸입니다. 하나: 패드는 붙는 순서대로 1P, 2P, 3P 를 받고 다시 연결해도 그 자리로 돌아옵니다. 둘: 진동은 그 자리의 패드만 울려서 자기 차례를 알 수 있습니다. 셋: 차례 따라가기를 켜면 쉬고 있는 패드 하나가 울리는 자리로 넘어갑니다."))
+            f_t(lang, "Three panels. One: gamepads get 1P, 2P and 3P in the order they connect and keep that seat when they reconnect. Two: rumble goes only to the gamepad on that seat, so you feel your turn. Three: Follow the Turn moves an idle gamepad to its seat that rumbles.",
+                "세 칸입니다. 하나: 패드는 붙는 순서대로 1P, 2P, 3P 를 받고 다시 연결해도 그 자리로 돌아옵니다. 둘: 진동은 그 자리의 패드만 울려서 자기 차례를 알 수 있습니다. 셋: 차례 따라가기는 쉬고 있는 패드를 맡은 자리 가운데 울리는 자리로 옮깁니다."))
     t = f.t
     cols = ["v", "i", "r"]
-    heads = [t("Seats by themselves", "자리는 알아서"), t("Rumble on your turn", "내 차례에만 진동"), t("One gamepad, every seat", "패드 하나로 여러 자리")]
+    heads = [t("Seats by themselves", "자리는 알아서"), t("Rumble on your turn", "내 차례에만 진동"), t("Two gamepads, 3–4 players", "패드 2개로 3~4명")]
     for i, head in enumerate(heads):
         x = 30 + i * 390
         f.rect(x, 24, 360, 366, "node", 16)
@@ -772,10 +772,10 @@ def fig_multipad(lang):
     f.pad(900, 112, 0.55)
     seat(836, 220, 1, False)
     f.flow("M896 237H1030", "r")
-    seat(1040, 220, 2)
-    f.text(963, 226, t("2P rumbles", "2P 가 울림"), "c cr", 14)
-    f.lines(834, 278, [t("Off by default.", "기본은 꺼짐."), t("Settings → Seats & Switch connection →", "설정 → 자리 · 스위치 연결 →"), t("Follow the Turn (Moonlight: TURN_FOLLOW=1).", "차례 따라가기 (Moonlight: TURN_FOLLOW=1).")], "", 14, 19)
-    f.lines(834, 344, [t("Moves only while the gamepad is idle and", "패드를 쉬는 동안, 다른 자리 하나만"), t("only one other seat rumbles.", "울릴 때만 넘어갑니다.")], "mut", 14, 19)
+    seat(1040, 220, 3)
+    f.text(963, 226, t("3P rumbles", "3P 가 울림"), "c cr", 14)
+    f.lines(834, 286, [t("Reach 3P with the shortcut and press a button:", "단축키로 3P 에 가서 버튼을 한 번 누르면"), t("that gamepad now plays 1P and 3P.", "그 패드가 1P 와 3P 를 맡습니다.")], "", 14, 20)
+    f.lines(834, 338, [t("It moves by itself when its seat rumbles.", "맡은 자리가 울리면 저절로 넘어갑니다."), t("Moonlight: TURN_FOLLOW=0 turns this off.", "Moonlight: TURN_FOLLOW=0 이면 끔.")], "mut", 14, 19)
     f.lines(30, 420, [t("One Bluetooth adapter on the server per seat. iPad Safari has no gamepad rumble: use the Moonlight app there.",
                         "자리마다 서버의 블루투스 어댑터 하나. iPad Safari 는 패드 진동이 없습니다: iPad 에서는 Moonlight 앱을 쓰세요."),
                       t("Browser: press a gamepad button on the start screen (Chrome, Edge); other browsers need one tap. Moonlight: no tap.",

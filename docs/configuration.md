@@ -22,7 +22,7 @@ Put these in a `.env` file next to the compose file. [`.env.example`](../.env.ex
 | `PUBLIC_HOST` | `mediamtx` | (unset) | Public IP address or DNS name of your router, when you forward `8189/udp` to the host |
 | `PAIR` | `nxbt` | (unset) | Set to `1` to ignore the saved Switch address and wait for pairing |
 | `SLOTS` | `nxbt` | `4` | Maximum number of seats (one per Bluetooth adapter) |
-| `TURN_FOLLOW` | `moonlight-bridge` | (unset) | Set to `1` to let one idle Moonlight gamepad follow the seat that rumbles. See [Seats](#4-seats) |
+| `TURN_FOLLOW` | `moonlight-bridge` | (on) | Set to `0` to stop an idle Moonlight gamepad from moving to its seat that rumbles. See [Seats](#4-seats) |
 | `COMPOSE_PROFILES` | Docker Compose | (unset) | Set to `moonlight` to also start `wolf` and `moonlight-bridge`. See [Connect with Moonlight](#connect-with-moonlight-optional) |
 
 ## Volumes and Ports
@@ -172,7 +172,7 @@ If a host firewall is on, allow these from your LAN or tailnet: `47984/tcp` and 
 
 Seats follow the Moonlight controller number: controller 1 is the first free seat, controller 2 the next, up to the number of Bluetooth adapters. A gamepad that disconnects and reconnects gets its number, and so its seat, back. Seats taken by browsers are skipped while free ones remain. Rumble goes only to the gamepad on that seat.
 
-One gamepad can play several seats: hold − and press L / R to change seat (the same shortcut as in the browser), or set `TURN_FOLLOW=1` so an idle gamepad moves to the seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). The shortcut goes to the next free seat. When no seat is free, it swaps with another Moonlight gamepad, and only when there is none it joins a seat a browser is playing. Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
+One gamepad can play several seats: hold − and press L / R to reach a seat (the same shortcut as in the browser) and press any button there. Unlike in the browser, the shortcut still reaches free seats after that. The gamepad buzzes the seat number when it moves, and while it is idle it moves to its seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). Set `TURN_FOLLOW=0` to stop the automatic moves. The shortcut goes to the next free seat. When no seat is free, it swaps with another Moonlight gamepad, and only when there is none it joins a seat a browser is playing. Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
 
 ### What is different from the browser
 
