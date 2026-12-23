@@ -86,10 +86,12 @@ class Server:
 
 
 @pytest.fixture
-def srv(tmp_path, request):
+def srv(tmp_path, request, browser):
     s = Server(tmp_path)
     s.start(getattr(request, "param", 3))  # 자리 수
     yield s
+    for ctx in browser.contexts:  # 남은 창은 계속 다시 붙으려 하다가, 같은 포트를 받은 다음 시험의 서버에서 자리를 차지함
+        ctx.close()
     s.stop()
 
 
@@ -266,7 +268,9 @@ def test_seat_link_cannot_leave_its_seat_or_reach_admin(browser, srv):
     admin.wait_for_function("document.querySelectorAll('#linkList [data-k], #linkList li').length >= 2")
     seat_k = next(ln["k"] for ln in srv.links() if ln["role"] == "seat")
     watch_k = next(ln["k"] for ln in srv.links() if ln["role"] == "watch")
-    guest = _device(browser, srv, k=seat_k, pads=(0, 1), extra="try { localStorage.setItem('turnFollow', '1'); } catch {}")
+    # 관리자로 쓰던 때의 기억(두 패드 모두 2P)이 남은 브라우저
+    guest = _device(browser, srv, k=seat_k, pads=(0, 1), extra="try { localStorage.setItem('turnFollow', '1'); for (const g of [0, 1]) localStorage.setItem(`slot:DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)#${g}`, '1'); } catch {}")
+    assert guest.evaluate("slotToast.textContent") == ""
     assert guest.evaluate("role") == "seat" and _press(guest, srv, 0) == [1] and _press(guest, srv, 1) == [1]
     guest.evaluate("window.cyclePrimarySlot(1)")  # 단축키 · 자리 바
     assert _press(guest, srv, 0) == [1]
@@ -358,7 +362,7 @@ def test_seat_screens_fit_every_screen_size(browser, srv, size):
     page.click("#settingsBtn")
     page.click('[data-page="pageSeats"]')
     page.click("#slotTypes summary")
-    assert page.locator("#slotSources select").count() == 4  # 터치 · 키보드 + 패드 3개
+    assert page.locator("#slotSources li").count() == 4  # 터치 · 키보드 + 패드 3개
     for sel in ("#slotSources", "#turnFollowOpt", "#turnFollowHint", "#seatLines", "#slotCards"):
         assert page.evaluate(fits, sel), sel
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "가로로 넘치지 않아야 함"

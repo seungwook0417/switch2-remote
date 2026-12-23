@@ -96,7 +96,7 @@ def test_pads_get_seats_in_order_and_keep_them(browser, base):
     assert _seat_of_press(page, 0) == 1
     page.click("#settingsBtn")
     page.click('[data-page="pageSeats"]')
-    assert page.locator("#slotSources select").first.locator("option").first.inner_text() == "자동 (1P)"
+    assert page.locator("#slotSources .slot-seats").first.inner_text() == "2P"
     ctx.close()
 
 
@@ -151,12 +151,9 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     page.evaluate("window.__plug(1)")
     assert [_seat_of_press(page, i) for i in (0, 1)] == [0, 1]
     assert _seat_of_press(page, 0) == 0
-    page.evaluate("setSourceSlot(gpKey(getPads()[0]), 1)")  # 설정에서 패드 0 을 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
+    page.evaluate("setSourceSlot(gpKey(getPads()[0]), 1)")  # 패드 0 을 직접 2P 로: 자동으로 2P 였던 패드 1 이 비켜 줌
     assert [_seat_of_press(page, i) for i in (0, 1)] == [1, 0]
-    page.click("#settingsBtn")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
-    page.click('[data-page="pageSeats"]')
-    page.locator("#slotSources select").first.select_option("default")
-    page.keyboard.press("Escape")
+    page.evaluate("clearSourceSlot(gpKey(getPads()[0]))")  # 패드 0 을 다시 자동으로: 패드 1 이 있는 1P 로 돌아가지 않음
     assert sorted(_seat_of_press(page, i) for i in (0, 1)) in ([0, 1], [0, 2])
 
     page.evaluate("localStorage.clear(); location.reload()")  # 패드 0 이 빠진 사이 그 자리를 받은 패드와 겹치지 않음
@@ -188,6 +185,12 @@ def test_pads_do_not_end_up_on_one_seat(browser, base):
     assert _seat_of_press(page, 2) in (0, 1)  # 패드 셋에 자리 둘: 어디든 같이 씀
     page.evaluate(STATUS, three)
     assert _seat_of_press(page, 2) == 2
+    # 자리가 모자라 같이 앉은 패드도, 자리가 나면 그 자리를 직접 고른 패드에게 비켜 줌
+    page.evaluate("clearAllSourceOverrides()")
+    page.evaluate(STATUS, {"slots": [SLOT, SLOT], "state": "connected"})
+    first, second, third = page.evaluate("getPads().map((g) => g.index)")
+    page.evaluate("(i) => { window.__unplug(i); setSourceSlot(gpKey(getPads()[0]), 0); }", second)
+    assert [_seat_of_press(page, i) for i in (first, third)] == [0, 1]
     ctx.close()
 
 
@@ -564,7 +567,7 @@ def test_own_seats_when_the_server_changes_its_seats_and_after_a_reset(browser, 
     for slots, want in ((2, [[0, []], [1, []]]), (4, [[0, [0, 2]], [1, [1, 3]]])):  # 자리가 줄면 쉬고, 돌아오면 맡은 자리로
         page.evaluate(STATUS, {"slots": [SLOT] * slots, "state": "connected"})
         assert _who(page) == want
-    page.evaluate("clearAllSourceOverrides()")  # 설정의 "자리 선택 다시 묻기"
+    page.evaluate("clearAllSourceOverrides()")  # 첫 접속 창에서 자리를 고름
     assert _who(page) == [[0, []], [1, []]] and not page.evaluate("Object.keys(localStorage).some((k) => k.startsWith('own:'))")
     page.context.close()
 

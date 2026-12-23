@@ -6,12 +6,12 @@ from test_web_multi import PADS, _device, _press, browser, srv  # noqa: E402,F40
 
 A, L, R, SEL, PLUS, LS, RS = 1, 4, 5, 8, 9, 10, 11
 DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)"  # PADS 의 패드
-# id, mapping, 설정의 단축키 안내, 도움말에서 열릴 탭
+# id, mapping, 도움말에서 열릴 탭
 KINDS = {
-    "xbox": ("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", "standard", "Xbox: View 누른 채 LB / RB", "xbox"),
-    "pro": ("Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", "standard", "Pro: − 누른 채 L / R", "nintendo"),
-    "unknown": ("Unknown Pad (STANDARD GAMEPAD Vendor: 1234 Product: 5678)", "standard", "패드: − / Select 누른 채 L / R", "nintendo"),
-    "unknown-raw": ("Unknown Pad (Vendor: 1234 Product: 5678)", "", "패드: − / Select 누른 채 L / R", "nintendo"),
+    "xbox": ("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", "standard", "xbox"),
+    "pro": ("Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", "standard", "nintendo"),
+    "unknown": ("Unknown Pad (STANDARD GAMEPAD Vendor: 1234 Product: 5678)", "standard", "nintendo"),
+    "unknown-raw": ("Unknown Pad (Vendor: 1234 Product: 5678)", "", "nintendo"),
 }
 
 
@@ -212,7 +212,7 @@ def test_two_pads_swap_when_there_is_no_other_seat(browser, srv):
 @pytest.mark.parametrize("kind", KINDS)
 def test_every_kind_of_pad(browser, srv, kind):
     """같은 id 의 패드 둘. 둘째는 진동이 없는 패드."""
-    _, mapping, hint, tab = KINDS[kind]
+    _, mapping, tab = KINDS[kind]
     pads, pad_id = _kind(kind)
     page = _device(browser, srv, pads=(0, 1), extra=pads.replace("vibrationActuator: {", "vibrationActuator: i === 1 ? null : {"))
     assert page.evaluate("getPads().map((g) => [g.id, g.mapping])") == [[pad_id, mapping]] * 2
@@ -228,7 +228,6 @@ def test_every_kind_of_pad(browser, srv, kind):
     assert page.evaluate("Object.keys(window.__fx)") == ["0"]
     page.click("#settingsBtn")
     page.click('[data-page="pageSeats"]')
-    assert hint in page.inner_text("#slotShortcutHint")
     page.evaluate("seatHelpBtn.click()")
     assert page.get_attribute('#padTabList [aria-selected="true"]', "data-pad-tab") == tab
     assert page.errors == []

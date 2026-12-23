@@ -65,7 +65,6 @@ def _sent(page):
     return [m for via, d in page.evaluate("window.__sent") if via == "ws" and not {"b", "m", "ping", "net", "seat"} & (m := json.loads(d)).keys() and m != {"ml": "list"}]
 
 
-SEAT_FOLD = "pageSeats details:has(#deviceSeatSel)"
 REST = ["L", "R", "ZL", "ZR", "MINUS", "PLUS", "LS", "RS", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "HOME", "CAPTURE"]
 # 옛 설정 창(메뉴 11개)에 있던 조작: 가는 길, {누를 것: 고르거나 넣을 값 · 누를 키}, 결과.
 # 결과는 옛 창에서 같은 조작을 했을 때와 같음 — dict: 서버로 보낸 것, 짝: 이 기기에 저장한 것(키 이름을 바꾸면 쓰던 설정이 사라짐), 글자: 나타나는 것
@@ -74,15 +73,12 @@ OPS = [
     ("", {"#autoqOpt": None}, {"autoq": "off"}),
     ("", {"#videoOffOpt": None}, ("videoOff", "1")),
     ("", {"#reconnectBtn": None}, {"reconnect": True, "s": 2}),
-    ("pageSeats", {"#slotSources .field:nth-child(2) select": "2"}, (f"slot:{PAD}#1", "2")),
+    ("pageSeats", {"#padSeatBtn": None}, "#padSeatDlg"),
     ("pageSeats", {"#settingsSeatHelpBtn": None}, "#seatHelpDlg"),
     ("pageSeats", {"#turnFollowOpt": None}, ("turnFollow", "1")),
     ("pageSeats", {"#wakeRegBtn": None}, {"wake_reg": True}),
     ("pageSeats", {"#wakeHelpBtn": None}, "#wakeHelpDlg"),
     ("pageSeats", {"#seatLines li:nth-child(3) button": None}, {"reconnect": True, "s": 2}),
-    (SEAT_FOLD, {"#deviceSeatSel": "2"}, ("seat:default", "2")),
-    ("pageSeats", {"#seatResetBtn": None, "#modeDlg [value=cancel]": None}, ("seat:default", "2")),  # 확인을 거침 (칸은 앞에서 편 대로)
-    ("pageSeats", {"#seatResetBtn": None, "#modeOk": None}, "#seatDlg"),
     ("pageSeats #slotTypes", {"[data-slot-mode='1']": "joycon_l", "#modeOk": None}, {"mode": "joycon_l", "s": 1}),
     ("pageSeats", {"[data-slot-mode='1'] + button": None, "#modeOk": None}, {"pair": True, "s": 1}),
     ("pageControls", {"#tpLayoutBtn": None, "#tpScaleOpt": "ArrowRight"}, ("tpScale", "101")),
@@ -123,7 +119,7 @@ NO_CLIPBOARD = "Object.defineProperty(navigator, 'clipboard', { value: { writeTe
 SENSOR = "DeviceMotionEvent.requestPermission = async () => 'granted';"
 
 
-OLD_IDS = """qualitySel autoqOpt statsOpt videoOffOpt reconnectBtn deviceSeatSel seatResetBtn settingsSeatHelpBtn turnFollowOpt mode pairBtn wakeRegBtn wakeHelpBtn
+OLD_IDS = """qualitySel autoqOpt statsOpt videoOffOpt reconnectBtn settingsSeatHelpBtn turnFollowOpt mode pairBtn wakeRegBtn wakeHelpBtn
   swapAbOpt deadzoneBtn deadzoneBack deadzoneOpt motionOpt motionZeroBtn padMotionBtn padMotionOffBtn motionHelpBtn tpLayoutBtn tpLayoutBack tpScaleOpt tpOpacityOpt tpEditBtn
   kbdOpt kbdMapSummary remapReset jbufSel lowlatOpt avUnsyncOpt autoFullscreenOpt rumbleVisOpt sharpenOpt sharpenAmt langSel linkText linkKindSel linkTtlSel linkAddBtn
   mlPadSel mlMapSwap mlMapReset diagCopyBtn diagText diagBundleBtn""".split()
@@ -316,18 +312,18 @@ def test_pads_and_seats_fit_and_the_pressed_pad_lights_up(browser, base):
     _go(page, "pageSeats")
     shown = "(sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).every((r) => r.height > 0 && r.top >= settingsClose.getBoundingClientRect().bottom && r.bottom <= settingsDlg.getBoundingClientRect().bottom)"
     assert page.evaluate(shown, "#slotSources .field, #seatLines li, #seatLines li:nth-child(3) button")
-    names = page.evaluate("[...slotSources.children].map((f) => f.querySelector('label').textContent)")
+    names = page.evaluate("[...slotSources.children].map((f) => f.firstChild.textContent)")
     assert names == ["DualSense #1", "DualSense #2", "화면 컨트롤러 · 키보드"]
     lit = "[...slotSources.children].map((f) => f.classList.contains('live'))"
     assert _seat_of_press(page, 1) == 1
     page.wait_for_function(f"String({lit}) === 'false,true,false'")
-    page.locator("#slotSources select").nth(1).select_option("2")  # 2번 패드를 3P 로: 1번 패드는 그대로
+    page.evaluate("setSourceSlot(gpKey(getPads()[1]), 2)")  # 2번 패드를 3P 로: 1번 패드는 그대로
     assert [_seat_of_press(page, i) for i in (1, 0)] == [2, 0]
     page.wait_for_function(f"String({lit}) === 'true,false,false'")
     page.wait_for_function(f"!String({lit}).includes('true')")  # 손을 떼고 조금 지나면 꺼짐
-    page.locator("#slotSources select").nth(1).select_option("3")
+    page.evaluate("setSourceSlot(gpKey(getPads()[1]), 3)")
     page.evaluate(STATUS, page.st)
-    assert page.evaluate(lit) == [False] * 3 and page.errors == []  # 화면에서 고른 것은 누른 것이 아님: 마지막에 누른 1번 줄이 밝아지지 않음
+    assert page.evaluate(lit) == [False] * 3 and page.errors == []  # 줄을 새로 그려도 마지막에 누른 1번 줄이 다시 밝아지지 않음
     ctx.close()
 
 
@@ -375,8 +371,8 @@ def test_close_and_back_stay_on_screen_when_scrolled(browser, base):
     page.evaluate("settingsDlg.scrollTop = 0")
     page.click("#slotTypes summary")  # 창 맨 아래 줄을 펴면 내용이 보이는 곳으로 올라옴
     page.wait_for_function("(r => r.top > settingsClose.getBoundingClientRect().bottom && r.bottom < settingsDlg.getBoundingClientRect().bottom)(document.querySelector('[data-slot-mode]').getBoundingClientRect())")
-    page.evaluate("settingsDlg.scrollTop += document.querySelector('#slotSources select').getBoundingClientRect().top - settingsDlg.getBoundingClientRect().top")
-    page.locator("#slotSources select").first.focus()  # 머리줄 뒤에 있던 칸도 초점을 받으면 그 아래로 내려옴
+    page.evaluate("settingsDlg.scrollTop += padSeatBtn.getBoundingClientRect().top - settingsDlg.getBoundingClientRect().top")
+    page.focus("#padSeatBtn")  # 머리줄 뒤에 있던 칸도 초점을 받으면 그 아래로 내려옴
     assert page.evaluate("document.activeElement.getBoundingClientRect().top >= document.querySelector('#settingsDlg .dlg-head').getBoundingClientRect().bottom")
     ctx.close()
 
