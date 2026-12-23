@@ -93,7 +93,7 @@ We opened the page of a running server in Chrome on a PC, emulated the connectio
 - **A connection that loses packets, or is slower than the preset:** auto quality takes the first step down after 15 to 25 seconds. On a 3 Mbps connection it takes about a minute, step by step, until the first picture.
 - **1 Mbps is too slow for video.** The lowest preset already needs 1.2 Mbps, plus 0.13 Mbps for sound. Turn on **Controller only (video off)** in Settings there.
 - **A long round trip without loss** lowers one step at most. The picture still freezes often, because a lost packet takes a whole round trip to be sent again.
-- **LTE** changed the most from run to run: between 3 and 27 seconds frozen out of 60, with the same settings.
+- **Poor Wi-Fi and LTE** changed the most from run to run: with the same settings, the picture was frozen for 10 to 35 seconds out of 75 on poor Wi-Fi, and for 3 to 27 seconds out of 60 on LTE.
 - **After an outage** the same connection goes on: input is back within a second, the video within a few seconds. The frozen time in the last two rows includes the outage itself.
 - The input path was UDP (DataChannel) almost all the time. It used WebSocket for a few seconds in two tests (far away, and after the 10 s outage) and then went back.
 
