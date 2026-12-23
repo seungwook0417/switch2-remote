@@ -3718,7 +3718,7 @@ function diagRows(d) {
       if (sl.state === 'connected') add(`slot${i}`, 'ok', join(t('slotState_connected'), mode), '', name);
       else if (sl.state === 'crashed') add(`slot${i}`, 'bad', t('diagCrashed'), 'crashed', name);
       else if (sl.fail) add(`slot${i}`, 'warn', join(t(`fail_${sl.fail.why}`, sl.fail), mode), sl.fail.why === 'refused' ? 'pair' : `fail_${sl.fail.why}`, name);
-      else add(`slot${i}`, 'warn', join(t(sl.pairing ? 'slotState_waiting' : 'slotState_disconnected'), mode), 'pair', name);
+      else add(`slot${i}`, 'warn', join(slotStateText(sl), mode), slotStateKind(sl) === 'waiting' && !sl.pairing ? '' : 'pair', name); // 서버가 다시 잇는 중이면 사용자가 할 일이 없음
     });
     if (!e.running) add('encoder', 'bad', t('diagStopped'), 'encoder');
     else add('encoder', 'ok', join((s.codecs || []).join(' + '), e.preset, e.backend, fps, s.kbps != null && `${(s.kbps / 1000).toFixed(1)} Mbps`));
