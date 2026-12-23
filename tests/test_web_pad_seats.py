@@ -385,19 +385,19 @@ def test_game_rumble_waits_until_the_window_closes(browser, srv):
     page.evaluate("rumbleVisOpt.click(); new MutationObserver(() => { if (rumbleFx.classList.contains('on')) window.__fx.screen = 1; }).observe(rumbleFx, { attributes: true })")
     fx = "Object.keys(window.__fx).sort()"
     for one in (None, 2):
-        srv.get("__t/rumble?s=0")
+        srv.get("__t/rumble?s=0")  # 서버는 울리는 동안 약 60ms 마다 다시 보냄
         page.wait_for_function(f"{fx}.join() === '0,screen'")
-        page.evaluate("(one) => { openPadSeats(one); window.__fx = {}; }", one)
-        page.wait_for_timeout(200)  # 멈춤이 오기 전에는 브라우저가 이어서 울림: 울리는 중에 열어도, 열린 동안 와도 조용함
-        srv.get("__t/rumble?s=1")
+        # 다음 메시지를 기다리지 않고 여는 순간 멈춤. 열린 동안 한 번만 온 둘째 패드의 진동도 브라우저가 이어서 울리지 않음
+        assert page.evaluate("""(one) => { const on = () => rumbleFx.classList.contains('on'); handleRumbleMessage({ s: 0, rumble: [1, 1] });
+          const was = on(); openPadSeats(one); window.__fx = {}; const open = on();
+          handleRumbleMessage({ s: 1, rumble: [1, 1], rseq: 1 }); return [was, open]; }""", one) == [True, False]
         page.wait_for_timeout(200)
-        srv.get("__t/rumble?s=1&v=0")
-        page.wait_for_timeout(100)
-        # 닫힌 뒤 늦게 도착한 옛 진동은 버림: 멈춤은 이미 왔으므로 받으면 끝없이 떪
-        page.evaluate("padSeatDlg.close(); handleRumbleMessage({ s: 1, rumble: [1, 1], rseq: slotRumble.get(1).rseq - 1 })")
-        assert page.evaluate(fx) == []
+        # 닫힌 뒤 늦게 도착한 옛 진동은 버림: 멈춤이 먼저 와 있으면 끝없이 떪
+        assert page.evaluate(f"""async () => {{ padSeatDlg.close(); handleRumbleMessage({{ s: 1, rumble: [1, 1], rseq: 0 }});
+          await null; return {fx}; }}""") == []
     srv.rumble([0, 1], 300)
-    assert page.evaluate(fx) == ["0", "1", "screen"] and page.errors == []
+    page.wait_for_function(f"{fx}.join() === '0,1,screen'")
+    assert page.errors == []
 
 
 def test_the_second_new_pad_says_where_it_went(browser, srv):
