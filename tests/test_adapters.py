@@ -172,6 +172,19 @@ def test_only_a_seat_waiting_for_pairing_restarts_its_adapter(host, radio):
     assert radio.buses == 0, "D-Bus 연결을 닫음"
 
 
+def test_an_adapter_another_seat_uses_is_not_restarted(host, radio):
+    """주소를 못 읽은 1P 의 어댑터는 번호로만 찾음: 모두 빠졌다 돌아오면서 2P 의 어댑터가 그 번호를 받은 경우."""
+    host.boot("unreadable", B)
+    first, second = server.slots
+    host.plug()
+    server.recreate_slot(first, reason="adapter-gone")
+    host.plug(B)
+    server.recreate_slot(second, reason="adapter-gone")
+    radio.take()
+    server.recreate_slot(first, reason="retry")
+    assert radio.take() == ["hci0 create"], "게임 중인 2P 의 어댑터를 끄지 않음 (진짜 nxbt 는 이 생성을 거절)"
+
+
 @pytest.mark.parametrize("fail, power, lines", [
     ({0}, [], 1),  # D-Bus 에 붙지 못함
     ({1}, ["off"], 1),

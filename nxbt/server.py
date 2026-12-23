@@ -1098,7 +1098,8 @@ def power_cycle(adapter_path):
 def _create_controller(controller_type, *, adapter_path, reconnect_address):
     """가능하면 단방향 rumble/imu Pipe 를 연결해 생성, 미지원·실패 시 기존 방식으로 폴백. (idx, 진동 Pipe, IMU Pipe, 이전 링크가 남아 있었는지)"""
     linked = bool(reconnect_address) and wait_link_gone(adapter_path.rsplit("/", 1)[-1], reconnect_address)
-    if not reconnect_address:
+    # 주소를 못 읽어 번호로만 찾은 어댑터(find_hci)는 다른 자리가 쓰는 중일 수 있음: nxbt 가 거절하기 전에 꺼 버리지 않게 먼저 봄
+    if not reconnect_address and not any(s.idx is not None and s.adapter_path == adapter_path for s in slots):
         power_cycle(adapter_path)
     r_conn, w_conn = _open_nonblocking_pipe("rumble") if _supports_rumble_pipe() else (None, None)
     imu_r, imu_w = _open_nonblocking_pipe("imu") if _supports_imu_pipe() else (None, None)
