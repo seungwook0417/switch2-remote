@@ -147,6 +147,7 @@ def radio(host, monkeypatch):
         return out
 
     r.take, create, remove = take, host.fake.create_controller, host.fake.remove_controller
+    monkeypatch.setattr(server.time, "sleep", lambda sec: r.log.append("wait"))
     monkeypatch.setattr(server.nxbt, "BlueZ", BlueZ)
     host.fake.create_controller = lambda *a, **kw: (r.log.append(kw["adapter_path"].rsplit("/", 1)[-1] + " create"), create(*a, **kw))[1]
     host.fake.remove_controller = lambda idx: (r.log.append("remove"), remove(idx))
@@ -174,15 +175,15 @@ def test_only_a_seat_waiting_for_pairing_restarts_its_adapter(host, radio):
 @pytest.mark.parametrize("fail, power, lines", [
     ({0}, [], 1),  # D-Bus 에 붙지 못함
     ({1}, ["off"], 1),
-    ({2}, ["off", "on", "on"], 0),  # 켜기만 실패: 꺼진 채로 두지 않게 한 번 더
-    ({2, 3}, ["off", "on", "on"], 1),
+    ({2}, ["off", "on", "wait", "on"], 0),  # 켜기만 실패: 꺼진 채로 두지 않게 잠깐 뒤에 한 번 더
+    ({2, 3}, ["off", "on", "wait", "on"], 1),
 ])
 def test_pairing_goes_on_when_the_adapter_does_not_restart(host, radio, capsys, fail, power, lines):
     host.boot(A, B)
     radio.take(), capsys.readouterr()
     radio.fail, radio.calls = fail, 0
     server.request_pair(0)
-    assert radio.take() == ["remove", *(f"hci0 {p}" for p in power), "hci0 create"]
+    assert radio.take() == ["remove", *(p if p == "wait" else f"hci0 {p}" for p in power), "hci0 create"]
     assert server.slot_state(server.slots[0]) == "connected" and radio.buses == 0
     out = capsys.readouterr().out
     assert out.count("어댑터를 껐다 켜지 못함(hci0)") == lines and len(out.splitlines()) == lines + 1

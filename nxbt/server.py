@@ -1086,8 +1086,9 @@ def power_cycle(adapter_path):
             bt.set_powered(False)
             try:
                 bt.set_powered(True)
-            except Exception:
-                bt.set_powered(True)  # 꺼진 채로 두지 않게 한 번 더
+            except Exception:  # 꺼진 채로 두지 않게 한 번 더. 연달아 다시 페어링하면 이전 자리의 프로세스가 마침 켜는 중일 수 있어(Busy) 잠깐 쉼
+                time.sleep(0.5)
+                bt.set_powered(True)
         finally:
             bt.bus.close()  # 닫지 않으면 부를 때마다 FD 가 하나씩 남음
     except Exception as e:
