@@ -72,3 +72,29 @@ The result still contains the difference between the two screens' own delays. A 
 ## Our measurements
 
 The table in the [README](../README.md#latency) lists what we measured and how.
+
+## Network conditions we tested
+
+We opened the page of a running server in Chrome on a PC, emulated the connections below, and watched each for about one to three minutes. Every cell shows the server's LAN address / its Tailscale address. The server encodes on a GPU, the picked preset is `1080p 60fps · 10Mbps`, and auto quality is on.
+
+| Connection | What was added | First picture | Frames per second (start → end) | Picture frozen | Input round trip | Auto quality and recovery |
+|---|---|---|---|---|---|---|
+| Wired | Nothing added | 3.7 / 2.8 s | 50 → 51 / 54 → 54 | 0 / 0 s (of 60 s) | 25 / 14 ms | no change |
+| Poor Wi-Fi | 10–90 ms round trip that keeps changing, 2% loss | 3.9 / 2.9 s | 16 → 33 / 29 → 24 | 14 / 11 s (of 75 s) | 81 / 71 ms | first step at 23 s, down to 720p30 / first step at 24 s, down to 720p30 |
+| 5G away from home | 40–60 ms round trip, 0.2% loss | 9.6 / 2.6 s | 26 → 50 / 50 → 49 | 6 / 0 s (of 60 s) | 60 / 69 ms | no change |
+| LTE | 70–110 ms round trip, 0.5% loss | 1.9 / 2.6 s | 32 → 13 / 38 → 37 | 27 / 3 s (of 60 s) | 112 / 102 ms | no change |
+| Narrow line (8 Mbps) | 8 Mbps, 40–60 ms round trip, 0.2% loss | 2.2 / 4.8 s | 2 → 51 / 0 → 16 | 31 / 38 s (of 90 s) | 68 / 197 ms | first step at 22 s, down to 1080p60 (6 Mbps) / first step at 20 s, down to 1080p60 (6 Mbps) |
+| Crowded LTE | 3 Mbps, 100–160 ms round trip, 3% loss | 58 / 62 s | 0 → 14 / 0 → 15 | 72 / 64 s (of 90 s) | 175 / 165 ms | first step at 17 s, down to 540p30 / first step at 16 s, down to 540p30 |
+| Far away or relayed | 200–220 ms round trip, 0.2% loss | 1.9 / 5.0 s | 24 → 35 / 20 → 30 | 28 / 38 s (of 60 s) | 227 / 235 ms | first step at 35 s, down to 1080p60 (6 Mbps) / first step at 37 s, down to 1080p60 (6 Mbps) |
+| Very slow | 1 Mbps, 100–120 ms round trip | 93 / 86 s | 0 → 0 / 0 → 2 | 90 / 89 s (of 90 s) | 184 / 407 ms | first step at 17 s, down to 540p30 / first step at 18 s, down to 540p30 |
+| 10 s outage | LTE that drops for 10 seconds | 2.7 / 1.8 s | 33 → 38 / 38 → 35 | 18 / 22 s (of 65 s) | 107 / 105 ms | video back in 4.0 s, input in 0.8 s / video back in 3.9 s, input in 0.8 s |
+| Network change | Wi-Fi, 3 seconds offline, then LTE | 0.6 / 1.8 s | 53 → 40 / 54 → 34 | 6 / 10 s (of 58 s) | 96 / 97 ms | video back in 1.0 s, input in 0.5 s / video back in 1.1 s, input in 0.3 s |
+
+- **A connection that loses packets, or is slower than the preset:** auto quality takes the first step down after 15 to 25 seconds. On a 3 Mbps connection it takes about a minute, step by step, until the first picture.
+- **1 Mbps is too slow for video.** The lowest preset already needs 1.2 Mbps, plus 0.13 Mbps for sound. Turn on **Controller only (video off)** in Settings there.
+- **A long round trip without loss** lowers one step at most. The picture still freezes often, because a lost packet takes a whole round trip to be sent again.
+- **Poor Wi-Fi and LTE** changed the most from run to run: with the same settings, the picture was frozen for 10 to 35 seconds out of 75 on poor Wi-Fi, and for 3 to 27 seconds out of 60 on LTE.
+- **After an outage** the same connection goes on: input is back within a second, the video within a few seconds. The frozen time in the last two rows includes the outage itself.
+- The input path was UDP (DataChannel) almost all the time. It used WebSocket for a few seconds in two tests (far away, and after the 10 s outage) and then went back.
+
+The connections are emulated, so a real mobile network can be better or worse. To measure your own server, run `python tests/net_profiles.py <address>` from the repository (needs Python, Playwright, and Chrome). It only watches and never presses a button.

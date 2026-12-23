@@ -67,7 +67,7 @@ The NVIDIA block in the compose file:
 
 ### Changing quality without a pause
 
-With a GPU encoder (VAAPI or NVENC) the `encoder` service encodes all five quality presets at the same time and sends each to its own address in `mediamtx`. When the quality changes, by hand or by automatic quality, `ffmpeg` keeps running: the browser connects to the new quality first, waits for its first picture, and only then switches, so the picture does not freeze or go black. The new quality shows about a second after the change.
+With a GPU encoder (VAAPI or NVENC) the `encoder` service encodes all five quality presets at the same time and sends each to its own address in `mediamtx`. When the quality changes, by hand or by automatic quality, `ffmpeg` keeps running: the browser connects to the new quality first, waits for its first picture, and only then switches, so the picture does not freeze or go black. If the picture is already frozen, it closes the old connection first, so that a slow network is free for the new quality. The new quality shows about a second after the change.
 
 - **Each device on its own:** [auto quality](usage.md#auto-quality) lowers only the device with the bad connection. The others keep their picture, and the encoder does no extra work for it.
 - **Cost:** the GPU encodes about 2.8 times as many pixels as with one 1080p60 stream (two 1080p60 streams, 720p60, 720p30, and 540p30). On the tested Intel UHD 630 a 60-second run without 540p30 kept full speed (60 fps, 1.01x) next to the running service. 540p30 adds about 5% more pixels and has not been measured there.
