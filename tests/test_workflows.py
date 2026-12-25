@@ -104,6 +104,16 @@ def test_docker_push_and_login_only_on_version_tags():
     assert "cache-to: ${{ matrix.image != 'encoder'" in docker
 
 
+def test_dependency_review_workflow():
+    """PR 의존성 취약점 검사는 읽기 권한만으로 Job Summary 에 남기고 SHA 고정 + moderate 기준을 유지한다."""
+    text = _wf("dependency-review.yml")
+    body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert re.search(r"^on:\s*pull_request$", body, re.M)
+    assert "pull-requests: write" not in body and "comment-summary-in-pr" not in body
+    assert re.search(r"actions/dependency-review-action@[0-9a-f]{40}\s+#\s*v\d", text)
+    assert "fail-on-severity: moderate" in body
+
+
 def _run_changes(tmp_path, script, event_name, files, image=None):
     out_file = tmp_path / "out"
     out_file.write_text("", encoding="utf-8")
@@ -139,6 +149,7 @@ def _run_changes(tmp_path, script, event_name, files, image=None):
         ("pull_request", [".github/workflows/test.yml"], "true", {"nxbt": "false", "encoder": "false", "moonlight-bridge": "false"}),
         ("pull_request", [".github/workflows/docker.yml"], "false", {"nxbt": "true", "encoder": "true", "moonlight-bridge": "true"}),
         ("pull_request", [".github/workflows/actionlint.yml"], "false", {"nxbt": "false", "encoder": "false", "moonlight-bridge": "false"}),
+        ("pull_request", [".github/workflows/dependency-review.yml"], "false", {"nxbt": "false", "encoder": "false", "moonlight-bridge": "false"}),
         ("push", ["docs/usage.md"], "true", {"nxbt": "true", "encoder": "true", "moonlight-bridge": "true"}),
         ("workflow_dispatch", ["docs/usage.md"], "true", {"nxbt": "true", "encoder": "true", "moonlight-bridge": "true"}),
     ],
