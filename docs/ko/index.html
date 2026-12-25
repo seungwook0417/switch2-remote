@@ -168,7 +168,9 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <h2 id="faq">자주 묻는 질문</h2>
 <div class="faq">
 <details><summary>Switch에 뭔가 바뀌나요?</summary><p>아니요. 공식 펌웨어 그대로인 Switch&nbsp;2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다.</p></details>
+<details><summary>계정이나 본체가 제재될 수 있나요?</summary><p>본체 펌웨어와 게임은 바꾸지 않지만, 서버가 블루투스로 닌텐도 컨트롤러를 흉내 내는 방식이고 닌텐도가 승인한 방법이 아닙니다. 닌텐도가 어떻게 판단할지 알 수 없으므로 안전을 보장하지 않으며, 특히 온라인 플레이는 스스로 판단해야 합니다.</p></details>
 <details><summary>어떤 장비가 필요한가요?</summary><p>독이 있는 Switch&nbsp;2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다.</p></details>
+<details><summary>비용은 얼마나 드나요?</summary><p>프로그램은 무료(오픈 소스)입니다. Switch&nbsp;2와 독 외에 새로 사야 할 수 있는 것은 HDMI 캡처카드, 블루투스 어댑터(자리마다 하나), 그리고 이미 가지고 있지 않다면 늘 켜 둘 리눅스 PC입니다.</p></details>
 <details><summary>집 밖에서도 되나요?</summary><p>됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다.</p></details>
 <details><summary>Moonlight 앱으로도 되나요?</summary><p>됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다.</p></details>
 <details><summary>Switch가 없는 친구도 할 수 있나요?</summary><p>됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다.</p></details>
