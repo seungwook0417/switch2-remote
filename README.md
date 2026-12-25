@@ -20,7 +20,7 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC, or from th
 - **Wake the sleeping Switch 2 from the page.** Press [Wake Switch](#wake-the-switch-2) and play, without walking to the console.
 - **The Switch stays in its dock.** Play from another room, or away from home over [Tailscale](#remote-access). Nothing to carry or charge.
 - **No mods.** A stock Switch 2 on official firmware. Nothing is installed on the console.
-- **Just a browser, or the Moonlight app.** The browser needs no install and can be added to the home screen. In our one test on a LAN, Moonlight showed the picture about 55 ms earlier than the browser (median of 22 runs, relative only).
+- **Just a browser, or the Moonlight app.** The browser needs no install and can be added to the home screen. In our one test on a LAN, Moonlight showed the picture about 55 ms earlier than the browser (median of 22 runs, relative comparison on one PC while `wolf` still re-encoded the video).
 - **The controller and screen you already have.** DualSense, Xbox pad, keyboard, or touch, on a phone, tablet, monitor, or TV. HD rumble and phone tilt control work in the browser.
 - **Self-hosted.** No cloud account and no relay server of ours: video goes from your box to your device.
 

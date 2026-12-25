@@ -90,6 +90,7 @@ We opened the page of a running server in Chrome on a PC, emulated the connectio
 | 10 s outage | LTE that drops for 10 seconds | 2.7 / 1.8 s | 33 → 38 / 38 → 35 | 18 / 22 s (of 65 s) | 107 / 105 ms | video back in 4.0 s, input in 0.8 s / video back in 3.9 s, input in 0.8 s |
 | Network change | Wi-Fi, 3 seconds offline, then LTE | 0.6 / 1.8 s | 53 → 40 / 54 → 34 | 6 / 10 s (of 58 s) | 96 / 97 ms | video back in 1.0 s, input in 0.5 s / video back in 1.1 s, input in 0.3 s |
 
+- **50–54 fps on wired:** the server sends 60 fps and WebRTC receives and decodes 60 fps (`framesReceived` and `framesDecoded` in `inbound-rtp`), while the table counts frames composited to the screen (`presentedFrames` from `requestVideoFrameCallback`), where Chrome on the test PC dropped 6–7 decoded frames per second (`droppedVideoFrames`) before display.
 - **A connection that loses packets, or is slower than the preset:** auto quality takes the first step down after 15 to 25 seconds. On a 3 Mbps connection it takes about a minute, step by step, until the first picture.
 - **1 Mbps is too slow for video.** The lowest preset already needs 1.2 Mbps, plus 0.13 Mbps for sound. Turn on **Controller only (video off)** in Settings there.
 - **A long round trip without loss** lowers one step at most. The picture still freezes often, because a lost packet takes a whole round trip to be sent again.

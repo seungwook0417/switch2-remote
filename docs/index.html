@@ -8,6 +8,12 @@
 <meta property="og:title" content="switch2-remote">
 <meta property="og:description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/">
+<meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="switch2-remote: One Switch&nbsp;2, played from anywhere. A docked Switch&nbsp;2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
@@ -39,6 +45,12 @@
 </div>
 <img class="scene" src="images/wiki/hero.svg" width="1280" height="320" fetchpriority="high" alt="A Switch&nbsp;2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone’s on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.">
 </div>
+<div class="wrap demo">
+<figure>
+<a class="figlink" href="media/demo.mp4"><img src="images/demo.webp" width="854" height="480" fetchpriority="low" decoding="async" alt="A 34-second demo: the Switch&nbsp;2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4."></a>
+<figcaption>34-second demo, game art blurred. <a href="media/demo.mp4">Watch it as a sharper MP4</a>.</figcaption>
+</figure>
+</div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
 <h2 id="why">Why switch2-remote</h2>
 <p class="intro">A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.</p>
@@ -61,7 +73,6 @@
 <div><h3>Both together</h3><p>They run next to each other and drive the same Switch&nbsp;2. Use Moonlight on your LAN or Tailscale only, and set an access token: without one, anyone who opens the page can pair a device.</p></div>
 </div>
 <p class="rec"><strong>Recommended setup: iPad + DualSense.</strong> Pair the controller with the iPad, open the page in Safari over HTTPS, and press any button. HOME is Create + Options. <a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/usage.md#ipad--dualsense">Button mapping and limits</a></p>
-<a class="figlink wide" href="media/demo.mp4"><img src="images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="A 34-second demo: the Switch&nbsp;2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4."></a>
 <p class="more"><a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight, step by step</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
@@ -139,7 +150,7 @@
 <div class="cols">
 <div><h3>Video</h3><p>The capture card reads the dock’s HDMI at 1080p60. ffmpeg encodes H.264 with Opus audio on the GPU it finds (Intel or AMD VAAPI, NVIDIA NVENC) or on the CPU with x264, and mediamtx sends it to the browser over WebRTC.</p></div>
 <div><h3>Input</h3><p>The page sends buttons and sticks over a UDP DataChannel, or a WebSocket when UDP is blocked, to nxbt. nxbt is the Switch’s Pro Controller over Bluetooth, and sends rumble back the same way.</p></div>
-<div><p class="big">≈ 10 ms</p><p>Video delay on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are not counted. Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.</p></div>
+<div><p class="big">Network leg ≈&nbsp;10&nbsp;ms</p><p>Video delay from server to decoded frame on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are left out, and end-to-end (glass-to-glass) delay has not been measured yet (<a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/latency.md">how it is measured</a>). Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.</p></div>
 </div>
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">
@@ -158,7 +169,7 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <div class="feat">
 <article><div><h3>Play the way you like</h3><ul><li>On-screen controller with multi-touch, size and opacity settings</li><li>Gamepads in Chrome, Edge, and Safari, including DualSense on iPad</li><li>Keyboard with button remapping for keys and gamepads</li><li>Rumble on gamepads and phones; shake and tilt control</li><li>Move and hide on-screen buttons with Edit Button Layout</li><li>A gamepad’s own gyro in Chrome and Edge (WebHID)</li></ul></div><img src="images/wiki/button-remap.webp" width="1600" height="720" alt="Button remapping screen: a grid of Switch buttons with their current keys" loading="lazy" decoding="async"></article>
 <article><div><h3>A picture that keeps up</h3><ul><li>1080p60 H.264 with Opus audio over WebRTC</li><li>Five quality presets, and auto quality that steps down when packets drop</li><li>Selectable receive buffer and low-latency encoding</li><li>Stats overlay with delay, loss, and bitrate</li><li>On a GPU encoder, quality changes without a pause and auto quality works per device</li><li>Picks Intel or AMD VAAPI, NVIDIA NVENC, or x264 by itself</li><li>Sharpen for a crisper picture at low quality</li></ul></div><img src="images/wiki/fig-auto-quality.svg" width="1200" height="436" alt="When packet loss of 2% or more or a round-trip time of 150 ms or more lasts 15 seconds, auto quality lowers the preset one step. After 60 stable seconds it raises one step, never above the preset you picked. With a GPU encoder each device steps on its own." loading="lazy" decoding="async"></article>
-<article><div><h3>Play together</h3><ul><li>Up to four seats, one Bluetooth adapter each (experimental)</li><li>With an access token: watch links, and seat links for one player</li><li>Links never change settings, and deleting one disconnects everyone on it</li><li>Links can expire after 1 hour, 24 hours, or 7 days</li></ul></div><img src="images/wiki/share-links.webp" width="1600" height="720" alt="Share links · Moonlight screen listing a watch link and a 2P link with copy and delete buttons" loading="lazy" decoding="async"></article>
+<article><div><h3>Play together</h3><ul><li>Up to four seats, one Bluetooth adapter each (experimental)</li><li>With an access token: watch links, and seat links for one player</li><li>Links never change settings, and deleting one disconnects everyone on it</li><li>Seat links block the HOME and Capture Buttons, so a friend cannot close the game or open the console menu</li><li>Links can expire after 1 hour, 24 hours, or 7 days</li></ul></div><img src="images/wiki/share-links.webp" width="1600" height="720" alt="Share links · Moonlight screen listing a watch link and a 2P link with copy and delete buttons" loading="lazy" decoding="async"></article>
 <article><div><h3>Several gamepads</h3><ul><li>Gamepads take 1P, 2P, 3P in the order they connect and keep their seat</li><li>Only the gamepad on a seat rumbles, so you feel your turn</li><li>Two gamepads for 3 or 4 players: each moves to its seat when the turn comes</li><li>Start with a gamepad button in Chrome and Edge, no tap on the screen</li></ul></div><img src="images/wiki/fig-multipad.svg" width="1200" height="470" alt="Three panels. One: gamepads get 1P, 2P and 3P in the order they connect and keep that seat when they reconnect. Two: rumble goes only to the gamepad on that seat, so you feel your turn. Three: Follow the Turn moves an idle gamepad to its seat that rumbles." loading="lazy" decoding="async"></article>
 <article><div><h3>Looks after itself</h3><ul><li>Reconnects by itself after a dropped network or a restart</li><li>Wake Switch button when the console sleeps</li><li>Diagnostics: every part marked OK, Check, or Fail, with delay in ms</li><li>Controller only mode that receives no video</li></ul></div><div class="duo"><img src="images/wiki/wake-button.webp" width="1600" height="720" alt="The page while the Switch&nbsp;2 sleeps, with a Wake Switch button in the middle" loading="lazy" decoding="async"><img src="images/wiki/diagnostics.webp" width="800" height="1720" alt="Diagnostics screen on a phone with every line marked OK" loading="lazy" decoding="async"></div></article>
 <article><div><h3>Or the Moonlight app</h3><ul><li>One line in .env adds a Moonlight host next to the browser</li><li>Pair each device with a 4-digit PIN in Settings → Share links · Moonlight</li><li>Seats follow the controller number and survive a reconnect, with two-motor rumble</li><li>For your LAN or Tailscale only: do not forward its ports</li><li>Button remapping per controller number</li></ul></div><img src="images/wiki/fig-moonlight-pair.svg" width="1200" height="400" alt="Three steps. One: add the server in the Moonlight app, and it shows a 4-digit PIN. Two: in the web app open Settings, Share links · Moonlight, type that PIN into the waiting request and press Pair. Three: Moonlight moves on, the device is in the paired list, and you start the app Switch&nbsp;2." loading="lazy" decoding="async"></article>
@@ -168,7 +179,9 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <h2 id="faq">Questions</h2>
 <div class="faq">
 <details><summary>Does it change anything on the Switch?</summary><p>No. It works with a stock Switch&nbsp;2 on official firmware. The picture comes from the dock’s HDMI output, and the server pairs like any other Bluetooth controller.</p></details>
+<details><summary>Could my account or console be banned?</summary><p>It does not modify the console firmware or games. However, the server emulates a Nintendo controller over Bluetooth and is not authorized by Nintendo. We cannot know how Nintendo may judge this and do not guarantee safety; use your own judgment, especially for online play.</p></details>
 <details><summary>What hardware do I need?</summary><p>A Switch&nbsp;2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64.</p></details>
+<details><summary>How much does it cost?</summary><p>The software is free (open source). Apart from your Switch&nbsp;2 and dock, what you may need to buy is a UVC HDMI capture card, a Bluetooth adapter (one per seat), and an always-on Linux PC if you do not already have one.</p></details>
 <details><summary>Can I play away from home?</summary><p>Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL.</p></details>
 <details><summary>Can I use the Moonlight app?</summary><p>Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Share links · Moonlight. Rumble is two-motor instead of HD rumble, and Moonlight’s own overlay replaces the touch controller.</p></details>
 <details><summary>Can a friend without a Switch play?</summary><p>Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental.</p></details>

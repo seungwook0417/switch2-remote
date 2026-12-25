@@ -43,6 +43,8 @@ h1{font-size:clamp(2.5rem,6.6vw,5.6rem);line-height:1.02;letter-spacing:-.025em;
 .meta{color:var(--mut);margin:20px 0 0;font-size:15px}
 @media (max-width:600px){.scene{width:calc(100% + 2*var(--pad));max-width:none;margin-inline:calc(-1*var(--pad))}}
 .scene{margin-top:clamp(28px,5vw,56px);width:100%;aspect-ratio:1280/320;object-fit:cover;object-position:50% 100%}
+.demo{padding-block:clamp(24px,4vw,44px) clamp(48px,7vw,88px)}
+.demo img{width:100%;aspect-ratio:854/480}
 
 /* sections */
 section{padding-block:var(--sec)}
@@ -91,7 +93,7 @@ figcaption{color:var(--mut);font-size:15px;margin-top:10px;max-width:52ch}
 .how .art{margin-top:clamp(32px,5vw,56px);width:100%;aspect-ratio:1280/540;object-fit:cover;object-position:50% 100%}
 .how .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:32px 48px;margin-top:40px}
 .how p{margin:10px 0 0}
-.big{font-size:clamp(3rem,7vw,5.4rem);font-weight:700;letter-spacing:-.03em;line-height:1;color:var(--vid)}
+.how .big{margin:0;font-size:clamp(1.85rem,1.2rem + 1.8vw,2.35rem);font-weight:700;letter-spacing:-.025em;line-height:1.15;color:var(--vid);font-variant-numeric:tabular-nums;text-wrap:balance}
 
 /* install */
 .steps{list-style:none;padding:0;margin:clamp(40px,6vw,64px) 0 0;display:grid;gap:clamp(48px,7vw,88px)}

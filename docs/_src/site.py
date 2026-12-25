@@ -4,6 +4,7 @@ from pathlib import Path
 
 REPO = Path(sys.argv[1])
 GH = "https://github.com/seungwook0417/switch2-remote"
+SITE = "https://seungwook0417.github.io/switch2-remote/"
 WIKI = GH + "/wiki"
 REL = GH + "/releases/tag/v0.8.0"
 
@@ -72,6 +73,8 @@ T = {
   cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.8.0", REL),
   meta="Open source (MIT) · English and Korean UI · x86-64 or arm64 Linux host with Docker",
   demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
+  demo_cap=("34-second demo, game art blurred.", "Watch it as a sharper MP4"),
+  og_alt="switch2-remote: One Switch 2, played from anywhere. A docked Switch 2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.",
   hero="", scene_alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone's on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.",
   why_h="Why switch2-remote",
   why_p="A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.",
@@ -103,8 +106,8 @@ T = {
   how_alt="Video path: Switch 2 HDMI to a capture card, the encoder container, mediamtx, and WebRTC to the browser. Input path: the browser sends input over a UDP DataChannel or WebSocket to the nxbt container, which reaches the Switch as a Bluetooth controller. Rumble goes the other way.",
   how=[("Video", "The capture card reads the dock's HDMI at 1080p60. ffmpeg encodes H.264 with Opus audio on the GPU it finds (Intel or AMD VAAPI, NVIDIA NVENC) or on the CPU with x264, and mediamtx sends it to the browser over WebRTC."),
        ("Input", "The page sends buttons and sticks over a UDP DataChannel, or a WebSocket when UDP is blocked, to nxbt. nxbt is the Switch's Pro Controller over Bluetooth, and sends rumble back the same way.")],
-  big="≈ 10 ms",
-  big_p="Video delay on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are not counted. Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.",
+  big="Network leg ≈&nbsp;10&nbsp;ms",
+  big_p='Video delay from server to decoded frame on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are left out, and end-to-end (glass-to-glass) delay has not been measured yet (<a href="' + GH + '/blob/main/docs/latency.md">how it is measured</a>). Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.',
   inst_h="Running in four steps",
   inst_intro='Everything below is on one x86-64 or arm64 Linux host with Docker Compose. The <a href="' + WIKI + '/Installation">Installation guide</a> has every detail.',
   steps=[("1. Connect the hardware", "Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel or AMD GPU (VAAPI) or an NVIDIA GPU (NVENC) encodes in hardware; without one, the CPU does.", "", "fig-hardware"),
@@ -117,7 +120,7 @@ T = {
           [("button-remap.webp", 1600, 720, "Button remapping screen: a grid of Switch buttons with their current keys")]),
          ("A picture that keeps up", ["1080p60 H.264 with Opus audio over WebRTC", "Five quality presets, and auto quality that steps down when packets drop", "Selectable receive buffer and low-latency encoding", "Stats overlay with delay, loss, and bitrate", "On a GPU encoder, quality changes without a pause and auto quality works per device", "Picks Intel or AMD VAAPI, NVIDIA NVENC, or x264 by itself", "Sharpen for a crisper picture at low quality"],
           [("FIG:fig-auto-quality", 0, 0, "")]),
-         ("Play together", ["Up to four seats, one Bluetooth adapter each (experimental)", "With an access token: watch links, and seat links for one player", "Links never change settings, and deleting one disconnects everyone on it", "Links can expire after 1 hour, 24 hours, or 7 days"],
+         ("Play together", ["Up to four seats, one Bluetooth adapter each (experimental)", "With an access token: watch links, and seat links for one player", "Links never change settings, and deleting one disconnects everyone on it", "Seat links block the HOME and Capture Buttons, so a friend cannot close the game or open the console menu", "Links can expire after 1 hour, 24 hours, or 7 days"],
           [("share-links.webp", 1600, 720, "Share links · Moonlight screen listing a watch link and a 2P link with copy and delete buttons")]),
          ("Several gamepads", ["Gamepads take 1P, 2P, 3P in the order they connect and keep their seat", "Only the gamepad on a seat rumbles, so you feel your turn", "Two gamepads for 3 or 4 players: each moves to its seat when the turn comes", "Start with a gamepad button in Chrome and Edge, no tap on the screen"],
           [("FIG:fig-multipad", 0, 0, "")]),
@@ -127,7 +130,9 @@ T = {
           [("FIG:fig-moonlight-pair", 0, 0, "")])],
   faq_h="Questions",
   faq=[("Does it change anything on the Switch?", "No. It works with a stock Switch 2 on official firmware. The picture comes from the dock's HDMI output, and the server pairs like any other Bluetooth controller."),
+       ("Could my account or console be banned?", "It does not modify the console firmware or games. However, the server emulates a Nintendo controller over Bluetooth and is not authorized by Nintendo. We cannot know how Nintendo may judge this and do not guarantee safety; use your own judgment, especially for online play."),
        ("What hardware do I need?", "A Switch 2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64."),
+       ("How much does it cost?", "The software is free (open source). Apart from your Switch 2 and dock, what you may need to buy is a UVC HDMI capture card, a Bluetooth adapter (one per seat), and an always-on Linux PC if you do not already have one."),
        ("Can I play away from home?", "Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL."),
        ("Can I use the Moonlight app?", "Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Share links · Moonlight. Rumble is two-motor instead of HD rumble, and Moonlight's own overlay replaces the touch controller."),
        ("Can a friend without a Switch play?", "Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental."),
@@ -149,6 +154,8 @@ T["ko"] = dict(
   cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.8.0 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 또는 arm64 리눅스 호스트",
   demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
+  demo_cap=("34초 데모, 게임 그림은 흐리게 가렸습니다.", "더 선명한 MP4로 보기"),
+  og_alt="switch2-remote: Switch 2 한 대를 어디서나. 독에 꽂힌 Switch 2와 리눅스 호스트가 HDMI·블루투스로 이어지고 폰 브라우저로 WebRTC 영상을 보내는 그림.",
   hero=".ko", scene_alt="독에 꽂힌 Switch 2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.",
   why_h="왜 switch2-remote인가",
   why_p="Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.",
@@ -180,8 +187,8 @@ T["ko"] = dict(
   how_alt="영상 경로: Switch 2 HDMI → 캡처카드 → encoder 컨테이너 → mediamtx → WebRTC로 브라우저. 입력 경로: 브라우저가 UDP DataChannel이나 WebSocket으로 nxbt 컨테이너에 보내고, nxbt가 블루투스 컨트롤러로 Switch에 전합니다. 진동은 반대로 옵니다.",
   how=[("영상", "캡처카드가 독의 HDMI를 1080p60으로 받습니다. ffmpeg가 찾은 GPU(Intel·AMD VAAPI, NVIDIA NVENC)나 CPU(x264)로 H.264와 Opus 소리를 만들고, mediamtx가 WebRTC로 브라우저에 보냅니다."),
        ("입력", "페이지가 버튼과 스틱을 UDP DataChannel로, UDP가 막히면 WebSocket으로 nxbt에 보냅니다. nxbt는 블루투스로 붙은 Switch의 Pro 컨트롤러이고, 진동도 같은 길로 돌려보냅니다.")],
-  big="≈ 10 ms",
-  big_p="유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.",
+  big="네트워크 구간 ≈&nbsp;10&nbsp;ms",
+  big_p='유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 서버~디코드 구간 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 빠져 있고, 화면 끝까지의 전체 지연은 아직 재지 않았습니다(<a href="' + GH + '/blob/main/docs/latency.ko.md">지연 재는 법</a>). 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.',
   inst_h="네 단계면 됩니다",
   inst_intro='모두 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + WIKI + '/Installation-ko">설치 안내</a>에 있습니다.',
   steps=[("1. 장비 연결", "독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel·AMD GPU(VAAPI)나 NVIDIA GPU(NVENC)가 있으면 하드웨어로, 없으면 CPU로 인코딩합니다.", "", "fig-hardware"),
@@ -194,7 +201,7 @@ T["ko"] = dict(
           [("button-remap.ko.webp", 1600, 720, "버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자")]),
          ("끊기지 않는 화면", ["WebRTC로 1080p60 H.264와 Opus 소리", "화질 프리셋 다섯, 패킷이 빠지면 한 단계 내리는 자동 화질", "수신 버퍼 선택과 저지연 인코딩", "지연·손실·비트레이트를 보여 주는 통계 오버레이", "GPU 인코더면 화질을 바꿔도 멈추지 않고, 자동 화질은 기기마다 따로", "Intel·AMD VAAPI, NVIDIA NVENC, x264 중 알아서 선택", "낮은 화질도 또렷하게 보이는 선명하게"],
           [("FIG:fig-auto-quality", 0, 0, "")]),
-         ("같이 하기", ["어댑터 하나에 자리 하나, 최대 네 자리(실험적)", "접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크", "링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다", "링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음"],
+         ("같이 하기", ["어댑터 하나에 자리 하나, 최대 네 자리(실험적)", "접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크", "링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다", "자리 링크로는 HOME과 캡처 버튼을 누를 수 없어, 친구가 게임을 끄거나 본체 메뉴를 열 수 없습니다", "링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음"],
           [("share-links.ko.webp", 1600, 720, "링크 공유 · Moonlight 화면: 관전 링크와 2P 링크, 복사와 지우기 버튼")]),
          ("패드 여러 개", ["패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다", "진동은 그 자리의 패드만 울려 자기 차례를 손으로 압니다", "패드 2개로 3~4명: 차례가 오면 맡은 패드가 그 자리로 넘어갑니다", "Chrome · Edge 에서는 화면을 누르지 않고 패드 버튼으로 시작"],
           [("FIG:fig-multipad", 0, 0, "")]),
@@ -204,7 +211,9 @@ T["ko"] = dict(
           [("FIG:fig-moonlight-pair", 0, 0, "")])],
   faq_h="자주 묻는 질문",
   faq=[("Switch에 뭔가 바뀌나요?", "아니요. 공식 펌웨어 그대로인 Switch 2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다."),
+       ("계정이나 본체가 제재될 수 있나요?", "본체 펌웨어와 게임은 바꾸지 않지만, 서버가 블루투스로 닌텐도 컨트롤러를 흉내 내는 방식이고 닌텐도가 승인한 방법이 아닙니다. 닌텐도가 어떻게 판단할지 알 수 없으므로 안전을 보장하지 않으며, 특히 온라인 플레이는 스스로 판단해야 합니다."),
        ("어떤 장비가 필요한가요?", "독이 있는 Switch 2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다."),
+       ("비용은 얼마나 드나요?", "프로그램은 무료(오픈 소스)입니다. Switch 2와 독 외에 새로 사야 할 수 있는 것은 HDMI 캡처카드, 블루투스 어댑터(자리마다 하나), 그리고 이미 가지고 있지 않다면 늘 켜 둘 리눅스 PC입니다."),
        ("집 밖에서도 되나요?", "됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다."),
        ("Moonlight 앱으로도 되나요?", "됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다."),
        ("Switch가 없는 친구도 할 수 있나요?", "됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다."),
@@ -241,6 +250,12 @@ def page(L):
 <meta property="og:title" content="switch2-remote">
 <meta property="og:description" content="{esc(L["desc"])}">
 <meta property="og:type" content="website">
+<meta property="og:url" content="{SITE}{"ko/" if ko else ""}">
+<meta property="og:image" content="{SITE}images/site/og{L["hero"]}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{esc(L["og_alt"])}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
@@ -270,6 +285,12 @@ def page(L):
 </div>
 <img class="scene" src="{r}images/wiki/hero{L["hero"]}.svg" width="1280" height="320" fetchpriority="high" alt="{esc(L["scene_alt"])}">
 </div>
+<div class="wrap demo">
+<figure>
+<a class="figlink" href="{r}media/demo.mp4"><img src="{r}images/demo.webp" width="854" height="480" fetchpriority="low" decoding="async" alt="{esc(L["demo_alt"])}"></a>
+<figcaption>{L["demo_cap"][0]} <a href="{r}media/demo.mp4">{L["demo_cap"][1]}</a>.</figcaption>
+</figure>
+</div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
 <h2 id="why">{L["why_h"]}</h2>
 <p class="intro">{L["why_p"]}</p>
@@ -287,7 +308,6 @@ def page(L):
         a(f"<div><h3>{h}</h3><p>{p}</p></div>")
     a(f'''</div>
 <p class="rec"><strong>{L["rec"][0]}</strong> {L["rec"][1]} <a href="{L["rec"][3]}">{L["rec"][2]}</a></p>
-<a class="figlink wide" href="{r}media/demo.mp4"><img src="{r}images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="{esc(L["demo_alt"])}"></a>
 <p class="more"><a href="{L["ways_more"][1]}">{L["ways_more"][0]}</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">

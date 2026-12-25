@@ -8,6 +8,12 @@
 <meta property="og:title" content="switch2-remote">
 <meta property="og:description" content="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch&nbsp;2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/ko/">
+<meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.ko.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="switch2-remote: Switch&nbsp;2 한 대를 어디서나. 독에 꽂힌 Switch&nbsp;2와 리눅스 호스트가 HDMI·블루투스로 이어지고 폰 브라우저로 WebRTC 영상을 보내는 그림.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
@@ -39,6 +45,12 @@
 </div>
 <img class="scene" src="../images/wiki/hero.ko.svg" width="1280" height="320" fetchpriority="high" alt="독에 꽂힌 Switch&nbsp;2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.">
 </div>
+<div class="wrap demo">
+<figure>
+<a class="figlink" href="../media/demo.mp4"><img src="../images/demo.webp" width="854" height="480" fetchpriority="low" decoding="async" alt="34초 데모: 브라우저에서 Switch&nbsp;2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다."></a>
+<figcaption>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="../media/demo.mp4">더 선명한 MP4로 보기</a>.</figcaption>
+</figure>
+</div>
 <section class="field why" aria-labelledby="why"><div class="wrap">
 <h2 id="why">왜 switch2-remote인가</h2>
 <p class="intro">Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.</p>
@@ -61,7 +73,6 @@
 <div><h3>둘 다 함께</h3><p>둘은 나란히 돌고 같은 Switch&nbsp;2를 조작합니다. Moonlight는 집 LAN이나 Tailscale에서만 쓰고, 접근 토큰을 설정하세요. 토큰이 없으면 페이지를 여는 누구나 기기를 페어링할 수 있습니다.</p></div>
 </div>
 <p class="rec"><strong>추천 구성: iPad + DualSense.</strong> 컨트롤러를 iPad에 페어링하고, Safari에서 HTTPS 주소로 페이지를 연 뒤, 아무 버튼이나 누릅니다. HOME은 Create + Options입니다. <a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/usage.ko.md#ipad--dualsense">버튼 대응과 한계</a></p>
-<a class="figlink wide" href="../media/demo.mp4"><img src="../images/demo.webp" width="854" height="480" loading="lazy" decoding="async" alt="34초 데모: 브라우저에서 Switch&nbsp;2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다."></a>
 <p class="more"><a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight 단계별 안내</a></p>
 </div></section>
 <section aria-labelledby="screens"><div class="wrap">
@@ -139,7 +150,7 @@
 <div class="cols">
 <div><h3>영상</h3><p>캡처카드가 독의 HDMI를 1080p60으로 받습니다. ffmpeg가 찾은 GPU(Intel·AMD VAAPI, NVIDIA NVENC)나 CPU(x264)로 H.264와 Opus 소리를 만들고, mediamtx가 WebRTC로 브라우저에 보냅니다.</p></div>
 <div><h3>입력</h3><p>페이지가 버튼과 스틱을 UDP DataChannel로, UDP가 막히면 WebSocket으로 nxbt에 보냅니다. nxbt는 블루투스로 붙은 Switch의 Pro 컨트롤러이고, 진동도 같은 길로 돌려보냅니다.</p></div>
-<div><p class="big">≈ 10 ms</p><p>유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
+<div><p class="big">네트워크 구간 ≈&nbsp;10&nbsp;ms</p><p>유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 서버~디코드 구간 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 빠져 있고, 화면 끝까지의 전체 지연은 아직 재지 않았습니다(<a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/latency.ko.md">지연 재는 법</a>). 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
 </div>
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">
@@ -158,7 +169,7 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <div class="feat">
 <article><div><h3>원하는 방식으로</h3><ul><li>멀티 터치 화면 컨트롤러, 크기·투명도 조절</li><li>Chrome·Edge·Safari의 패드, iPad의 DualSense 포함</li><li>키보드, 그리고 키·패드 버튼 재지정</li><li>패드와 폰 진동, 흔들기와 기울여 조작</li><li>버튼 배치 편집으로 화면 버튼을 옮기고 숨기기</li><li>Chrome·Edge에서 패드 자체 자이로(WebHID)</li></ul></div><img src="../images/wiki/button-remap.ko.webp" width="1600" height="720" alt="버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자" loading="lazy" decoding="async"></article>
 <article><div><h3>끊기지 않는 화면</h3><ul><li>WebRTC로 1080p60 H.264와 Opus 소리</li><li>화질 프리셋 다섯, 패킷이 빠지면 한 단계 내리는 자동 화질</li><li>수신 버퍼 선택과 저지연 인코딩</li><li>지연·손실·비트레이트를 보여 주는 통계 오버레이</li><li>GPU 인코더면 화질을 바꿔도 멈추지 않고, 자동 화질은 기기마다 따로</li><li>Intel·AMD VAAPI, NVIDIA NVENC, x264 중 알아서 선택</li><li>낮은 화질도 또렷하게 보이는 선명하게</li></ul></div><img src="../images/wiki/fig-auto-quality.ko.svg" width="1200" height="436" alt="패킷 손실 2% 이상이나 왕복 시간 150 ms 이상이 15초 이어지면 자동 화질이 프리셋을 한 단계 낮춥니다. 60초 동안 안정되면 한 단계 올리되, 고른 프리셋보다 높이지는 않습니다. GPU 인코더에서는 기기마다 따로 움직입니다." loading="lazy" decoding="async"></article>
-<article><div><h3>같이 하기</h3><ul><li>어댑터 하나에 자리 하나, 최대 네 자리(실험적)</li><li>접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크</li><li>링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다</li><li>링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음</li></ul></div><img src="../images/wiki/share-links.ko.webp" width="1600" height="720" alt="링크 공유 · Moonlight 화면: 관전 링크와 2P 링크, 복사와 지우기 버튼" loading="lazy" decoding="async"></article>
+<article><div><h3>같이 하기</h3><ul><li>어댑터 하나에 자리 하나, 최대 네 자리(실험적)</li><li>접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크</li><li>링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다</li><li>자리 링크로는 HOME과 캡처 버튼을 누를 수 없어, 친구가 게임을 끄거나 본체 메뉴를 열 수 없습니다</li><li>링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음</li></ul></div><img src="../images/wiki/share-links.ko.webp" width="1600" height="720" alt="링크 공유 · Moonlight 화면: 관전 링크와 2P 링크, 복사와 지우기 버튼" loading="lazy" decoding="async"></article>
 <article><div><h3>패드 여러 개</h3><ul><li>패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다</li><li>진동은 그 자리의 패드만 울려 자기 차례를 손으로 압니다</li><li>패드 2개로 3~4명: 차례가 오면 맡은 패드가 그 자리로 넘어갑니다</li><li>Chrome · Edge 에서는 화면을 누르지 않고 패드 버튼으로 시작</li></ul></div><img src="../images/wiki/fig-multipad.ko.svg" width="1200" height="470" alt="세 칸입니다. 하나: 패드는 붙는 순서대로 1P, 2P, 3P 를 받고 다시 연결해도 그 자리로 돌아옵니다. 둘: 진동은 그 자리의 패드만 울려서 자기 차례를 알 수 있습니다. 셋: 차례 따라가기는 쉬고 있는 패드를 맡은 자리 가운데 울리는 자리로 옮깁니다." loading="lazy" decoding="async"></article>
 <article><div><h3>알아서 챙기는 것</h3><ul><li>네트워크가 끊기거나 다시 시작해도 알아서 다시 연결</li><li>본체가 절전 중이면 스위치 깨우기 버튼</li><li>진단: 부분마다 정상·주의·문제, 지연은 ms로</li><li>영상을 받지 않고 패드로만 쓰는 모드</li></ul></div><div class="duo"><img src="../images/wiki/wake-button.ko.webp" width="1600" height="720" alt="Switch&nbsp;2가 절전 중일 때 가운데에 스위치 깨우기 버튼이 있는 화면" loading="lazy" decoding="async"><img src="../images/wiki/diagnostics.ko.webp" width="800" height="1720" alt="모든 줄이 정상인 폰의 진단 화면" loading="lazy" decoding="async"></div></article>
 <article><div><h3>또는 Moonlight 앱으로</h3><ul><li>.env 한 줄이면 브라우저 옆에 Moonlight 호스트가 함께 뜹니다</li><li>설정 → 링크 공유 · Moonlight에서 기기마다 PIN 4자리로 페어링</li><li>자리는 컨트롤러 번호를 따르고 다시 연결해도 그대로, 진동은 모터 2개로</li><li>집 LAN이나 Tailscale에서만: 포트를 포트포워딩하지 마세요</li><li>컨트롤러 번호별 버튼 재지정</li></ul></div><img src="../images/wiki/fig-moonlight-pair.ko.svg" width="1200" height="400" alt="세 단계. 하나: Moonlight 앱에서 서버를 추가하면 PIN 4자리가 나옵니다. 둘: 웹 앱의 설정 → 링크 공유 · Moonlight에서 기다리는 요청에 그 PIN을 넣고 페어링을 누릅니다. 셋: Moonlight 화면이 넘어가고 기기가 페어링 목록에 들어가면, 앱 Switch&nbsp;2를 시작합니다." loading="lazy" decoding="async"></article>
@@ -168,7 +179,9 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <h2 id="faq">자주 묻는 질문</h2>
 <div class="faq">
 <details><summary>Switch에 뭔가 바뀌나요?</summary><p>아니요. 공식 펌웨어 그대로인 Switch&nbsp;2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다.</p></details>
+<details><summary>계정이나 본체가 제재될 수 있나요?</summary><p>본체 펌웨어와 게임은 바꾸지 않지만, 서버가 블루투스로 닌텐도 컨트롤러를 흉내 내는 방식이고 닌텐도가 승인한 방법이 아닙니다. 닌텐도가 어떻게 판단할지 알 수 없으므로 안전을 보장하지 않으며, 특히 온라인 플레이는 스스로 판단해야 합니다.</p></details>
 <details><summary>어떤 장비가 필요한가요?</summary><p>독이 있는 Switch&nbsp;2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다.</p></details>
+<details><summary>비용은 얼마나 드나요?</summary><p>프로그램은 무료(오픈 소스)입니다. Switch&nbsp;2와 독 외에 새로 사야 할 수 있는 것은 HDMI 캡처카드, 블루투스 어댑터(자리마다 하나), 그리고 이미 가지고 있지 않다면 늘 켜 둘 리눅스 PC입니다.</p></details>
 <details><summary>집 밖에서도 되나요?</summary><p>됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다.</p></details>
 <details><summary>Moonlight 앱으로도 되나요?</summary><p>됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다.</p></details>
 <details><summary>Switch가 없는 친구도 할 수 있나요?</summary><p>됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다.</p></details>
