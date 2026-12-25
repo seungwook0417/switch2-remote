@@ -4,6 +4,7 @@ from pathlib import Path
 
 REPO = Path(sys.argv[1])
 GH = "https://github.com/seungwook0417/switch2-remote"
+SITE = "https://seungwook0417.github.io/switch2-remote/"
 WIKI = GH + "/wiki"
 REL = GH + "/releases/tag/v0.8.0"
 
@@ -73,6 +74,7 @@ T = {
   meta="Open source (MIT) · English and Korean UI · x86-64 or arm64 Linux host with Docker",
   demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
   demo_cap=("34-second demo, game art blurred.", "Watch it as a sharper MP4"),
+  og_alt="switch2-remote: One Switch 2, played from anywhere. A docked Switch 2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.",
   hero="", scene_alt="A Switch 2 in its dock sends HDMI to a small Linux box, which streams WebRTC video to a phone. Pressing A on the phone's on-screen controller goes back over Bluetooth to the Switch, and the game on the phone reacts.",
   why_h="Why switch2-remote",
   why_p="A Switch is a handheld, but there is only one of it. Docked at home, it can be played from any room, by a friend in another city, on the screen and controller each person already has.",
@@ -153,6 +155,7 @@ T["ko"] = dict(
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 또는 arm64 리눅스 호스트",
   demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
   demo_cap=("34초 데모, 게임 그림은 흐리게 가렸습니다.", "더 선명한 MP4로 보기"),
+  og_alt="switch2-remote: Switch 2 한 대를 어디서나. 독에 꽂힌 Switch 2와 리눅스 호스트가 HDMI·블루투스로 이어지고 폰 브라우저로 WebRTC 영상을 보내는 그림.",
   hero=".ko", scene_alt="독에 꽂힌 Switch 2가 HDMI를 작은 리눅스 박스로 보내고, 박스가 WebRTC 영상을 폰으로 보냅니다. 폰의 화면 컨트롤러에서 A를 누르면 블루투스로 Switch에 전해지고 폰 속 게임이 반응합니다.",
   why_h="왜 switch2-remote인가",
   why_p="Switch는 휴대용 기기지만 한 대뿐입니다. 집의 독에 두면 어느 방에서든, 다른 도시의 친구도, 각자 쓰던 화면과 컨트롤러로 플레이할 수 있습니다.",
@@ -247,6 +250,12 @@ def page(L):
 <meta property="og:title" content="switch2-remote">
 <meta property="og:description" content="{esc(L["desc"])}">
 <meta property="og:type" content="website">
+<meta property="og:url" content="{SITE}{"ko/" if ko else ""}">
+<meta property="og:image" content="{SITE}images/site/og{L["hero"]}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{esc(L["og_alt"])}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
