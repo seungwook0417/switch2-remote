@@ -43,6 +43,8 @@ h1{font-size:clamp(2.5rem,6.6vw,5.6rem);line-height:1.02;letter-spacing:-.025em;
 .meta{color:var(--mut);margin:20px 0 0;font-size:15px}
 @media (max-width:600px){.scene{width:calc(100% + 2*var(--pad));max-width:none;margin-inline:calc(-1*var(--pad))}}
 .scene{margin-top:clamp(28px,5vw,56px);width:100%;aspect-ratio:1280/320;object-fit:cover;object-position:50% 100%}
+.demo{padding-block:clamp(24px,4vw,44px) clamp(48px,7vw,88px)}
+.demo img{width:100%;aspect-ratio:854/480}
 
 /* sections */
 section{padding-block:var(--sec)}
