@@ -139,7 +139,7 @@
 <div class="cols">
 <div><h3>영상</h3><p>캡처카드가 독의 HDMI를 1080p60으로 받습니다. ffmpeg가 찾은 GPU(Intel·AMD VAAPI, NVIDIA NVENC)나 CPU(x264)로 H.264와 Opus 소리를 만들고, mediamtx가 WebRTC로 브라우저에 보냅니다.</p></div>
 <div><h3>입력</h3><p>페이지가 버튼과 스틱을 UDP DataChannel로, UDP가 막히면 WebSocket으로 nxbt에 보냅니다. nxbt는 블루투스로 붙은 Switch의 Pro 컨트롤러이고, 진동도 같은 길로 돌려보냅니다.</p></div>
-<div><p class="big">≈ 10 ms</p><p>유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 들어가지 않습니다. 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
+<div><p class="big">네트워크 구간 ≈&nbsp;10&nbsp;ms</p><p>유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 서버~디코드 구간 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 빠져 있고, 화면 끝까지의 전체 지연은 아직 재지 않았습니다(<a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/latency.ko.md">지연 재는 법</a>). 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.</p></div>
 </div>
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">

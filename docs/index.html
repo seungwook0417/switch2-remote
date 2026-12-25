@@ -139,7 +139,7 @@
 <div class="cols">
 <div><h3>Video</h3><p>The capture card reads the dock’s HDMI at 1080p60. ffmpeg encodes H.264 with Opus audio on the GPU it finds (Intel or AMD VAAPI, NVIDIA NVENC) or on the CPU with x264, and mediamtx sends it to the browser over WebRTC.</p></div>
 <div><h3>Input</h3><p>The page sends buttons and sticks over a UDP DataChannel, or a WebSocket when UDP is blocked, to nxbt. nxbt is the Switch’s Pro Controller over Bluetooth, and sends rumble back the same way.</p></div>
-<div><p class="big">≈ 10 ms</p><p>Video delay on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are not counted. Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.</p></div>
+<div><p class="big">Network leg ≈&nbsp;10&nbsp;ms</p><p>Video delay from server to decoded frame on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are left out, and end-to-end (glass-to-glass) delay has not been measured yet (<a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/latency.md">how it is measured</a>). Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.</p></div>
 </div>
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">
