@@ -265,7 +265,7 @@ def test_devices_that_join_at_the_same_moment_end_up_on_different_seats(browser,
 def test_seat_link_cannot_leave_its_seat_or_reach_admin(browser, srv):
     admin = _device(browser, srv)
     admin.evaluate("ws.send(JSON.stringify({ link_add: 1 })); ws.send(JSON.stringify({ link_add: 'watch' }))")
-    admin.wait_for_function("document.querySelectorAll('#linkList [data-k], #linkList li').length >= 2")
+    admin.wait_for_function("document.querySelectorAll('#linkList li').length >= 2")
     seat_k = next(ln["k"] for ln in srv.links() if ln["role"] == "seat")
     watch_k = next(ln["k"] for ln in srv.links() if ln["role"] == "watch")
     # 관리자로 쓰던 때의 기억(두 패드 모두 2P)이 남은 브라우저

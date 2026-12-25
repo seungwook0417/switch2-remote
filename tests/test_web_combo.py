@@ -138,7 +138,7 @@ def test_other_chords_with_select_are_kept(browser, srv):
 def test_seat_link_has_no_shortcut_and_no_delay(browser, srv):
     admin = _device(browser, srv)
     admin.evaluate("ws.send(JSON.stringify({ link_add: 1 }))")
-    admin.wait_for_function("document.querySelectorAll('#linkList [data-k], #linkList li').length >= 1")
+    admin.wait_for_function("document.querySelectorAll('#linkList li').length >= 1")
     guest = _device(browser, srv, k=srv.links()[0]["k"], pads=(0,))
     _play(guest, 0, [SEL], ms=150)
     assert srv.presses() == [[1, "MINUS"]]
