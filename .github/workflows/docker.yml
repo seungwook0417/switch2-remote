@@ -1,36 +1,66 @@
 name: docker
-# PR: 빌드만 해서 Dockerfile 이 깨지지 않았는지 확인. 태그 v*: ghcr.io 에 0.8.0 · 0.8 · latest 로 올림
+# PR: 바뀐 서비스만 linux/amd64 로 빠르게 검증. main 푸시: 캐시 워밍(멀티아키텍처). 태그 v*: ghcr.io 에 0.8.0 · 0.8 · latest 로 올림
+# 필수 체크 context 이름(build (nxbt) 등) 유지를 위해 on.pull_request.paths 를 쓰지 않고 잡 안에서 바뀐 경로를 판별한다
 on:
   pull_request:
   push:
+    branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
-  packages: write
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true   # 같은 PR 의 이전 실행만 취소 (태그 push 는 태그마다 따로)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # 같은 PR 의 이전 실행만 취소 (main · 태그 push 는 따로)
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write   # 태그 v* 푸시 시 GHCR 이미지 푸시 (포크 PR 은 읽기 전용으로 축소됨)
     strategy:
       fail-fast: false   # 한 이미지의 일시적 실패가 다른 이미지 빌드를 취소하지 않게
       matrix:
         image: [nxbt, encoder, moonlight-bridge]
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4   # arm64 는 에뮬레이션으로 빌드
-      - uses: docker/setup-buildx-action@v4
-      - if: github.event_name == 'push'
-        uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
+      - id: changes
+        name: 바뀐 경로 확인
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          build=true
+          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            build=false
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                "$IMAGE"/*|.github/workflows/docker.yml|compose.yml|compose.image.yml) build=true ;;
+              esac
+            done <<EOF
+          $(git diff --name-only HEAD^1 HEAD)
+          EOF
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - if: steps.changes.outputs.build == 'true' && github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0   # arm64 는 에뮬레이션으로 빌드 (main · 태그에서만)
+      - if: steps.changes.outputs.build == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.changes.outputs.build == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # org.opencontainers.image.source 등 OCI 라벨도 여기서 붙어 패키지가 저장소에 연결됨
-      - id: meta
-        uses: docker/metadata-action@v6
+      - if: steps.changes.outputs.build == 'true'
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
           tags: |
@@ -38,26 +68,28 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           # 저장소는 MIT, nxbt/hd_rumble.py 만 GPL-2.0-only (nxbt 이미지에 들어감)
           labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
+      # encoder 는 RUN 레이어가 없어 GHA 캐시가 역효과: PR 에서는 단일 amd64 빌드로 probe 만 실행해 중복 빌드를 없앤다
       # GPU 가 없는 러너: VAAPI · NVENC 시험 인코딩이 실패하고 x264 로 넘어가는지 실제 이미지로 확인 (올리기 전에)
-      - if: matrix.image == 'encoder'
-        uses: docker/build-push-action@v7
+      - if: steps.changes.outputs.build == 'true' && matrix.image == 'encoder'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./encoder
+          platforms: linux/amd64
           load: true
           tags: encoder:ci
-          cache-from: type=gha,scope=encoder
-      - if: matrix.image == 'encoder'
+      - if: steps.changes.outputs.build == 'true' && matrix.image == 'encoder'
         run: |
           docker run --rm encoder:ci probe | tee /dev/stderr | grep -qx 'encoder: backend x264 (ENCODER=auto)'
           # 모든 화질을 함께 인코딩하는 시험 (x264 는 기본이 꺼짐이라 켜서 확인)
           docker run --rm -e LADDER=on encoder:ci probe | tee /dev/stderr | grep -q '^encoder: all presets at once'
       # arm64 에서 인코더는 x264 로 동작 (Wolf 이미지는 amd64 만 있어 Moonlight 프로필은 amd64 전용)
-      - uses: docker/build-push-action@v7
+      - if: steps.changes.outputs.build == 'true' && (github.event_name != 'pull_request' || matrix.image != 'encoder')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./${{ matrix.image }}
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' }}
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          cache-from: ${{ matrix.image != 'encoder' && format('type=gha,scope={0}', matrix.image) || '' }}
+          cache-to: ${{ matrix.image != 'encoder' && format('type=gha,mode=max,scope={0}', matrix.image) || '' }}

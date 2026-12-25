@@ -1,31 +1,68 @@
 name: test
+# 필수 체크 context 이름(test) 유지를 위해 on.pull_request.paths 를 쓰지 않고 잡 안에서 바뀐 경로를 판별한다
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true   # 같은 PR 의 이전 실행만 취소 (push 는 sha 마다 따로)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # 같은 PR 의 이전 실행만 취소
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
+      - id: changes
+        name: 바뀐 경로 확인
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            code=false
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                .github/workflows/test.yml) code=true ;;
+                docs/*|README.md|README.ko.md|CONTRIBUTING.md|LICENSE|.gitignore|.gitattributes|.github/*) ;;
+                *) code=true ;;
+              esac
+            done <<EOF
+          $(git diff --name-only HEAD^1 HEAD)
+          EOF
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: 문법 및 문서 · 사이트 생성 일관성 검사
+        run: |
+          for f in nxbt/web/*.js docs/assets/*.js; do node --check "$f"; done
+          for f in encoder/run.sh nxbt/entrypoint.sh nxbt/check.sh nxbt/systemctl; do sh -n "$f"; done
+          python3 -m py_compile nxbt/*.py moonlight-bridge/*.py docs/_src/*.py docs/images/wiki/_src/*.py tests/*.py
+          python3 docs/images/wiki/_src/figures.py
+          python3 docs/_src/site.py .
+          git diff --exit-code -- docs/index.html docs/ko/index.html docs/images/wiki/
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"   # nxbt 컨테이너와 같은 버전
-      - name: 문법 검사 (JS · 셸)
+          cache: pip
+          cache-dependency-path: |
+            nxbt/requirements.txt
+            .github/workflows/test.yml
+      - if: steps.changes.outputs.code == 'true'
+        name: 테스트 도구 설치
         run: |
-          for f in nxbt/web/*.js; do node --check "$f"; done
-          for f in encoder/run.sh nxbt/entrypoint.sh nxbt/check.sh; do sh -n "$f"; done
-      - name: 테스트 도구 설치
-        run: |
-          pip install pytest playwright aiohttp==3.14.5   # aiohttp: nxbt/requirements.txt 와 같은 버전
+          pip install pytest pytest-xdist playwright aiohttp==3.14.5   # aiohttp: nxbt/requirements.txt 와 같은 버전
           pip install --no-deps nxbt==0.1.4   # nxbt 패치 FD 누수 테스트용 (Dockerfile 과 같은 버전, 의존성 없이)
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg   # x264 프리셋을 실제로 인코딩해 봄
-          playwright install --with-deps chromium
-      # 서버 테스트는 가짜 nxbt 로, 웹 UI 테스트는 Chromium 으로, 여러 기기 테스트는 둘을 붙여서 돈다
-      - run: python -m pytest tests -q
+          # headless 전용 테스트라 전체 Chrome 대신 headless shell 만 받아 apt-get update 도 한 번만 돈다
+          playwright install --with-deps --only-shell chromium
+          sudo apt-get install -y --no-install-recommends ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)   # x264 프리셋을 실제로 인코딩해 봄
+      # 서버 테스트는 가짜 nxbt 로, 웹 UI 테스트는 Chromium 으로, 여러 기기 테스트는 둘을 붙여서 병렬 실행한다
+      - if: steps.changes.outputs.code == 'true'
+        run: python -m pytest tests -n auto --dist worksteal -q
