@@ -33,7 +33,7 @@ p50 is the usual value. p95 is the value that the worst 5% of the seconds go abo
 | Segment | What it measures | When it is high, look at |
 |---|---|---|
 | **RTT** | Round trip of the video connection (`currentRoundTripTime` of the selected candidate pair) | The network between your device and the server: Wi-Fi signal, cellular, a VPN, or a relay. Diagnostics shows the ICE server type |
-| **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high, set **Receive buffer** to `40 ms` |
+| **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high but no packets are lost, set **Receive buffer** to `40 ms`. When packets are lost, `Auto` is better |
 | **Buffer** | Time frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount`) | It follows jitter and the **Receive buffer** target. Far above the target means the network is uneven. Check that **Keep sound and video in sync** is off |
 | **Decode** | Time to decode one frame (`totalDecodeTime / framesDecoded`) | Your device. Pick a lower quality preset and close other apps. Line 1 of the overlay names the decoder in use |
 | **Input RTT** | Round trip of a ping over the input path (the whole round trip, not half) | The same network as RTT. If it is far above RTT, line 5 probably shows `WS`: UDP is blocked and input goes over WebSocket |
