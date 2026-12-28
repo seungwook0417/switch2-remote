@@ -2,7 +2,16 @@
 
 ## Unreleased
 
+### Changed
+- An automatic seat is now one that the Switch has connected, if such a seat is free. This goes for the first seat of a gamepad, and for the keyboard or the on-screen controller when you start using it. Before, they took the first free seat even when it was not connected. A seat you picked, or one the gamepad remembers, stays as it is
+- Settings stay open after you change the controller type, so you can go on with the next seat
+
 ### Fixed
+- Follow the Turn no longer mistakes the rumble of a seat that has just connected for a turn. The Switch buzzes such a seat once, and when the server was busy the buzz could look long enough to pull an idle gamepad there. Rumble on a seat now counts from 5 seconds after it connects
+- On a phone held upright, the **!** button no longer slides out of the seat bar while another device is playing. The bar now says **Others** instead of **Other devices (1)**. The number of devices is still in Settings, and screen readers read it on the bar
+- **Assign seats** and the window that a tap on the bar opens now say when another device takes a seat you are assigning, and leave that seat out. Before, it was saved for both without a word. To share a seat on purpose, tap it again
+- Giving a gamepad one more seat on screen no longer saves the seats it had only learned with the shortcut
+- When the server comes back with fewer seats because an adapter is unplugged, only the gamepads on the missing seats move. Before, the others went back to the first of their seats
 - `nxbt` uses much less CPU: in our tests 12% of one CPU core instead of 66% with four seats waiting for a sleeping Switch, and 31% instead of 94% with one seat playing. The server reads each seat's state hundreds of times a second, and every read opened three new internal connections. Now it keeps one open
 - The published `encoder` image gives video again. The 0.7.1 and 0.8.0 images gave none: ffmpeg 9.1 in them refuses an option that the encoder uses for the capture card (`-thread_queue_size`), so `ffmpeg` stopped at once and was started again every 2 seconds. The images up to 0.7.0 contain ffmpeg 9.0.2 and are not affected. An image you built yourself has the same problem if Docker downloaded the ffmpeg base image on or after 2026-12-22. The image now stays on ffmpeg 9.0.2, and a new one is published only if its ffmpeg accepts the capture options
 - `encoder` uses much less CPU with VAAPI (Intel and AMD GPUs): 22% of one CPU core instead of 60% in our test on an Intel UHD 630 with a 30 fps picture. With a 60 fps picture, as a real capture card sends it, it now uses 38%. Each of the five quality presets copied the same picture to the GPU. Now it is copied once and shared. Resolutions, bitrates, keyframes, and sound stay the same. NVIDIA, x264, and `LADDER=off` work as before

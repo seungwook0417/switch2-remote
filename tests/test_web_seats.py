@@ -109,9 +109,26 @@ def test_first_pad_skips_seats_other_devices_hold(browser, base):
     ctx.close()
 
 
-def _slots(*taken, n=4):
-    """자리 n 개, 그중 taken 은 다른 기기가 씀."""
-    return {"slots": [TAKEN if s in taken else SLOT for s in range(n)], "state": "connected"}
+def _slots(*taken, n=4, off=()):
+    """자리 n 개, 그중 taken 은 다른 기기가 쓰고 off 는 스위치에 붙어 있지 않음."""
+    return {"slots": [{**(TAKEN if s in taken else SLOT), **({"state": "connecting"} if s in off else {})} for s in range(n)], "state": "connected"}
+
+
+def test_automatic_seat_is_one_the_switch_has(browser, base):
+    """패드가 처음 받는 자리는 스위치에 붙어 있는 빈 자리부터. 기억한 자리는 안 붙어 있어도 그대로, 붙어 있는 자리가 없으면 앞자리부터."""
+    ctx, page = _page(browser, base)
+    page.wait_for_timeout(100)
+
+    def join(st, pads=(0, 1, 2), forget=True):
+        page.evaluate("(forget) => { for (const i of [...window.__live]) window.__unplug(i); if (forget) localStorage.clear(); }", forget)
+        page.evaluate(STATUS, st)
+        return page.evaluate("(pads) => { pads.forEach(window.__plug); return getPads().map((g) => getSourceSlot(gpKey(g))); }", pads)
+
+    assert join(_slots(off=(0, 2))) == [1, 3, 0]
+    assert join(_slots(off=(0,)), forget=False) == [1, 3, 0]  # 기억한 1P 가 끊겨 있어도 옮기지 않음
+    assert join(_slots(1, off=(0, 2))) == [3, 0, 2]  # 붙어 있어도 다른 기기가 쓰면 지나침
+    assert join(_slots(off=range(4))) == [0, 1, 2]  # 스위치가 자는 중
+    ctx.close()
 
 
 def test_automatic_seat_shared_by_accident_is_given_up_once(browser, base):
@@ -222,6 +239,28 @@ def test_seat_button_shows_the_number_the_switch_gave(browser, base, lang, text)
     ctx.close()
 
 
+@pytest.mark.parametrize("font", ["Arial, 'Liberation Sans'", "Verdana, 'DejaVu Sans'"], ids=["normal", "wide"])
+@pytest.mark.parametrize("lang, others", [("ko-KR", "다른 기기"), ("en-US", "Others")])
+def test_seat_bar_keeps_its_help_button_when_others_play(browser, base, lang, others, font):
+    """폰에서 네 자리를 모두 다른 기기가 써도 자리 버튼과 ! 버튼이 바 안에 들어감. 화면 낭독기에는 몇 대인지까지."""
+    ctx, page = _page(browser, base, lang=lang)
+    page.add_style_tag(content=f"* {{ font-family: {font}, sans-serif !important; }}")
+    page.wait_for_timeout(100)
+    seats = [{**TAKEN, "mode": "joycon_l", "player": 4 - i} for i in range(4)]  # 가장 긴 글자: 조이콘 · 게임이 준 번호
+    for size, states in (((360, 640), 3), ((667, 375), 2), ((844, 390), 3)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        for slots in ([SLOT, TAKEN, SLOT, SLOT], [TAKEN] * 4, seats)[:states]:
+            page.evaluate(STATUS, {"slots": slots, "state": "connected"})
+            out = page.evaluate("""() => { const bar = seatBar.getBoundingClientRect();
+              return [...seatBar.querySelectorAll('button, .seat-btn > :not([hidden], .visually-hidden)')].filter((e) => { const r = e.getBoundingClientRect(), b = e.closest('button').getBoundingClientRect();
+                return r.left < Math.max(bar.left, b.left) || r.right > Math.min(bar.right, b.right); }).map((e) => e.id || e.innerText); }""")
+            assert out == [] and page.evaluate("seatBar.scrollWidth - seatBar.clientWidth") == 0, (size, out)
+    assert page.locator(".seat-others").all_inner_texts() == [others] * 4
+    full = page.evaluate("t('seatOtherDevices', { n: 1 })")
+    assert page.locator("#seatBar").get_by_role("button", name=full).count() == 4
+    ctx.close()
+
+
 def test_turn_follow_moves_an_idle_pad_to_the_rumbling_seat(browser, base):
     ctx, page = _page(browser, base, FOLLOW)
     page.wait_for_timeout(100)
@@ -293,6 +332,42 @@ def test_turn_follow_with_two_pads_stays_inside_the_seats_each_one_plays(browser
     assert replay() == [[[0, 1]], []]
     page.evaluate("window.__unplug(1); setSourceSlot(gpKey(getPads()[0]), 0)")  # 패드가 하나만 남으면 혼자 모든 자리를 함
     assert replay() == [[[0, 2], [0, 1]], [[0, 3], [0, 2]]]
+    ctx.close()
+
+
+# 3P 가 다시 붙음. 서버는 상태를 1초마다, 진동은 바로 보냄: 페이지는 3P 가 붙은 것을 3000ms 에 앎. 반환값: 차례 따라가기가 옮긴 [패드, 자리]
+JOIN = """(rumble) => {
+  const keys = getPads().map(gpKey), up = slotsInfo, off = up.map((s, i) => (i === 2 ? { ...s, state: 'connecting' } : s)), moves = [];
+  let t = 0;
+  performance.now = () => t;
+  keys.forEach((k, i) => setSourceSlot(k, i));
+  turnRumbles.clear();
+  seatUsedAt.clear();
+  for (; t < 14000; t += 10) {
+    if (t % 1000 === 0) applySlotsInfo(t < 3000 ? off : up);
+    for (const [at, s, v, ms] of rumble) if (t === at || t === at + ms) handleRumbleMessage({ rumble: [t === at ? v : 0, 0], s });
+      else if (t > at && t < at + ms && (t - at) % 60 === 0) handleRumbleMessage({ rumble: [v, 0], s });
+    const was = keys.map(getSourceSlot);
+    followTurn(getPads(), t);
+    keys.forEach((k, i) => { if (getSourceSlot(k) !== was[i]) moves.push([i, getSourceSlot(k)]); });
+  }
+  delete performance.now;
+  return moves;
+}"""
+
+
+def test_rumble_while_a_seat_connects_is_not_a_turn(browser, base):
+    """스위치는 붙은 자리를 등록하며 한 번 세게 떪(0.1초 안팎). 서버가 바빠 멈춤이 늦게 오면 차례만큼 길어 보임.
+    태블릿 한 대의 패드 둘이 1P · 3P 와 2P · 4P 를 맡고 쉬는 중."""
+    ctx, page = _page(browser, base, FOLLOW)
+    page.wait_for_timeout(100)
+    page.evaluate(STATUS, _slots())
+    page.evaluate("window.__plug(0); window.__plug(1); getPads().forEach((g, i) => setOwnSeats(gpKey(g), [i, i + 2], true))")
+    for at in (2700, 3300, 5600):  # 상태 메시지보다 먼저, 바로 뒤, 몇 초 뒤
+        assert page.evaluate(JOIN, [[at, 2, 1, 350]]) == [], at
+    turn = [.1, 400]
+    assert page.evaluate(JOIN, [[3300, 2, 1, 350], [9000, 2, *turn], [11000, 3, *turn]]) == [[0, 2], [1, 3]]  # 그 뒤의 차례는 따라감
+    assert page.evaluate(JOIN, [[3300, 2, 1, 350], [3350, 3, *turn]]) == [[1, 3]]  # 다른 자리의 차례를 가리지도 않음
     ctx.close()
 
 
@@ -572,6 +647,56 @@ def test_own_seats_when_the_server_changes_its_seats_and_after_a_reset(browser, 
     page.context.close()
 
 
+def test_only_pads_on_a_seat_that_is_gone_move(browser, base):
+    """어댑터를 뺀 채 서버가 다시 떠 뒤쪽 자리가 없어짐: 남은 자리에서 하던 패드는 그대로, 없어진 자리의 패드만 남은 자기 자리나 빈 자리로."""
+    page, sit = _couch(browser, base)
+    sit()
+    for i in (0, 1):  # 눌러서 3P · 4P 도 맡음
+        _go(page, i, "R")
+        _tap(page, i)
+    seats = "getPads().map((g) => getSourceSlot(gpKey(g)))"
+    resize = lambda n, *taken: (page.evaluate(STATUS, _slots(*taken, n=n)), page.evaluate(seats))[1]
+    assert page.evaluate(seats) == [2, 3]
+    assert [resize(n) for n in (3, 4)] == [[2, 1], [2, 1]] and _who(page) == [[2, [0, 2]], [1, [1, 3]]]
+    page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [i, i + 2], true); setSourceSlot(gpKey(g), i + 2); })")  # 창에서 정한 자리는 돌아오면 다시 그 자리로
+    assert [resize(n) for n in (3, 4)] == [[2, 1], [2, 3]]
+    assert [resize(3, 1), resize(4)] == [[2, 0], [2, 3]]  # 자기 2P 를 다른 기기가 쓰면 빈 자리로
+    page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [[0], [1, 2, 3]][i], true); setSourceSlot(gpKey(g), [1, 3][i]); })")
+    assert resize(3) == [1, 2]  # 하던 자리(1P)가 아니라 비어 있는 자기 자리로
+    page.evaluate("window.__unplug(1); window.__plug(1)")
+    assert page.evaluate(seats) == [1, 2]
+    # 앞 번호 패드의 1P 에 둘째가 앉아 하던 중: 자리 수가 바뀌어도 하던 둘째가 비키지 않음
+    page.evaluate(STATUS, _slots())
+    page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [], true); setSourceSlot(gpKey(g), 0, { save: true }); }); setSourceSlot(gpKey(getPads()[0]), 1, { save: false })")
+    assert resize(3) == [1, 0]
+    page.evaluate(STATUS, _slots())
+    page.evaluate("window.__plug(2); getPads().forEach((g, i) => setSourceSlot(gpKey(g), [0, 1, 3][i]))")
+    assert [resize(n) for n in (2, 3, 4)] == [[0, 1, 0], [0, 1, 2], [0, 1, 3]]  # 모자라 겹쳐 앉았다가 자리가 나면 떨어져 앉음
+    # 임시로 받은 자리도 남아 있는 동안은 그대로
+    page.evaluate("window.__unplug(2); getPads().forEach((g, i) => setSourceSlot(gpKey(g), i * 3))")
+    assert resize(3) == [0, 1]
+    page.evaluate("window.__unplug(0)")
+    assert [resize(n) for n in (2, 3, 4)] == [[1], [1], [3]]
+    page.evaluate("window.__plug(0); clearAllSourceOverrides(); setSourceSlot(gpKey(getPads()[0]), 3)")
+    assert page.evaluate(seats) == [3, 0]  # 나중 것은 자동으로 받은 1P
+    page.evaluate("window.__unplug(0)")
+    assert resize(3) == [0]
+    page.evaluate("window.__plug(0)")  # 1P 에 임시로 앉은 사이 그 패드가 돌아옴: 잠깐 다른 자리를 써도 기억한 1P 는 그대로
+    assert page.evaluate(seats) == [0, 1] and resize(4) == [3, 0]
+    # 패드 하나가 차례를 따라 다른 자리에 가 있음
+    page.evaluate("window.__unplug(0); turnFollowOpt.checked || turnFollowOpt.click()")
+    page.evaluate("setSourceSlot(gpKey(getPads()[0]), 1); setSourceSlot(gpKey(getPads()[0]), 2, { follow: true })")
+    assert [resize(n) for n in (3, 2, 3)] == [[2], [1], [1]]
+    page.evaluate(STATUS, _slots())
+    page.evaluate("setSourceSlot(gpKey(getPads()[0]), 3); setSourceSlot(gpKey(getPads()[0]), 1, { follow: true })")
+    assert [resize(n) for n in (3, 4)] == [[1], [1]]  # 고른 4P 가 없어져도 따라가 있던 2P 에 그대로
+    page.evaluate("clearAllSourceOverrides()")  # 자동으로 받은 1P: 다시 뜬 서버에 먼저 붙은 다른 기기가 1P 를 받아도 비키지 않음
+    assert page.evaluate(seats) == [0]
+    page.wait_for_timeout(600)  # 같이 붙은 기기와 겹쳤는지 다시 보는 때가 지난 뒤
+    assert resize(3, 0) == [0]
+    page.context.close()
+
+
 def test_learned_seats_are_forgotten_ten_minutes_after_the_last_pad_leaves(browser, base):
     page, sit = _couch(browser, base)
     sit()
@@ -627,6 +752,34 @@ def test_keyboard_or_touch_sits_down_when_it_is_first_used(browser, base):
     sit(again=True)
     page.evaluate(STATUS, {**_slots(1), "role": "seat", "own": 1})  # 자리 링크는 자기 자리뿐
     assert page.evaluate(press)[0] == 1 and page.evaluate(toast) == ""
+    page.context.close()
+
+
+def test_keyboard_or_touch_starts_on_a_seat_the_switch_has(browser, base):
+    """처음 쓸 때 스위치에 붙어 있는 빈 자리로. 직접 고른 자리와, 쓰던 자리가 잠깐 끊긴 것이면 그대로."""
+    page, sit = _couch(browser, base, pads=())
+    press = "() => { for (const f of ['add', 'delete']) { keyboardInput.buttons[f]('A'); flushInput(); } return getSourceSlot(KBD_TOUCH_KEY); }"
+    fresh = "localStorage.clear(); localStorage.setItem('slot:other pad', '0')"  # 자리 고르기 창이 뜨지 않게
+
+    def start(st, setup="0"):
+        page.evaluate(fresh)
+        page.evaluate(setup)
+        page.reload()
+        page.click("#start")
+        page.wait_for_timeout(100)
+        page.evaluate(STATUS, st)
+        return page.evaluate(press)
+
+    assert start(_slots(off=(0, 1))) == 2 and page.evaluate("slotToast.textContent") == "3P 조작 중"
+    assert start(_slots()) == 0
+    page.evaluate("lastActiveSource = null")  # 그사이 패드를 씀
+    page.evaluate(STATUS, _slots(off=(0,)))
+    assert page.evaluate(press) == 0  # 쓰던 1P 가 잠깐 끊김
+    assert start(_slots(0, off=(1,))) == 2  # 1P 에 다른 기기: 안 붙어 있는 2P 를 지나침
+    assert start(_slots(0, off=(1, 2, 3))) == 1 and start(_slots(off=range(4))) == 0  # 붙어 있는 빈 자리가 없으면 앞자리부터
+    assert page.evaluate("sourceSlots.size") == 0  # 옮기지 않았으면 직접 고른 자리로 치지 않음
+    assert start(_slots(off=(1,)), "localStorage.setItem('seat:default', '1')") == 1  # 첫 접속 창에서 고른 자리
+    assert start(_slots(off=(1,)), "localStorage.setItem('slot:' + KBD_TOUCH_KEY, '1')") == 1
     page.context.close()
 
 

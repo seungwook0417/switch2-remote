@@ -213,7 +213,9 @@ def test_a_screen_that_only_watches_holds_no_seat(browser, srv):
     tablet.wait_for_function(f"{others}.join() === '0,0,0'")  # 바쁜 PC 에서는 닫은 창의 자리가 늦게 풀림
     tablet.evaluate("window.__plug(0)")  # 다른 기기의 첫 패드가 1P 를 받고, 단축키로 다녀올 수도 있음
     assert _press(tablet, srv, 0) == [0] and tablet.evaluate(others) == [0, 0, 0]
+    pc.wait_for_function(f"{others}.join() === '1,0,0'")
     tablet.evaluate("window.cyclePrimarySlot(1)")
+    pc.wait_for_function(f"{others}.join() === '0,1,0'")  # 1P 가 다시 빈 것을 PC 가 안 뒤
     pc.keyboard.press("KeyL", delay=80)
     tablet.wait_for_function(f"{others}.join() === '1,0,0'")
     pc.evaluate("selectBarSlot(0)")  # 자리 바에서 직접 고른 자리는 다시 열어 화면만 봐도 차지

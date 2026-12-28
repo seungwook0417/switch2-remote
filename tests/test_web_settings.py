@@ -191,6 +191,38 @@ def test_one_seat_install_has_one_plain_page(browser, base):
     ctx.close()
 
 
+@pytest.mark.parametrize("slots, sel", [(FOUR, "[data-slot-mode='1']"), ([UP], "#mode")], ids=["four seats", "one seat"])
+def test_settings_stay_open_after_changing_the_controller_type(browser, base, slots, sel):
+    """종류를 바꿔도 보던 화면 그대로: 이어서 다른 자리도 바꿀 수 있고, 그 자리가 페어링 대기로 바뀌는 것이 보임."""
+    ctx, page = _settings(browser, base, slots=slots)
+    many = len(slots) > 1
+    _go(page, "pageSeats #slotTypes" if many else "pageSeats")
+    page.evaluate("window.__sent.length = 0")
+    page.focus(sel)
+    page.select_option(sel, "joycon_l")
+    page.click("#modeOk")
+    page.wait_for_function("pendingAction === null")  # 창이 닫힌 뒤에 보냄
+    assert _sent(page) == [{"mode": "joycon_l", **({"s": 1} if many else {})}]
+    seen = [page.evaluate(SEEN, "#pageSeats button")]
+    assert page.evaluate("settingsDlg.open") and page.is_visible(sel) and page.evaluate("(sel) => document.activeElement === document.querySelector(sel)", sel)
+    if many:
+        page.focus("[data-slot-mode='2']")  # 이어서 3P 로: 서버가 2P 를 바꾸기 전의 상태가 와도 고른 종류가 되돌아가 보이지 않음
+    page.evaluate(STATUS, page.st)
+    assert page.input_value(sel) == "joycon_l" and page.evaluate(SEEN, "#pageSeats button") == seen[0]
+    wait = {**UP, "state": "connecting", "mode": "joycon_l", "pairing": True}
+    page.evaluate(STATUS, {**page.st, "slots": [slots[0], wait, *slots[2:]] if many else [wait], "mode": slots[0]["mode"] if many else "joycon_l"})
+    assert page.input_value(sel) == "joycon_l" and page.locator("#seatLines .slot-badge").nth(int(many)).inner_text() == "페어링 대기"
+    page.evaluate(STATUS, page.st)  # 다른 기기에서 다시 Pro 로
+    if many:
+        assert page.input_value(sel) == "pro"
+        page.select_option(sel, "joycon_r")
+        page.click("#modeDlg [value=cancel]")  # 취소해도 그대로
+        page.wait_for_function("pendingAction === null")
+        assert page.input_value(sel) == "pro" and page.evaluate("settingsDlg.open")
+    assert page.errors == []
+    ctx.close()
+
+
 def test_lost_seats_show_on_the_first_screen(browser, base):
     """끊긴 자리: 첫 화면에서 글자로 보이고, 연결이 거절된 자리까지 한 번에 다시 연결. 페어링 중 · 기다리는 중 · USB 자리는 세지 않음."""
     ctx, page = _settings(browser, base)
