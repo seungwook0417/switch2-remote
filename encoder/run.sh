@@ -4,6 +4,7 @@
 # 테스트용: sh run.sh args <vaapi|nvenc|x264> <프리셋> <on|off> → 영상 인코더 인자를 한 줄에 하나씩 출력하고 끝
 #          sh run.sh probe → 백엔드를 고른 결과만 출력하고 끝
 #          sh run.sh outputs <백엔드> <on|off> <프리셋…> → 출력별 인자(-map … 주소)를 한 줄에 하나씩 출력하고 끝
+set -f   # 파일 이름 확장 끔: ffmpeg 인자의 [이름표] 가 같은 이름의 파일로 바뀌지 않게
 VIDEO_DEVICE=${VIDEO_DEVICE:-/dev/video0}
 AUDIO_DEVICE=${AUDIO_DEVICE:-hw:CARD=S3,DEV=0}
 VAAPI_DEVICE=${VAAPI_DEVICE:-/dev/dri/renderD128}
@@ -220,9 +221,21 @@ out_args() {  # <백엔드> <저지연> <null|rtsp> <프리셋…> → 프리셋
   shift 3
   # VAAPI 장치는 출력마다가 아니라 한 번만 (같은 이름으로 두 번 만들면 ffmpeg 가 거부)
   if [ "$ob" = "vaapi" ]; then printf '%s\n' -vaapi_device "$VAAPI_DEVICE"; fi
+  up=   # VAAPI 로 여러 화질: 같은 화면을 화질마다 올리지 않고 GPU 로 한 번만 올려 나눠 씀 (CPU 를 가장 많이 쓰던 일)
+  if [ "$ob" = "vaapi" ] && [ "$#" -gt 1 ]; then
+    up="format=nv12,hwupload"
+    printf '%s\n' -filter_complex "[0:v]$up,split=$#$(printf '[%s-in]' "$@")"
+  fi
   for op in "$@"; do
-    printf '%s\n' -map 0:v
-    enc_args "$ob" "$op" "$oll"
+    if [ -n "$up" ]; then
+      # 나머지 필터(크기 조절)는 화질마다 따로 둠: 한 그래프에 모으면 프레임이 끊긴 뒤 화질이 하나씩 차례로 돌아옴
+      vf=$(enc_args "$ob" "$op" "$oll" | sed -n "2s/^$up,*//p")
+      printf '%s\n' -filter_complex "[$op-in]${vf:-null}[$op]" -map "[$op]"
+      enc_args "$ob" "$op" "$oll" | sed 1,2d   # 첫 두 줄(-vf 와 값)은 위에서 씀
+    else
+      printf '%s\n' -map 0:v
+      enc_args "$ob" "$op" "$oll"
+    fi
     if [ "$osink" = "null" ]; then
       printf '%s\n' -f null -
     else
