@@ -4,6 +4,8 @@ import asyncio
 import glob
 import json
 import os
+import signal
+import sys
 import time
 from urllib.parse import quote
 
@@ -592,5 +594,7 @@ def nxbt_url(env):
 
 
 if __name__ == "__main__":
+    # 컨테이너의 1번 프로세스는 처리기가 없으면 SIGTERM 을 무시함(10초 뒤 강제 종료). 끝나며 WS 를 닫으면 nxbt 가 눌린 입력을 놓음
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ),
                        state=STATE_FILE, dev_id=dev_id, boot=boot_id()).run())

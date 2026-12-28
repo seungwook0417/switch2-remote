@@ -1,6 +1,10 @@
 """moonlight-bridge 를 실제 server.py(가짜 nxbt, 자리 3개)에 실제 WebSocket 으로 붙여 봄: 패드는 가짜 evdev 장치.
 aiohttp 가 없으면 건너뜀."""
 import asyncio
+import os
+import signal
+import subprocess
+import sys
 
 import pytest
 
@@ -105,4 +109,42 @@ def test_bridge_follows_the_turn_on_the_real_server(tmp_path):
     try:
         asyncio.run(run())
     finally:
+        srv.stop()
+
+
+# bridge.py 를 컨테이너처럼 통째로 띄움. 장치만 가짜: A 를 계속 누르고 있는 패드 하나
+HELD_PAD = """
+import asyncio, glob, runpy, sys, types
+class Dev:
+    def __init__(self, path): pass
+    def capabilities(self, absinfo): return {}
+    def active_keys(self): return [0x131]
+    async def async_read_loop(self):
+        await asyncio.Event().wait()
+        yield
+    def close(self): pass
+sys.modules["evdev"] = types.SimpleNamespace(InputDevice=Dev)
+glob.glob = lambda pattern: [sys.argv[2]]
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="TERM 신호가 필요함 (CI 에서 실행)")
+def test_bridge_stops_on_sigterm_and_lets_go_of_held_buttons(tmp_path):
+    """컨테이너의 1번 프로세스는 스스로 처리하지 않는 SIGTERM 을 무시해 강제 종료까지 10초를 끎: 신호에 죽는 것(-15)이 아니라 스스로 끝나야 함(0)."""
+    srv = Server(tmp_path)
+    srv.start()
+    name = tmp_path / "event7" / "device" / "name"
+    name.parent.mkdir(parents=True)
+    name.write_text(XBOX_NAME)
+    name.with_name("uniq").write_text("")
+    proc = subprocess.Popen([sys.executable, "-c", HELD_PAD, B.__file__, str(name)], stdout=subprocess.DEVNULL,
+                            env={**os.environ, "HOST": "127.0.0.1", "PORT": str(srv.port), "TOKEN": "adm"})
+    try:
+        asyncio.run(_until(lambda: srv.pressed() == [True, False, False], timeout=10))
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(8) == 0
+        asyncio.run(_until(lambda: not any(srv.pressed())))
+    finally:
+        proc.kill()
         srv.stop()

@@ -5,6 +5,10 @@
 ### Fixed
 - `nxbt` uses much less CPU: in our tests 12% of one CPU core instead of 66% with four seats waiting for a sleeping Switch, and 31% instead of 94% with one seat playing. The server reads each seat's state hundreds of times a second, and every read opened three new internal connections. Now it keeps one open
 - `encoder` uses much less CPU with VAAPI (Intel and AMD GPUs): 22% of one CPU core instead of 60% in our test on an Intel UHD 630 with a 30 fps picture. With a 60 fps picture, as a real capture card sends it, it now uses 38%. Each of the five quality presets copied the same picture to the GPU. Now it is copied once and shared. Resolutions, bitrates, keyframes, and sound stay the same. NVIDIA, x264, and `LADDER=off` work as before
+- A seat no longer comes back late and with another player number when you press **Wake Switch** within about 20 seconds of the Switch going to sleep. The server was still calling the Switch for the lost seats, and it stopped that call just as the Switch woke up and answered. The next calls from that seat then failed for about 20 seconds. Now the server stops calling before it sends the wake signal, and starts again from 1P after it. A seat that the Switch refuses once after waking keeps its turn too
+- **Reconnect 4 seats** keeps the order from 1P, also while the server is making one of those seats again. That seat used to connect first. A seat that waits for pairing is left alone
+- Passing a lost seat with the gamepad shortcut while you hold a button no longer makes that seat call the Switch. Only a new press does, in the browser and in Moonlight
+- The `moonlight-bridge` container stops in about a second instead of 11. It ignored the stop signal, so Docker waited 10 seconds and then killed it. A button held at that moment is still released
 
 ## v0.8.0 — 2026-12-23
 
