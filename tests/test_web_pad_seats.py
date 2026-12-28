@@ -16,6 +16,9 @@ TOO = f"{PRESS}. 자리가 있는 패드로 눌러도 됩니다"
 KBD = "화면 컨트롤러 · 키보드"
 KBD_SEAT = "getSourceSlot(KBD_TOUCH_KEY)"
 four = pytest.mark.parametrize("srv", [4], indirect=True)
+# 태블릿 한 대에 듀얼센스(0번)와 T50(1번, Xbox 패드로 잡힘)
+T50 = f"{{ const all = navigator.getGamepads; navigator.getGamepads = () => all().map((g) => (g.index === 1 ? {{ ...g, id: '{KINDS['xbox'][0]}' }} : g)); }}"
+TABLET = {"extra": T50, "viewport": {"width": 1180, "height": 820}, "has_touch": True}
 
 
 def _play(page, i, *steps):
@@ -218,6 +221,254 @@ def test_cancel_changes_nothing_and_cards_skip_or_fix(browser, srv):
     for i in (0, 1):
         _play(page, i, [])
     assert srv.presses() == [[0, "A"]] and page.errors == other.errors == []
+
+
+def _phone(browser, srv, page):
+    """자리를 안 맡고 화면만 켠 다른 기기. 부르면 그 기기가 그 자리들을 맡고, page 가 그것을 알 때까지 기다림."""
+    phone = _device(browser, srv)
+    phone.evaluate("seatDlg.close()")
+
+    def sit(*seats):
+        phone.wait_for_function("(s) => ws?.readyState === 1 && (ws.send(JSON.stringify({ seat: s })), true)", arg=seats)
+        page.wait_for_function("(s) => slotsInfo.every((info, i) => (otherClaimersCount(info) > 0) === s.includes(i))", arg=seats)
+        page.evaluate("() => new Promise(requestAnimationFrame)")  # 창은 화면을 그릴 때 고침
+
+    return sit
+
+
+def _stay(page):
+    """끝 화면이 저절로 닫힐 때까지의 시간만 적고 닫지는 않음."""
+    page.evaluate("""() => { const wait = setTimeout; window.__closing = [];
+      window.setTimeout = (f, ms, ...a) => (f === finishPadSeats ? (window.__closing.push(ms), 0) : wait(f, ms, ...a)); }""")
+
+
+def _drop(page, ago=0):
+    """와이파이가 끊김(1초 뒤 페이지가 다시 연결함). 서버는 아직 몰라 옛 연결의 자리를 다른 기기처럼 셈. ago: 마지막 상태를 받은 지 이만큼(ms) 지난 것으로 봄."""
+    page.evaluate("""(ago) => { const id = youId; (window.__old ??= []).push(ws); ws.onmessage = ws.onclose = ws = null; wsHeardAt = performance.now() - ago; onWsClosed();
+      window.__back = () => youId !== id && slotsInfo.some((s) => s.claimed.you); }""", ago)
+
+
+def _back(page):
+    page.wait_for_function("window.__back()")
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+def _forget(page):
+    """서버가 옛 연결이 끊긴 것을 알아챔."""
+    page.evaluate("window.__old.splice(0).forEach((w) => w.close())")
+
+
+@four
+def test_a_seat_another_device_takes_while_assigning_is_not_saved(browser, srv):
+    """차례로 정하는 중에 다른 기기가 앉음: 정한 자리면 카드에서 빼고, 묻던 자리면 다음 자리를 물음. 글과 화면 낭독기로 알리고 겹쳐 저장하지 않음."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    lost = "방금 다른 기기가 {} 를 맡았습니다"
+    _open(page)
+    for i in (0, 1, 0):
+        _chord(page, i)
+    sit(2)
+    assert _win(page, "who", "how", "cards") == ["4P 할 사람", how := f"{lost.format('3P')}. {TOO}", ["1P DualSense #1", "2P DualSense #2", "3P 다른 기기", "4P 정하는 중…"]]
+    assert _win(page, "said") == f"4P 할 사람. {how}"
+    sit(2, 3)  # 묻던 자리: 더 물을 자리가 없음
+    how = f"{lost.format('4P')}. 잠시 뒤 닫힙니다. 고치려면 자리를 누르세요"
+    assert _win(page, "who", "how", "said") == ["모두 정했습니다", how, f"모두 정했습니다. {how}"]
+    page.wait_for_function(f"!{OPEN}")
+    assert _seats(page) == [0, 1] and _saved(page) == []
+
+    sit()
+    _stay(page)
+    page.click("#padSeatBtn")
+    for i in (0, 1, 0, 1):
+        _chord(page, i)
+    assert _win(page, "who") == "모두 정했습니다"
+    sit(1, 2)  # 끝 화면에서: 읽을 틈을 더 줌
+    assert _win(page, "how", "cards") == [f"{lost.format('2P · 3P')}. 잠시 뒤 닫힙니다. 고치려면 자리를 누르세요", ["1P DualSense #1", "2P 다른 기기", "3P 다른 기기", "4P DualSense #2"]]
+    assert page.evaluate("window.__closing") == [1800, 3600]
+    page.evaluate("finishPadSeats()")
+    assert _seats(page) == [0, 3] and _saved(page) == []
+    page.wait_for_function("slotsInfo.map((s) => s.claimed.you).join() === 'true,false,false,true'")
+
+    page.click("#padSeatBtn")
+    sit(1)  # 3P 가 남: 빈 자리만 물음
+    _chord(page, 1)
+    assert _win(page, "who") == "3P 할 사람"
+    _card(page, 1)  # 다른 기기가 쓰는 줄 알고 고른 자리는 같이 씀
+    _chord(page, 0)
+    sit(0, 1)  # 2번 패드는 하나뿐인 자리를 잃음
+    assert _win(page, "who", "cards") == ["3P 할 사람", ["1P 다른 기기", "2P DualSense #1", "3P 정하는 중…", "4P 아직 없음"]]
+    page.click("#padSeatDone")
+    assert _seats(page) == [1, 2] and page.errors == []  # 못 받은 패드는 빈 자리로
+
+
+@four
+def test_nothing_is_saved_when_every_seat_is_taken_while_assigning(browser, srv):
+    """하나도 못 정했는데 모두 다른 기기가 앉으면 끝내지 않고 계속 물음: 다 정한 줄 알고 지금 자리까지 지우지 않게."""
+    page = _device(browser, srv, pads=(0, 1))
+    page.evaluate("getPads().forEach((g, i) => setOwnSeats(gpKey(g), [i, i + 2], true))")
+    sit = _phone(browser, srv, page)
+    _open(page)
+    _chord(page, 1)
+    sit(0, 1, 2, 3)
+    assert _win(page, "who", "done") == ["2P 할 사람", None]
+    page.wait_for_timeout(1900)
+    assert page.evaluate(OPEN) and _owned(page) == [[0, 2], [1, 3]] and page.errors == []
+
+
+@four
+def test_a_taken_seat_stays_announced_until_the_window_closes(browser, srv):
+    """다른 기기가 앉았다는 글은 다음 L1 + R1 에 지워지지 않고 끝 화면까지 남음. 자리를 눌러 고치기 시작하면 지움."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _stay(page)
+    lost = "방금 다른 기기가 1P 를 맡았습니다. "
+    _open(page)
+    _chord(page, 0)
+    sit(0)
+    for i, who in ((1, "3P 할 사람"), (0, "4P 할 사람"), (1, "모두 정했습니다")):
+        _chord(page, i)
+        assert _win(page, "who") == who and _win(page, "how").startswith(lost) and f"{who}. {lost}" in _win(page, "said")
+    _card(page, 3)
+    assert _win(page, "who", "how") == ["4P 할 사람", TOO]
+    _chord(page, 0)
+    assert _win(page, "how") == "잠시 뒤 닫힙니다. 고치려면 자리를 누르세요"
+    assert page.evaluate("window.__closing") == [3600, 1800] and page.errors == []
+
+
+@four
+def test_reconnecting_while_assigning_is_not_another_device(browser, srv):
+    """정하는 중에 와이파이가 끊겼다 붙음: 서버에 몇 초 남은 내 옛 연결 때문에 알리거나, 정한 자리를 빼거나, 내 자리를 건너뛰지 않음."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _stay(page)
+    _bar(page, 0)
+    _drop(page)
+    _back(page)
+    assert _win(page, "who", "how") == ["1P 할 사람", f"{PRESS}. 1P 를 쓰던 패드와 자리를 맞바꿉니다"]
+    page.keyboard.press("Escape")
+    assert "다른 기기" not in page.inner_text("#seatRadios")
+    _open(page)
+    _chord(page, 0)
+    _drop(page)  # 서버에 옛 연결이 둘
+    _back(page)
+    assert _win(page, "who", "how", "cards") == ["2P 할 사람", PRESS, ["1P DualSense #1", "2P 정하는 중…", "3P 아직 없음", "4P 아직 없음"]]
+    for i in (1, 0, 1):
+        _chord(page, i)
+    _drop(page, ago=6000)
+    _back(page)
+    assert _win(page, "who", "how") == ["모두 정했습니다", "잠시 뒤 닫힙니다. 고치려면 자리를 누르세요"]
+    _forget(page)
+    page.evaluate("finishPadSeats()")
+    assert _seats(page) == [0, 1] and sorted(_saved(page)) == ["0,2", "1,3"]
+
+    # 다른 기기와 같이 쓰는 줄 알고 고른 자리: 옛 연결이 지워질 때가 지나도 새로 앉은 것으로 보지 않음
+    page.evaluate("clearAllSourceOverrides()")
+    sit(0)
+    page.click("#padSeatBtn")
+    _card(page, 0)
+    _chord(page, 0)
+    _drop(page, ago=6000)
+    _back(page)
+    _forget(page)
+    page.wait_for_function("performance.now() > oldSeats.get(1) + 1200")
+    assert _win(page, "who", "how") == ["2P 할 사람", PRESS] and page.evaluate("padSeat.picks.has(0)") and page.errors == []
+
+
+@four
+def test_another_device_that_sits_down_while_disconnected_is_announced(browser, srv):
+    """끊긴 사이 진짜 다른 기기가 앉음: 정해 둔 빈 자리면 바로, 내가 앉아 있던 자리면 서버에 내 옛 연결이 남아 있을 때가 지난 뒤에 알림."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _open(page)
+    for i in (0, 1, 0):
+        _chord(page, i)
+    _drop(page, ago=6000)
+    sit(2)
+    assert _win(page, "how", "cards") == [f"방금 다른 기기가 3P 를 맡았습니다. {TOO}", ["1P DualSense #1", "2P DualSense #2", "3P 다른 기기", "4P 정하는 중…"]]
+    _forget(page)
+    sit(0, 2)
+    assert _win(page, "how", "cards") == [f"방금 다른 기기가 1P 를 맡았습니다. {PRESS}", ["1P 다른 기기", "2P DualSense #2", "3P 다른 기기", "4P 정하는 중…"]]
+    assert page.errors == []
+
+
+@four
+def test_the_seat_asked_from_the_bar_is_taken_by_another_device(browser, srv):
+    """위쪽 바에서 비어 있던 4P 를 눌러 묻는 사이 다른 기기가 앉음: 닫고 알림. 다시 누르면 같이 쓰는지 물음."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _bar(page, 3)
+    sit(2)  # 묻지 않은 자리는 상관없음
+    assert page.evaluate(OPEN)
+    page.evaluate("""() => { const show = showSlotToast; showSlotToast = (text, ms) => { window.__ms = ms; show(text, ms); };
+      wakeChrome.until = 0; wakeChrome(0); setSeatBarDim(true); }""")
+    page.wait_for_function("document.body.classList.contains('chrome-idle')")  # 묻는 동안 위쪽 바가 숨음
+    sit(3)
+    assert not page.evaluate(OPEN) and page.evaluate(TOAST) == "방금 다른 기기가 4P 를 맡았습니다"
+    assert page.evaluate("[document.body.classList.contains('chrome-idle'), seatBar.classList.contains('dim'), window.__ms]") == [False, False, 4000]  # 다시 누를 바가 보이고, 읽을 틈이 있음
+    assert _seats(page) == [0, 1] and _saved(page) == []
+    _bar(page, 3)
+    assert _win(page, "how") == f"{PRESS}. 다른 기기도 쓰는 자리입니다. 맡으면 함께 조작합니다"
+    page.wait_for_timeout(1100)  # 서버는 매초 상태를 보냄
+    _chord(page, 0)
+    assert _seats(page) == [3, 1] and _saved(page) == ["0,3"] and page.errors == []
+
+
+@four
+def test_giving_a_seat_saves_only_the_seats_that_were_picked(browser, srv):
+    """단축키로 가서 눌러 배운 자리는 창에서 4P 를 더 맡아도 저장하지 않음: 지금은 셋 다 오가고, 다음에 켜면 하던 자리와 4P 만."""
+    page = _device(browser, srv, pads=(0, 1))
+
+    def learn_and_give(i, way):
+        _combo(page, i, way)
+        _press(page, srv, i)
+        _bar(page, 3)
+        _chord(page, i)
+
+    learn_and_give(0, R)
+    assert page.evaluate(TOAST) == "DualSense #1 → 4P. 1P · 3P 도 그대로 맡습니다"
+    assert _seats(page) == [3, 1] and _owned(page) == [[0, 2, 3], []] and _saved(page) == ["0,3"]
+    _combo(page, 0, L)  # 배운 3P 에 있다가 꺼도 저장한 첫 자리에서 시작함
+    assert _seats(page) == [2, 1]
+    _reload(page, pads=(0, 1))
+    assert _seats(page) == [0, 1] and _owned(page) == [[0, 3], []]
+
+    page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), i * 2))")  # 1P 와 3P 에서
+    learn_and_give(1, L)  # 3P 에서 하다 배운 2P 가 더 앞이어도 하던 3P 를 저장함
+    assert _seats(page) == [0, 3] and _owned(page) == [[], [1, 2, 3]] and _saved(page) == ["2,3"]
+    # 맞바꾸거나 다른 패드에게 넘겨도 배운 자리가 저장한 자리로 바뀌지 않음
+    page.evaluate("moveSource(gpKey(getPads()[0]), 1)")  # 1P 와 배운 2P 를 맞바꿈
+    assert _owned(page)[1] == [0, 2, 3] and _saved(page) == ["2,3"]
+    page.evaluate("moveSource(gpKey(getPads()[0]), 2)")  # 2P 와 저장한 3P 를 맞바꿈
+    assert _owned(page)[1] == [0, 1, 3] and _saved(page) == ["1,3"]
+    _bar(page, 3)
+    _chord(page, 0)  # 앉아 있는 2번 패드와 통째로
+    assert _seats(page) == [3, 2] and _owned(page) == [[0, 1, 3], []] and _saved(page) == ["1,3"]
+    page.evaluate("giveSeats(gpKey(getPads()[1]), [2, 1], true)")  # 저장한 자리를 다른 패드가 맡음
+    assert _owned(page) == [[0, 3], [1, 2]] and _saved(page) == ["1,2"] and page.errors == []
+
+
+@four
+def test_a_learned_seat_is_saved_once_it_is_picked(browser, srv):
+    """단축키로 배운 자리라도 창에서 고르거나, 하나 남은 자리가 되거나, 새로 정한 뒤 앉은 자리면 저장함."""
+    page = _device(browser, srv, pads=(0, 1))
+
+    def learn():
+        page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), i))")
+        _combo(page, 0, R)
+        _press(page, srv, 0)
+        assert _owned(page) == [[0, 2], []] and _saved(page) == []
+
+    learn()
+    _combo(page, 0, L)
+    page.evaluate("assignSeat(gpKey(getPads()[0]), 2, true)")  # 1P 로 돌아와 배운 3P 를 창에서도 고름
+    page.evaluate("moveSource(gpKey(getPads()[1]), 0)")
+    assert _owned(page) == [[1, 2], []] and _saved(page) == ["1,2"]
+    learn()
+    page.evaluate("const [a, b] = getPads().map(gpKey); assignSeat(b, 0, true); assignSeat(a, 3, true)")  # 1P 를 넘겨 3P 만 남음
+    assert _owned(page) == [[2, 3], [0, 1]] and sorted(_saved(page)) == ["0,1", "2,3"]
+    learn()
+    page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), [2, 0][i])); assignSeat(gpKey(getPads()[0]), 3, true)")
+    assert _owned(page) == [[2, 3], []] and _saved(page) == ["2,3"] and page.errors == []
 
 
 @four
@@ -496,6 +747,67 @@ def test_pads_remembered_on_the_same_seat_are_split(browser, srv):
       keys.forEach((k, i) => setSourceSlot(k, [2, 3, 1][i], { save: i < 2 }));
       return [all.slice(0, 2), all].map((now) => { applySlotsInfo(now); return keys.map(getSourceSlot); }); }""") == [[0, 1, 1], [2, 3, 1]]
     assert page.errors == []
+
+
+@four
+def test_four_players_with_two_pads_on_one_tablet(browser, srv):
+    """듀얼센스와 T50 을 넷이 돌려 씀. 1P 가 아직 스위치에 안 붙었을 때 시작하고, 자리를 정하는 사이 폰이 들어왔다 나감."""
+    srv.get("__t/state?s=0&v=connecting")
+    page = _device(browser, srv, pads=(0, 1), **TABLET)
+    assert _seats(page) == [1, 2] and [_press(page, srv, i) for i in (0, 1)] == [[1], [2]]
+    srv.get("__t/state?s=0&v=connected")
+    page.wait_for_function("slotsInfo[0].state === 'connected'")
+
+    _open(page)
+    for i in (0, 1, 0):
+        _chord(page, i)
+    phone = _device(browser, srv, pads=(0,))  # 폰의 패드는 아직 비어 있는 1P 를 받음
+    page.wait_for_function("otherClaimersCount(slotsInfo[0]) > 0 && !padSeat.picks.has(0)")
+    assert _win(page, "how").startswith("방금 다른 기기가 1P 를 맡았습니다. ")
+    assert _win(page, "who", "cards") == ["4P 할 사람", ["1P 다른 기기", "2P Xbox 컨트롤러", "3P DualSense", "4P 정하는 중…"]]
+    _chord(page, 1)
+    page.wait_for_function(f"!{OPEN}")
+    assert _seats(page) == [2, 1] and _owned(page) == [[], [1, 3]]
+    assert [_press(*p) for p in ((page, srv, 0), (page, srv, 1), (phone, srv, 0))] == [[2], [1], [0]]
+    phone.close()
+    page.wait_for_function("!otherClaimersCount(slotsInfo[0])")
+    page.evaluate("settingsDlg.close()")
+    page.mouse.move(400, 300)  # 3초 쉬면 숨는 위쪽 바를 깨움
+    _bar(page, 0)
+    _chord(page, 0)  # 폰이 나간 1P 는 듀얼센스가 더 맡음
+    assert _seats(page) == [0, 1] and _owned(page) == [[0, 2], [1, 3]] and sorted(_saved(page)) == ["0,2", "1,3"]
+
+    def turn(seat):
+        page.wait_for_timeout(700)
+        srv.rumble([seat])
+        page.wait_for_timeout(100)
+        return _seats(page)
+
+    page.wait_for_timeout(1500)  # 다들 쉬는 중
+    assert [turn(s) for s in (3, 2, 1, 0)] == [[0, 3], [2, 3], [2, 1], [0, 1]]  # 차례가 온 자리로 그 자리를 맡은 패드가 감
+    for state in ("connecting", "connected"):  # 3P 가 끊겼다 다시 붙음: 등록하며 떠는 것은 차례가 아님
+        srv.get(f"__t/state?s=2&v={state}")
+        page.wait_for_function(f"slotsInfo[2].state === '{state}'")
+    assert turn(2) == [0, 1]
+    page.wait_for_timeout(4000)
+    assert turn(2) == [2, 1] and [_press(page, srv, i) for i in (0, 1)] == [[2], [1]]
+    assert page.errors == phone.errors == []
+
+
+@four
+def test_a_server_that_comes_back_with_fewer_seats_leaves_the_others_alone(browser, srv):
+    """4P 의 어댑터를 뺀 채 서버가 다시 뜸: 3P 에서 하던 패드는 그대로, 4P 에서 하던 패드만 자기 2P 로."""
+    page = _device(browser, srv, pads=(0, 1), **TABLET)
+    for i in (0, 1):
+        _combo(page, i, R)
+        _press(page, srv, i)
+    assert _seats(page) == [2, 3]
+    for n in (3, 4):
+        srv.stop()
+        srv.start(slots=n)
+        page.wait_for_function(f"slotsInfo.length === {n} && ws.readyState === 1", timeout=15000)
+        assert _seats(page) == [2, 1] and [_press(page, srv, i) for i in (0, 1)] == [[2], [1]]
+    assert _owned(page) == [[0, 2], [1, 3]] and page.errors == []
 
 
 @four

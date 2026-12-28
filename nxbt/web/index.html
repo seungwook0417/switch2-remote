@@ -114,7 +114,9 @@
   .seat-others, .seat-game { font-size: 10px; color: #f2cf66; font-variant-numeric: tabular-nums; white-space: nowrap; }
   body.multi-slot #hud { max-width: max(120px, calc(50vw - var(--seat-bar-half, 145px) - 20px - env(safe-area-inset-left, 0px))); }
   body.multi-slot #slotToast { top: calc(var(--seat-bar-bottom, 60px) + 8px); }
+  @media (max-width: 700px) { .seat-btn { padding-inline: 4px; } } /* 좁은 화면에서도 자리 4개와 ! 버튼까지 바 안에 */
   @media (max-width: 640px) {
+    .seat-btn { padding-inline: clamp(4px, (100vw - 328px) / 8, 10px); } /* 남는 폭만큼: 360 에서 4px, 408 부터 10px */
     body.multi-slot #seatBar { top: calc(max(8px, env(safe-area-inset-top)) + 52px);
                                max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
                                overflow-x: auto; }
