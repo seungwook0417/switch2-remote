@@ -51,8 +51,6 @@ BUTTONS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "HOME", "C
 VALID_BUTTONS = BUTTONS | {"LS", "RS"}
 HZ = 120            # nxbt 패킷은 1사이클만 유효: Pro 컨트롤러 주기로 계속 다시 넣어야 버튼이 유지됨
 STALE_SEC = 0.3     # 이 시간 동안 입력이 없으면 중립으로 (네트워크 끊김 시 버튼 눌린 채 고정 방지)
-CARRY_SEC = 0.15    # 이 안에 다른 자리에서 누르고 있던 버튼은 자리를 옮기며 들고 온 것일 수 있음 (누르고 있는 동안 0.1초마다 옴)
-MOVE_SEC = 0.03     # 자리를 옮기면 새 자리의 누름과 떠난 자리의 뗌이 한꺼번에 옴: 이보다 벌어지면 서로 다른 패드
 USER_ACTIVE_SEC = 3.0  # 상태 보고의 자리별 사용자 수 집계 윈도우
 PUMP_FAIL_LIMIT = HZ * 3  # pump 가 이만큼(약 3초) 연달아 실패하면 프로세스를 끝내 컨테이너 재시작에 맡김
 RETRY_SEC = 45      # 재접속 모드에서 이만큼 끊겨 있으면 그 자리 컨트롤러를 재생성해 재시도
@@ -140,7 +138,7 @@ MAX_LINK_VIDEO = 16  # 링크 하나로 동시에 볼 수 있는 영상 세션 (
 ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 # 링크(관전 · 자리)로 들어온 접속이 보낼 수 있는 WS 키: 이 밖의 키가 하나라도 있으면 그 메시지를 버림.
 # 허용 목록이라 관리자용 키를 새로 더해도 여기 넣지 않는 한 링크에는 닫혀 있음
-LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
+LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "held", "s", "seq"))
 # 자리 링크의 입력에서 빼는 버튼: 본체 메뉴 · 게임 종료 · 캡처는 관리자만 (메시지는 버리지 않고 이 버튼만 뺌)
 ADMIN_BUTTONS = frozenset(("HOME", "CAPTURE"))
 
@@ -1459,8 +1457,9 @@ def my_turn(slot, now):
     def waking(o):
         return now < o.wake_until - WAKE_RETRY_SEC + WAKE_HOLD_SEC
 
-    def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감
-        return (0 if waking(o) else max(0, o.turns - (not o.due)), o.slot_id)
+    def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감. 깨운 뒤에는 거절당하면 다시 줄을 서므로 빠른 재시도 횟수만큼 봐줌
+        refused = now < o.wake_until and o.fail and o.fail["why"] != "silent"
+        return (0 if waking(o) else max(0, o.turns - (len(QUICK_RETRY_GAPS) if refused else not o.due)), o.slot_id)
 
     if _wake_sending or (slot.due and now - slot.due[0] < TURN_GATHER_SEC):
         return False
@@ -1756,22 +1755,16 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
         input_seqs[key] = seq
     ts = time.monotonic() if now is None else now
     if has_pad:
-        old, at = inputs.get(key, ({"b": ()}, 0))
+        old = inputs.get(key)
         inputs[key] = (inp, ts)
-        inp["was"] = old["b"]
+        inp["held"] = bool(data.get("held"))  # 다른 자리에서 누른 채 옮겨 온 버튼뿐임: 새로 누른 것인지는 보낸 쪽만 앎 (없으면 새로 누른 것으로 봄)
         if has_shake and shake_val:
             imu_shakes[key] = ts
         else:
             imu_shakes.pop(key, None)
-        if not push_slot_input(slots[sid], now=ts):
-            # 끊긴 자리에서 버튼을 새로 누름: 진짜 컨트롤러처럼 바로 다시 연결. 누르고 있는 버튼은 계속 오므로 뺌.
-            # 이 기기가 다른 자리에서 누르고 있거나 막 뗀 버튼은 자리를 옮기며 들고 온 것일 수 있음: 그 뒤로도 거기서 누르고 있었으면 다른 패드이므로 다음 입력 때 부름
-            others = [(i, t) for (c, s), (i, t) in inputs.items() if c == client_id and s != sid and ts - t < CARRY_SEC]
-            held = {b for i, _ in others for b in i["b"]}
-            new = set(inp["b"]).difference(old["b"])
-            inp["maybe"] = new & held.union(*(i["was"] for i, t in others if ts - t < MOVE_SEC))
-            if new - inp["maybe"] or held.union(*(i["was"] for i, t in others if t - at > MOVE_SEC)).intersection(old.get("maybe", ())):
-                retry_now(slots[sid], ts)
+        if (not push_slot_input(slots[sid], now=ts) and not inp["held"]
+                and set(inp["b"]).difference(old[0]["b"] if old and not old[0]["held"] else ())):  # held 가 사라짐: 거기서 새로 누름
+            retry_now(slots[sid], ts)  # 끊긴 자리에서 버튼을 새로 누름: 진짜 컨트롤러처럼 바로 다시 연결. 누르고 있는 버튼은 계속 오므로 뺌
     elif has_shake:
         if shake_val:
             imu_shakes[key] = ts
@@ -1860,8 +1853,7 @@ async def pump():
                     slot.quick = slot.turns = 0
                 if s == "connected" or (not slot.addrs and not slot.failed):
                     slot.last_seen = now
-                elif (s == "connecting" and now < slot.wake_until and now - slot.last_seen >= WAKE_RETRY_GAP_SEC
-                        and not quick_left(slot, s, now)):  # 줄을 다시 서면 거절당한 자리가 차례를 잃음
+                elif s == "connecting" and now < slot.wake_until and now - slot.last_seen >= WAKE_RETRY_GAP_SEC:
                     # 깨운 직후: nxbt 가 재접속에 실패해 접속 대기로 넘어갔음 (스위치가 아직 덜 깸) → 기다리지 않고 다시 시도
                     reconnect(slot, "wake-retry")
                     continue
@@ -2676,7 +2668,7 @@ async def ws_handler(req):
                                 or any(o.recreating or o.due or slot_state(o) == "reconnecting" for o in slots if o is not slot))):
                             slot.flaps = min(slot.flaps, FLAP_FREE + 1)
                             retry_now(slot, force=True, reason="manual")  # 여러 자리를 한 번에 눌러도 pump 가 낮은 자리부터 하나씩
-                        elif not slot.pair:  # 페어링 취소는 {"pair": false}: 페이지가 페어링이 시작된 것을 아직 모르고 보냈을 수 있음
+                        elif not slot.pair or slot.failed:  # 페어링 취소는 {"pair": false}: 페이지가 페어링이 시작된 것을 아직 모르고 보냈을 수 있음
                             schedule_recreate(slot, recreate_slot, slot, pair=False, reason="manual")
                     continue
                 if "wake" in data:

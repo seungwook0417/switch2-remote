@@ -112,9 +112,10 @@ def test_bridge_follows_the_turn_on_the_real_server(tmp_path):
         srv.stop()
 
 
-# bridge.py 를 컨테이너처럼 통째로 띄움. 장치만 가짜: A 를 계속 누르고 있는 패드 하나
+# bridge.py 를 컨테이너처럼 통째로 띄움. 장치만 가짜: A 를 계속 누르고 있는 패드 하나.
+# 셋째 인자의 파일이 생기면, 패드 태스크의 sleep 이 깨어나는 바로 그 순간에 신호를 받음
 HELD_PAD = """
-import asyncio, glob, runpy, sys, types
+import asyncio, glob, os, runpy, signal, sys, types
 class Dev:
     def __init__(self, path): pass
     def capabilities(self, absinfo): return {}
@@ -123,6 +124,13 @@ class Dev:
         await asyncio.Event().wait()
         yield
     def close(self): pass
+def wake(handle, run=asyncio.Handle._run):
+    task = getattr(handle._callback, "__self__", None)
+    if isinstance(task, asyncio.Task) and task.get_coro().__name__ == "run_pad" and os.path.exists(sys.argv[3]):
+        os.remove(sys.argv[3])
+        os.kill(os.getpid(), signal.SIGTERM)
+    run(handle)
+asyncio.Handle._run = wake
 sys.modules["evdev"] = types.SimpleNamespace(InputDevice=Dev)
 glob.glob = lambda pattern: [sys.argv[2]]
 runpy.run_path(sys.argv[1], run_name="__main__")
@@ -130,19 +138,25 @@ runpy.run_path(sys.argv[1], run_name="__main__")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="TERM 신호가 필요함 (CI 에서 실행)")
-def test_bridge_stops_on_sigterm_and_lets_go_of_held_buttons(tmp_path):
-    """컨테이너의 1번 프로세스는 스스로 처리하지 않는 SIGTERM 을 무시해 강제 종료까지 10초를 끎: 신호에 죽는 것(-15)이 아니라 스스로 끝나야 함(0)."""
+@pytest.mark.parametrize("waking", [False, True])
+def test_bridge_stops_on_sigterm_and_lets_go_of_held_buttons(tmp_path, waking):
+    """컨테이너의 1번 프로세스는 스스로 처리하지 않는 SIGTERM 을 무시해 강제 종료까지 10초를 끎: 신호에 죽는 것(-15)이 아니라 스스로 끝나야 함(0).
+    waking: 패드 태스크가 깨어나는 순간에 신호가 와도 그 태스크가 멈춘 채 남지 않음."""
     srv = Server(tmp_path)
     srv.start()
     name = tmp_path / "event7" / "device" / "name"
     name.parent.mkdir(parents=True)
     name.write_text(XBOX_NAME)
     name.with_name("uniq").write_text("")
-    proc = subprocess.Popen([sys.executable, "-c", HELD_PAD, B.__file__, str(name)], stdout=subprocess.DEVNULL,
+    now = tmp_path / "now"
+    proc = subprocess.Popen([sys.executable, "-c", HELD_PAD, B.__file__, str(name), str(now)], stdout=subprocess.DEVNULL,
                             env={**os.environ, "HOST": "127.0.0.1", "PORT": str(srv.port), "TOKEN": "adm"})
     try:
         asyncio.run(_until(lambda: srv.pressed() == [True, False, False], timeout=10))
-        proc.send_signal(signal.SIGTERM)
+        if waking:
+            now.touch()
+        else:
+            proc.send_signal(signal.SIGTERM)
         assert proc.wait(8) == 0
         asyncio.run(_until(lambda: not any(srv.pressed())))
     finally:

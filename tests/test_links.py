@@ -84,9 +84,9 @@ def test_seat_link_plays_only_its_seat(env):
     st = _status(sent)
     assert (len(fake.sent), len(fake.created), dict(server.inputs)) == before and not any("pong" in m for m in sent)
     assert (st["quality"], st["lowlat"]) == ("1080p60", "on") and not st["slots"][1]["claimed"]["you"]
-    # 입력 스냅샷 키(b · l · r · m · shake · s · seq)와 ping 은 그대로 통과
+    # 입력 스냅샷 키(b · l · r · m · shake · held · s · seq)와 ping 은 그대로 통과
     n = len(fake.sent)
-    sent = _run_ws([{**PRESS, "s": 1, "seq": 5, "shake": False, "m": [0, 0, 1, 0, 0, 0]}, {"ping": 7}], _req(k=seat1))
+    sent = _run_ws([{**PRESS, "s": 1, "seq": 5, "shake": False, "held": True, "m": [0, 0, 1, 0, 0, 0]}, {"ping": 7}], _req(k=seat1))
     assert len(fake.sent) > n and fake.sent[n][1]["A"] is True and {"pong": 7} in sent
     # DataChannel 로 온 입력도 같은 검사를 거침
     assert server.apply_client_input(9, {**PRESS, "s": 0}, who=("seat", 1, seat1)) is False

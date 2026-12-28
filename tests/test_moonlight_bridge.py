@@ -507,6 +507,33 @@ def test_swapped_pad_moves_at_once(monkeypatch):
     asyncio.run(run())
 
 
+def test_button_carried_to_another_seat_says_it_was_not_pressed_there():
+    """누른 채 옮겨 온 버튼뿐이면(맞바꿔 옮겨진 패드도) held 로 알림: nxbt 는 끊긴 자리에서 새로 누른 때만 스위치를 부름."""
+    async def run():
+        br = make_bridge([], {}, seats=3)
+        for i in range(2):
+            br.pads[i] = pad(name=XBOX_NAME)
+            br.pads[i].num = br.pads[i].seat = i
+
+        async def sent(i, *keys):
+            br.pads[i].keys = set(keys)
+            await br.send(br.pads[i])
+            msg = [m for m in br.ws.sent if "b" in m][-1]
+            return msg["s"], msg["b"], msg.get("held")
+
+        assert await sent(0, "A") == (0, ["A"], None) and await sent(1, "B") == (1, ["B"], None)
+        await br.move(br.pads[0], 1)
+        assert await sent(0, "A") == (1, ["A"], True) and await sent(1, "B") == (0, ["B"], True)
+        await br.move(br.pads[0], 2)
+        assert await sent(0, "A") == await sent(0, "A") == (2, ["A"], True)
+        assert await sent(0, "A", "X") == (2, ["A", "X"], None) and await sent(0, "A") == (2, ["A"], None)
+        await br.move(br.pads[0], 0)
+        await br.move(br.pads[0], 2)
+        assert await sent(0) == (2, [], None) and await sent(0, "A") == (2, ["A"], None), "놓았다가 다시 누름"
+
+    asyncio.run(run())
+
+
 def test_combo_skips_or_swaps_with_our_other_pad():
     """패드 둘로 자리 넷: 우리 다른 패드와 브라우저가 맡은 자리는 건너뜀. 자리가 둘뿐이면 맞바꿈."""
     async def run():

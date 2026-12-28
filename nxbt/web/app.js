@@ -3462,6 +3462,17 @@ function scheduleTrailingInput() {
 // 그 패드의 L · R · − · 왼쪽 스틱 · 오른쪽 스틱 · + 버튼 번호. 표준 배치가 아닌 패드는 번호가 제각각: 버튼 재지정에서 그 버튼으로 정한 번호를 씀
 const padIds = (pad) => (pad.mapping === 'standard' ? [4, 5, 8, 10, 11, 9] : ['L', 'R', 'MINUS', 'LS', 'RS', 'PLUS'].map((b) => padMap(pad.id).indexOf(b)));
 
+// 소스가 누른 버튼을 그 자리에 더하고, 이번에 새로 누른 것이 있는지 돌려줌. st: 직전에 누르고 있던 버튼(sent)과 그것을 누른 자리(on, 누른 채 다른 자리에서 옮겨 왔으면 null)
+function addButtons(bucket, st, seat, btns) {
+  const fresh = [...btns].some((b) => !st.sent.has(b));
+  st.on = fresh || st.on === seat ? seat : null;
+  st.sent = btns;
+  btns.forEach((b) => bucket.buttons.add(b));
+  if (btns.size > 0 && st.on !== null) bucket.pressed = true;
+  return fresh;
+}
+const kbdTouchState = { sent: new Set(), on: null };
+
 function flushInput(tNow = performance.now()) {
   if (document.hidden) return;
   const pads = getPads();
@@ -3485,7 +3496,7 @@ function flushInput(tNow = performance.now()) {
     const activeMap = padActiveMap(pad.id);
     const btns = new Set(activeMap.filter((b, i) => b && pad.buttons[i]?.pressed));
     let st = gpComboState.get(key);
-    if (!st) { st = { sel: '', at: 0, tapUntil: 0, prevL: false, prevR: false, shakeSuppress: false, sent: btns }; gpComboState.set(key, st); }
+    if (!st) { st = { sel: '', at: 0, tapUntil: 0, prevL: false, prevR: false, shakeSuppress: false, sent: btns, on: getSourceSlot(key) }; gpComboState.set(key, st); }
     const ids = padIds(pad);
     const [iL, iR, iSel, iLS, iRS] = ids;
     const [hasL, hasR, hasMinus, hasLS, hasRS] = ids.map((i) => Boolean(pad.buttons[i]?.pressed));
@@ -3520,10 +3531,8 @@ function flushInput(tNow = performance.now()) {
       lastActiveSource = key;
       seatUsedAt.set(seat, pressedAt = tNow);
     }
-    if ([...btns].some((b) => !st.sent.has(b))) learnSeat(key, seat); // 누른 채 지나가는 자리는 세지 않음
-    st.sent = btns;
     const bucket = getBucket(buckets, seat);
-    btns.forEach((x) => bucket.buttons.add(x));
+    if (addButtons(bucket, st, seat, btns)) learnSeat(key, seat); // 누른 채 지나가는 자리는 세지 않음
     if (padShake) bucket.shake = true;
     bucket.pl = [pickAbs(bucket.pl[0], gl[0]), pickAbs(bucket.pl[1], gl[1])];
     bucket.pr = [pickAbs(bucket.pr[0], gr[0]), pickAbs(bucket.pr[1], gr[1])];
@@ -3535,14 +3544,13 @@ function flushInput(tNow = performance.now()) {
     const seat = getSourceSlot(KBD_TOUCH_KEY);
     seatUsedAt.set(seat, pressedAt = tNow);
     const bucket = getBucket(buckets, seat);
-    ti.buttons.forEach((x) => bucket.buttons.add(x));
-    ki.buttons.forEach((x) => bucket.buttons.add(x));
+    addButtons(bucket, kbdTouchState, seat, new Set([...ti.buttons, ...ki.buttons]));
     if (ti.shake || ki.shake) bucket.shake = true;
     bucket.tl = ti.l;
     bucket.tr = ti.r;
     bucket.kl = ki.l;
     bucket.kr = ki.r;
-  }
+  } else kbdTouchState.sent.clear();
 
   if (ws?.readyState === WebSocket.OPEN || isDcOpen()) {
     for (const [sid, bucket] of buckets) {
@@ -3554,6 +3562,7 @@ function flushInput(tNow = performance.now()) {
       const isNeu = b.length === 0 && !nonZero(l) && !nonZero(r) && !shake;
       const baseObj = multi ? { b, l, r, s: sid } : { b, l, r };
       if (shake) baseObj.shake = true;
+      if (b.length > 0 && !bucket.pressed) baseObj.held = true; // 다른 자리에서 누른 채 옮겨 온 버튼뿐임: 서버는 끊긴 자리에서 새로 누른 때만 스위치를 부름
       const sig = JSON.stringify(baseObj);
       const bKey = b.join(',');
       const prev = lastSlotInput.get(sid);
