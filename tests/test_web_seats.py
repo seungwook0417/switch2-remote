@@ -128,6 +128,8 @@ def test_automatic_seat_is_one_the_switch_has(browser, base):
     assert join(_slots(off=(0,)), forget=False) == [1, 3, 0]  # 기억한 1P 가 끊겨 있어도 옮기지 않음
     assert join(_slots(1, off=(0, 2))) == [3, 0, 2]  # 붙어 있어도 다른 기기가 쓰면 지나침
     assert join(_slots(off=range(4))) == [0, 1, 2]  # 스위치가 자는 중
+    page.evaluate("localStorage.clear(); localStorage.setItem('seat:default', '2')")
+    assert join(_slots(0, n=2), pads=(0,), forget=False) == [1]  # 처음 고른 3P 가 없어졌으면 다른 기기가 있는 1P 가 아니라 빈 자리로
     ctx.close()
 
 

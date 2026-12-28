@@ -779,7 +779,7 @@ function otherPadSeats(key, count, settled) {
 function freshAutoSeat(key, count) {
   const busy = otherPadSeats(key, count, false), touch = ownSeatList(KBD_TOUCH_KEY); // 터치 · 키보드가 자리 정하기 창에서 맡은 자리도 비켜 감
   const mine = new Set([...busy, ...touch, ...otherPads(key).flatMap(ownSeats)]);
-  return pickAutoSeat(count, mine, slotsInfo.map(otherClaimersCount), getDeviceDefaultSeat(), busy, touch.length > 0 ? getSourceSlot(KBD_TOUCH_KEY) : null, slotsInfo.map((s) => s.state === 'connected'));
+  return pickAutoSeat(count, mine, slotsInfo.map(otherClaimersCount), readDeviceDefaultSeatRaw(), busy, touch.length > 0 ? getSourceSlot(KBD_TOUCH_KEY) : null, slotsInfo.map((s) => s.state === 'connected'));
 }
 
 // autoSlots 는 지금 쓰는 자리, 저장소(auto:<패드>)는 기억한 자리. 기억한 자리를 이미 다른 패드나 다른 기기가 쓰거나 자리가 줄어 없으면 새로 받음
@@ -873,6 +873,7 @@ function followTurn(pads, now) {
 // 창에서 정하거나(own:<패드> 로 저장), 단축키로 옮겨 간 자리에서 버튼을 누르면 맡음(저장 안 함: 새로고침하면 잊음)
 const ownSeatLists = new Map();
 const leftSeats = new Map(); // gpKey → 단축키로 떠나온 자리(옮겨 간 자리에서 아직 안 누름)
+const learnedSeats = new Map(); // gpKey → 눌러서 배운 자리. 맡은 자리 목록에 있는 동안만 뜻이 있음
 function ownSeatList(key) {
   if (!ownSeatLists.has(key)) {
     const taken = [...ownSeatLists.values()].flat(); // 다른 날 따로 정한 목록끼리 겹치면 먼저 붙은 패드의 것
@@ -886,15 +887,11 @@ function ownSeats(key) {
   const own = getPads().length > 1 ? ownSeatList(key).filter((s) => s < slotCount() && !busy.has(s)) : [];
   return own.length > 1 ? own : [];
 }
-// 맡은 자리 가운데 저장한 것(창에서 정한 자리). 저장한 적이 없으면 null
-function savedSeats(key) {
-  const saved = readStorage(`own:${key}`)?.split(',').map(Number);
-  return saved ? ownSeatList(key).filter((s) => saved.includes(s)) : null;
-}
-// save: 저장할 자리들(true 는 모두, false 는 저장소를 그대로 둠). 안 주면 저장해 둔 자리 가운데 남은 것
-function setOwnSeats(key, seats, save = savedSeats(key)?.filter((s) => seats.includes(s)) ?? false) {
+// save: 저장할 자리들(true 는 모두, false 는 저장소를 그대로 둠). 안 주면 저장해 둔 패드만 배운 자리를 빼고
+function setOwnSeats(key, seats, save = readStorage(`own:${key}`) !== null && seats.filter((s) => s !== learnedSeats.get(key))) {
   const sorted = (list) => [...list].sort((a, b) => a - b), saved = sorted(save === true ? seats : save || []);
   ownSeatLists.set(key, sorted(seats));
+  if (seats.length < 2 || saved.includes(learnedSeats.get(key))) learnedSeats.delete(key); // 하나 남은 자리와 창에서 고른 자리는 배운 것으로 안 봄
   if (saved.length > 1) writeStorage(`own:${key}`, saved.join());
   else if (save) removeStorage(`own:${key}`);
   if (sourceSlots.has(key)) saveSlot(key, sourceSlots.get(key));
@@ -910,11 +907,7 @@ function giveSeats(key, seats, save) {
   setOwnSeats(key, seats, save);
 }
 const heldSeats = (key) => [...new Set([...ownSeats(key), getSourceSlot(key)])].sort((a, b) => a - b);
-// 그 가운데 눌러서 배운 자리를 뺀 것. 창에서 정한 적이 없으면 맡은 첫 자리가 배우기 전부터 하던 자리(saveSlot 과 같게)
-function pickedSeats(key) {
-  const own = ownSeatList(key), picked = savedSeats(key) ?? own.slice(0, 1);
-  return heldSeats(key).filter((s) => picked.includes(s) || !own.includes(s));
-}
+const pickedSeats = (key) => heldSeats(key).filter((s) => s !== learnedSeats.get(key) || !ownSeatList(key).includes(s));
 
 // 패드가 이 자리에서 버튼을 새로 누름: 단축키로 옮겨 온 자리면 떠나온 자리와 함께 맡음. 다른 기기나 그사이 다른 패드가 쓰는 자리는 맡지 않음
 function learnSeat(key, seat) {
@@ -924,6 +917,7 @@ function learnSeat(key, seat) {
   if (from === undefined || from === seat || others.length === 0) return;
   if ([from, seat].some((s) => others.includes(s) || otherClaimersCount(slotsInfo[s]) > 0)) return;
   giveSeats(key, [from, seat], false);
+  learnedSeats.set(key, seat);
   syncSeatClaim();
   showSlotToast(t('toastSlot', { slot: seatNames(heldSeats(key)) }));
 }
@@ -1655,7 +1649,9 @@ function assignSeat(key, seat, seen) {
   let kept = [];
   if (other) {
     const mine = heldSeats(key), theirs = heldSeats(other);
-    const [mineSaved, theirsSaved] = [key, other].map((k) => savedSeats(k) !== null && pickedSeats(k));
+    const [mineSaved, theirsSaved] = [key, other].map((k) => readStorage(`own:${k}`) !== null && pickedSeats(k));
+    const learned = learnedSeats.get(key);
+    learnedSeats.set(key, learnedSeats.get(other)).set(other, learned);
     for (const k of [key, other]) removeStorage(`own:${k}`);
     setOwnSeats(key, theirs, theirsSaved);
     setOwnSeats(other, mine, mineSaved);
@@ -1710,7 +1706,10 @@ function moveSource(key, next) {
   const swap = next === cur ? [] : otherPads(key).filter((k) => heldSeats(k).includes(next));
   const sat = swap.filter((k) => getSourceSlot(k) === next);
   const trade = (s) => (s === cur ? next : s === next ? cur : s);
-  if (swap.length > 0) for (const k of new Set([key, ...ownSeatLists.keys()])) setOwnSeats(k, ownSeatList(k).map(trade), savedSeats(k)?.map(trade) ?? false);
+  if (swap.length > 0) for (const k of new Set([key, ...ownSeatLists.keys()])) {
+    learnedSeats.set(k, trade(learnedSeats.get(k)));
+    setOwnSeats(k, ownSeatList(k).map(trade));
+  }
   lastActiveSource = key;
   setSourceSlot(key, next, { save: true, toast: true });
   for (const k of sat) if (getSourceSlot(k) !== cur) setSourceSlot(k, cur); // 자동 자리인 패드는 위에서 이미 비켜남: 직접 고른 자리로 굳히지 않음

@@ -229,7 +229,7 @@ def _phone(browser, srv, page):
     phone.evaluate("seatDlg.close()")
 
     def sit(*seats):
-        phone.evaluate("(s) => ws.send(JSON.stringify({ seat: s }))", seats)
+        phone.wait_for_function("(s) => ws?.readyState === 1 && (ws.send(JSON.stringify({ seat: s })), true)", arg=seats)
         page.wait_for_function("(s) => slotsInfo.every((info, i) => (otherClaimersCount(info) > 0) === s.includes(i))", arg=seats)
         page.evaluate("() => new Promise(requestAnimationFrame)")  # 창은 화면을 그릴 때 고침
 
@@ -255,16 +255,16 @@ def test_a_seat_another_device_takes_while_assigning_is_not_saved(browser, srv):
     assert _seats(page) == [0, 1] and _saved(page) == []
 
     sit()
+    page.evaluate("""() => { const wait = setTimeout; window.__closing = [];  // 끝 화면이 저절로 닫힐 때까지의 시간만 적고 닫지는 않음
+      window.setTimeout = (f, ms, ...a) => (f === finishPadSeats ? (window.__closing.push(ms), 0) : wait(f, ms, ...a)); }""")
     page.click("#padSeatBtn")
     for i in (0, 1, 0, 1):
         _chord(page, i)
     assert _win(page, "who") == "모두 정했습니다"
-    page.wait_for_timeout(1500)
-    sit(1, 2)  # 끝 화면이 닫히기 직전: 읽을 틈을 더 줌
+    sit(1, 2)  # 끝 화면에서: 읽을 틈을 더 줌
     assert _win(page, "how", "cards") == [f"{lost.format('2P · 3P')}. 잠시 뒤 닫힙니다. 고치려면 자리를 누르세요", ["1P DualSense #1", "2P 다른 기기", "3P 다른 기기", "4P DualSense #2"]]
-    page.wait_for_timeout(2200)
-    assert page.evaluate(OPEN)
-    page.wait_for_function(f"!{OPEN}")
+    assert page.evaluate("window.__closing") == [1800, 3600]
+    page.evaluate("finishPadSeats()")
     assert _seats(page) == [0, 3] and _saved(page) == []
     page.wait_for_function("slotsInfo.map((s) => s.claimed.you).join() === 'true,false,false,true'")
 
@@ -314,12 +314,16 @@ def test_the_seat_asked_from_the_bar_is_taken_by_another_device(browser, srv):
 
 @four
 def test_giving_a_seat_saves_only_the_seats_that_were_picked(browser, srv):
-    """단축키로 가서 눌러 배운 3P 는 창에서 4P 를 더 맡아도 저장하지 않음: 지금은 셋 다 오가고, 다음에 켜면 1P · 4P."""
+    """단축키로 가서 눌러 배운 자리는 창에서 4P 를 더 맡아도 저장하지 않음: 지금은 셋 다 오가고, 다음에 켜면 하던 자리와 4P 만."""
     page = _device(browser, srv, pads=(0, 1))
-    _combo(page, 0, R)
-    _press(page, srv, 0)
-    _bar(page, 3)
-    _chord(page, 0)
+
+    def learn_and_give(i, way):
+        _combo(page, i, way)
+        _press(page, srv, i)
+        _bar(page, 3)
+        _chord(page, i)
+
+    learn_and_give(0, R)
     assert page.evaluate(TOAST) == "DualSense #1 → 4P. 1P · 3P 도 그대로 맡습니다"
     assert _seats(page) == [3, 1] and _owned(page) == [[0, 2, 3], []] and _saved(page) == ["0,3"]
     _combo(page, 0, L)  # 배운 3P 에 있다가 꺼도 저장한 첫 자리에서 시작함
@@ -327,19 +331,43 @@ def test_giving_a_seat_saves_only_the_seats_that_were_picked(browser, srv):
     _reload(page, pads=(0, 1))
     assert _seats(page) == [0, 1] and _owned(page) == [[0, 3], []]
 
+    page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), i * 2))")  # 1P 와 3P 에서
+    learn_and_give(1, L)  # 3P 에서 하다 배운 2P 가 더 앞이어도 하던 3P 를 저장함
+    assert _seats(page) == [0, 3] and _owned(page) == [[], [1, 2, 3]] and _saved(page) == ["2,3"]
     # 맞바꾸거나 다른 패드에게 넘겨도 배운 자리가 저장한 자리로 바뀌지 않음
-    _combo(page, 0, R)
-    page.evaluate("window.__unplug(1)")
-    page.evaluate("setOwnSeats(gpKey(getPads()[0]), [0, 2, 3], false); setSourceSlot(gpKey(getPads()[0]), 0); window.__plug(1)")
-    page.evaluate("moveSource(gpKey(getPads()[1]), 2)")  # 2P 와 배운 3P 를 맞바꿈
-    assert _owned(page)[0] == [0, 1, 3] and _saved(page) == ["0,3"]
-    page.evaluate("moveSource(gpKey(getPads()[1]), 3)")  # 3P 와 저장한 4P 를 맞바꿈
-    assert _owned(page)[0] == [0, 1, 2] and _saved(page) == ["0,2"]
-    _bar(page, 0)
-    _chord(page, 1)  # 앉아 있는 1번 패드와 통째로
-    assert _seats(page) == [3, 0] and _owned(page) == [[], [0, 1, 2]] and _saved(page) == ["0,2"]
-    page.evaluate("giveSeats(gpKey(getPads()[0]), [3, 2], true)")  # 저장한 자리를 다른 패드가 맡음
-    assert _owned(page) == [[2, 3], [0, 1]] and _saved(page) == ["2,3"] and page.errors == []
+    page.evaluate("moveSource(gpKey(getPads()[0]), 1)")  # 1P 와 배운 2P 를 맞바꿈
+    assert _owned(page)[1] == [0, 2, 3] and _saved(page) == ["2,3"]
+    page.evaluate("moveSource(gpKey(getPads()[0]), 2)")  # 2P 와 저장한 3P 를 맞바꿈
+    assert _owned(page)[1] == [0, 1, 3] and _saved(page) == ["1,3"]
+    _bar(page, 3)
+    _chord(page, 0)  # 앉아 있는 2번 패드와 통째로
+    assert _seats(page) == [3, 2] and _owned(page) == [[0, 1, 3], []] and _saved(page) == ["1,3"]
+    page.evaluate("giveSeats(gpKey(getPads()[1]), [2, 1], true)")  # 저장한 자리를 다른 패드가 맡음
+    assert _owned(page) == [[0, 3], [1, 2]] and _saved(page) == ["1,2"] and page.errors == []
+
+
+@four
+def test_a_learned_seat_is_saved_once_it_is_picked(browser, srv):
+    """단축키로 배운 자리라도 창에서 고르거나, 하나 남은 자리가 되거나, 새로 정한 뒤 앉은 자리면 저장함."""
+    page = _device(browser, srv, pads=(0, 1))
+
+    def learn():
+        page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), i))")
+        _combo(page, 0, R)
+        _press(page, srv, 0)
+        assert _owned(page) == [[0, 2], []] and _saved(page) == []
+
+    learn()
+    _combo(page, 0, L)
+    page.evaluate("assignSeat(gpKey(getPads()[0]), 2, true)")  # 1P 로 돌아와 배운 3P 를 창에서도 고름
+    page.evaluate("moveSource(gpKey(getPads()[1]), 0)")
+    assert _owned(page) == [[1, 2], []] and _saved(page) == ["1,2"]
+    learn()
+    page.evaluate("const [a, b] = getPads().map(gpKey); assignSeat(b, 0, true); assignSeat(a, 3, true)")  # 1P 를 넘겨 3P 만 남음
+    assert _owned(page) == [[2, 3], [0, 1]] and sorted(_saved(page)) == ["0,1", "2,3"]
+    learn()
+    page.evaluate("clearAllSourceOverrides(); getPads().forEach((g, i) => setSourceSlot(gpKey(g), [2, 0][i])); assignSeat(gpKey(getPads()[0]), 3, true)")
+    assert _owned(page) == [[2, 3], []] and _saved(page) == ["2,3"] and page.errors == []
 
 
 @four
