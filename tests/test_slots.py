@@ -54,6 +54,19 @@ def _install_stubs():
             sys.modules["aiohttp.web"] = fake_web
 
 
+class _SeatState(dict):
+    """자리 하나의 상태: 서버가 direct_input 에 쓰는 값이 스위치로 나가는 입력."""
+
+    def __init__(self, fake, idx):
+        super().__init__(state="connected", errors=None)
+        self.fake, self.idx = fake, idx
+
+    def __setitem__(self, key, val):
+        if key == "direct_input":
+            self.fake.set_controller_input(self.idx, val)
+        super().__setitem__(key, val)
+
+
 class FakeNxbt:
     """실제 블루투스 없이 멀티 어댑터 create/remove/set_controller_input 을 흉내 내는 가짜 Nxbt."""
 
@@ -74,7 +87,7 @@ class FakeNxbt:
             raise RuntimeError("simulated create failure")
         idx = self._next_idx
         self._next_idx += 1
-        self.state[idx] = {"state": "connected", "errors": None}
+        self.state[idx] = _SeatState(self, idx)
         self.created.append((idx, controller_type, adapter_path, reconnect_address))
         return idx
 
@@ -1395,6 +1408,8 @@ def test_pump_exits_after_persistent_failure():
         class _Dead(dict):
             def get(self, *a, **kw):
                 raise EOFError("manager died")
+
+            __contains__ = get
 
         fake.state = _Dead()
         orig = (server.HZ, server.PUMP_FAIL_LIMIT, server.os._exit)
