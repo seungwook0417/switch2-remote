@@ -33,7 +33,7 @@ p50 is the usual value. p95 is the value that the worst 5% of the seconds go abo
 | Segment | What it measures | When it is high, look at |
 |---|---|---|
 | **RTT** | Round trip of the video connection (`currentRoundTripTime` of the selected candidate pair) | The network between your device and the server: Wi-Fi signal, cellular, a VPN, or a relay. Diagnostics shows the ICE server type |
-| **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high, set **Receive buffer** to `40 ms` |
+| **Jitter** | How unevenly video packets arrive (`jitter` of the video `inbound-rtp`) | Wi-Fi interference or a busy network. Use 5 GHz or a cable. If it stays high but no packets are lost, set **Receive buffer** to `40 ms`. When packets are lost, `Auto` is better |
 | **Buffer** | Time frames wait in the browser's receive buffer (`jitterBufferDelay / jitterBufferEmittedCount`) | It follows jitter and the **Receive buffer** target. Far above the target means the network is uneven. Check that **Keep sound and video in sync** is off |
 | **Decode** | Time to decode one frame (`totalDecodeTime / framesDecoded`) | Your device. Pick a lower quality preset and close other apps. Line 1 of the overlay names the decoder in use |
 | **Input RTT** | Round trip of a ping over the input path (the whole round trip, not half) | The same network as RTT. If it is far above RTT, line 5 probably shows `WS`: UDP is blocked and input goes over WebSocket |
@@ -94,6 +94,7 @@ We opened the page of a running server in Chrome on a PC, emulated the connectio
 - **A connection that loses packets, or is slower than the preset:** auto quality takes the first step down after 15 to 25 seconds. On a 3 Mbps connection it takes about a minute, step by step, until the first picture.
 - **1 Mbps is too slow for video.** The lowest preset already needs 1.2 Mbps, plus 0.13 Mbps for sound. Turn on **Controller only (video off)** in Settings there.
 - **A long round trip without loss** lowers one step at most. The picture still freezes often, because a lost packet takes a whole round trip to be sent again.
+- **The receive buffer now helps with that.** The table is from v0.8.0, when **Receive buffer** `Auto` was always 20 ms (40 ms on cellular). While lost packets are sent again and arrive too late, `Auto` now adds one round trip, up to 120 ms in total. With the same connections and a test picture, frames per second went from 40 to 49 on poor Wi-Fi, 42 to 57 on LTE, and 41 to 49 far away, where the picture usually froze for about 1 instead of 16 seconds in a minute. During that time the picture came 40 to 90 ms later. Good connections did not change. Crowded LTE did not get better: there the quality has to come down first.
 - **Poor Wi-Fi and LTE** changed the most from run to run: with the same settings, the picture was frozen for 10 to 35 seconds out of 75 on poor Wi-Fi, and for 3 to 27 seconds out of 60 on LTE.
 - **After an outage** the same connection goes on: input is back within a second, the video within a few seconds. The frozen time in the last two rows includes the outage itself.
 - The input path was UDP (DataChannel) almost all the time. It used WebSocket for a few seconds in two tests (far away, and after the 10 s outage) and then went back.

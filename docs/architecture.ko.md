@@ -58,7 +58,7 @@ flowchart LR
 |---|---|---|
 | 캡처 · 인코딩 | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **저지연 인코딩** (기본 켜짐: CBR과 작은 VBV 버퍼, VAAPI는 `-async_depth 1`도), Opus 10 ms 프레임 | 캡처보드가 1080p60 비압축을 지원하면 우선 사용, B프레임 및 인코더 큐 버퍼링 축소 |
 | 영상 전송 | `mediamtx` WHEP (`8189/udp`), `MTX_UDPMAXPAYLOADSIZE=1200` | Tailscale MTU 1280 안에서 UDP 단편화 방지 |
-| 클라이언트 재생 | **소리와 화면 맞추기** (기본 꺼짐), **수신 버퍼**(`jitterBufferTarget`: 자동은 와이파이 20 ms · 이동통신 40 ms) | 꺼져 있으면 오디오 SDP `msid`를 분리해 별도 `<audio>` 요소로 재생, 립싱크 버퍼링 생략. 태블릿 Wi-Fi 실측: 표시 지연 약 62 ms → 34 ms, 지터 버퍼 약 39 ms → 10 ms |
+| 클라이언트 재생 | **소리와 화면 맞추기** (기본 꺼짐), **수신 버퍼**(`jitterBufferTarget`: 자동은 와이파이 20 ms · 이동통신 40 ms, 잃은 패킷이 늦게 다시 오는 동안은 왕복 시간을 더해 120 ms까지) | 꺼져 있으면 오디오 SDP `msid`를 분리해 별도 `<audio>` 요소로 재생, 립싱크 버퍼링 생략. 태블릿 Wi-Fi 실측: 표시 지연 약 62 ms → 34 ms, 지터 버퍼 약 39 ms → 10 ms |
 | 입력 경로 | 키보드·터치 이벤트 즉시 전송, 패드 250 Hz 폴링, WebRTC DataChannel(UDP, `aiortc`, WS 폴백), 브리지 수신 즉시 NXBT 반영 | TCP HOL 블로킹과 브리지 틱 대기 제거. LAN/Tailscale Wi-Fi 입력 RTT는 보통 수 ms~15 ms 수준이며 블루투스 HID 구간이 약 8–16 ms 추가됨 |
 
 ### 지연 측정 방법

@@ -283,6 +283,88 @@ def test_auto_quality_report_notice_and_switch(browser, base):
     ctx.close()
 
 
+# 손실과 수신 버퍼 시험: 5초 검사를 직접 이어서 함. 단계마다 [다시 보내 달라고 한 횟수, 왕복 ms, 나머지] 만큼 통계와 시계를 늘림 (영상은 초당 패킷 1000개, 60장)
+# 나머지: twice = 두 번 받은 수(순서만 바뀌었는데 다시 보내 달라고 함), spike = 이번 검사에서만 전송 카운터가 앞선 수, rough = 화면 간격의 편차 ms, sec = 앞 검사 뒤로 지난 초
+NEW_VIDEO = """() => { clearTimeout(videoRetryTimer); const n = window.__n = { got: 0, asked: 0, twice: 0, spike: 0, rtt: 0, frames: 0, gaps: 0, gaps2: 0 };
+  pc = { connectionState: 'connected', retry() {}, close() {}, getStats: async () => new Map([
+    ['v', { type: 'inbound-rtp', kind: 'video', packetsLost: 0, packetsReceived: n.got, nackCount: n.asked, framesDecoded: n.frames, totalInterFrameDelay: n.gaps, totalSquaredInterFrameDelay: n.gaps2 }],
+    ['a', { type: 'inbound-rtp', kind: 'audio', packetsReceived: n.got / 10 }], ['s', { type: 'remote-outbound-rtp', kind: 'video', reportsSent: n.got / 100 }],
+    ['c', { type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: n.rtt / 1000 }],
+    ['t', { type: 'transport', packetsReceived: 2 + n.got + n.got / 10 + n.got / 100 + n.twice + n.spike }]]) };
+  videoReceiver = { jitterBufferTarget: null }; applyJbuf(); }"""
+LINE = """async (steps) => { const out = [];
+  for (const [asked, rtt, { twice = 0, spike = 0, rough = 20, sec = 5 } = {}] of steps) { const n = window.__n; window.__later += 1000 * sec; window.__sent.length = 0;
+    n.got += 1000 * sec; n.asked += asked; n.twice += twice; n.spike = spike; n.rtt = rtt; n.frames += 60 * sec; n.gaps += sec; n.gaps2 += 60 * sec * ((1 / 60) ** 2 + (rough / 1000) ** 2);
+    await checkNet();
+    const net = window.__sent.map((x) => JSON.parse(x[1]).net).find(Boolean); out.push([videoReceiver.jitterBufferTarget, net?.loss, netWarnEl.hidden]); }
+  return out; }"""
+# 5초 검사는 직접 부르고, 1초마다 도는 멈춤 감시는 끔 (그림이 없는 가짜 영상이라 3초 뒤 검사를 한 번 더 부름)
+BY_HAND = """window.setInterval = ((real) => (f, ms) => [1000, 5000].includes(ms) ? 0 : real(f, ms))(window.setInterval);
+window.__later = 0; performance.now = ((real) => () => real.call(performance) + window.__later)(performance.now);"""
+
+
+def test_real_loss_is_reported_when_other_packets_arrive_twice(browser, base):
+    ctx, page = _open(browser, base, INIT + FAKE_NET + BY_HAND, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(300)
+    page.evaluate(NEW_VIDEO)
+    # 요청 한 번으로 패킷 8개를 다시 보내 달라고 할 수 있음: 5초에 요청 160번 가운데 20번이 순서만 바뀐 8개씩이라 160개가 두 번 와도, 손실(3%)과 불안정 표시는 그대로
+    assert page.evaluate(LINE, [[160, 60, {"twice": 160}]] * 3) == [[20, None, True], [20, 0.03, False], [20, 0.03, False]]
+    ctx.close()
+
+
+def test_receive_buffer_follows_the_round_trip_only_while_packets_are_lost(browser, base):
+    ctx, page = _open(browser, base, INIT + FAKE_NET + BY_HAND, viewport={"width": 1280, "height": 720})
+    page.wait_for_timeout(300)
+
+    def targets(*steps):
+        return [x[0] for x in page.evaluate(LINE, list(steps))]
+
+    page.evaluate(NEW_VIDEO)
+    lossy, quiet, smooth, reordered = [50, 60], [0, 60], {"rough": 5}, {"twice": 400}
+    # 화면이 고르지 않아도 그대로인 회선: 유선, 손실이 있어도 가까운 회선(다시 와도 버퍼 안), 손실 없이 먼 회선, 손실이 드문 회선(먼 곳에서는 잃은 패킷 하나를 두 번 요청), 순서만 바뀌는 회선 둘(요청마다 하나씩, 열 개씩)
+    for line in ([0, 5], [100, 18], [0, 210], [10, 50], [8, 210], [400, 60, reordered], [15, 60, {"twice": 150}]):
+        assert targets(*[line] * 4) == [20] * 4, line
+    # 와이파이가 잠깐 튄 때
+    assert targets([100, 15], [100, 150], [100, 15], [100, 15]) == [20] * 4
+    # 전송 카운터가 한 번 앞서 읽힌 때: 손실 없는 먼 회선, 순서만 바뀌는 회선(화면은 고름)
+    for line in ([0, 210, {}], [400, 60, {**reordered, **smooth}]):
+        assert targets(line, [*line[:2], {**line[2], "spike": 60}], *[line] * 4) == [20] * 6, line
+    # 잃어도 화면이 고르면 그대로. 검사가 한동안 멈췄다 이어진 때(탭을 잠깐 가림 등)는 잰 시간으로 나눔
+    assert targets(*[[50, 60, smooth]] * 4, *[[0, 60, smooth]] * 2) == [20] * 6
+    assert targets([5, 60], [5, 60], [40, 60, {"sec": 40}], [5, 60], [0, 5]) == [20] * 5
+    # 잃은 패킷이 버퍼보다 늦게 다시 오면 왕복 시간만큼 늘림. 멀어도 120ms 까지
+    assert targets([50, 60], [50, 60], [50, 45], [50, 90], [50, 90], [50, 400], [50, 400]) == [20, 80, 80, 80, 110, 110, 120]
+    # 화질이 바뀌어 새로 연결해도 이어짐
+    page.evaluate(NEW_VIDEO)
+    assert page.evaluate("videoReceiver.jitterBufferTarget") == 120 and targets(quiet) == [120]
+    # 25초마다 잃는 회선에서 늘렸다 줄였다 하지 않음. 잃지 않은 검사가 6번 이어지면 되돌림 (최근 10초를 보므로 첫 번에는 앞의 손실이 아직 보임)
+    assert targets(*([quiet] * 4 + [lossy]) * 3) == [120] * 5 + [80] * 10
+    assert targets(*[quiet] * 8) == [80] * 6 + [20] * 2
+    # 늘린 뒤에는 화면이 고르고 손실이 절반으로 줄어도 그대로(오르내리지 않게), 순서만 바뀌면 되돌림
+    assert targets(lossy, lossy, *[[8, 60, smooth]] * 9) == [80] * 11
+    assert targets(*[[400, 60, reordered]] * 8) == [80] * 5 + [20] * 3
+    # 통계를 한 번 못 얻으면 그 검사는 건너뜀
+    targets(quiet, quiet)
+    page.evaluate("() => { const stats = pc.getStats; pc.getStats = async () => { pc.getStats = stats; throw 0; }; }")
+    assert page.evaluate(LINE, [[10, 60]] * 3) == [[20, None, True], [20, 0, True], [20, 0, True]]
+    # 두 번 받은 수를 셀 수 없는 브라우저(파이어폭스는 보고 수를 모름): 요청을 모두 손실로
+    page.evaluate("() => { const stats = pc.getStats; pc.getStats = async () => { const m = await stats(); delete m.get('s').reportsSent; return m; }; }")
+    assert targets(*[[25, 60]] * 3)[-1] == 80
+    # 직접 고른 값은 늘리지 않음
+    page.evaluate(NEW_VIDEO)
+    page.evaluate("jbufPref = '40'; applyJbuf()")
+    assert targets(*[lossy] * 3) == [40] * 3
+    page.evaluate("jbufPref = 'auto'; applyJbuf()")
+    assert page.evaluate("videoReceiver.jitterBufferTarget") == 80
+    page.evaluate("Object.defineProperty(netInfo, 'type', { value: 'cellular' })")
+    assert page.evaluate("jbufMs()") == 100  # 이동통신은 40ms 에서 시작
+    # 처음부터 다시 연결하면(망이 바뀜 등) 새로 잼. 그 순간 재고 있던 예전 연결의 값도 쓰지 않음
+    assert page.evaluate("async () => { window.__n.asked += 100; const last = checkNet(); restartVideo(5000); await last; return jbufMs(); }") == 40
+    page.evaluate(NEW_VIDEO)
+    assert targets(lossy, lossy) == [40, 100]  # 첫 검사는 재기만 하고 둘째부터 늘림
+    ctx.close()
+
+
 # 설정: 홈에는 자주 쓰는 것과 묶음 목록만, 나머지는 묶음별 화면. 화면 밖으로 넘치거나 가로 스크롤이 생기면 안 됨
 SETTINGS_FIT = """() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect();
   return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; }"""

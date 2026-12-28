@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Smoother picture on connections that lose packets. The **Auto** receive buffer now waits long enough for packets that are sent again: while they arrive too late and the picture stutters, it adds one round trip, up to 120 ms in total, and goes back a little over 30 seconds after that stops. In our tests, frames per second on the screen went from 40 to 49 on poor Wi-Fi, 42 to 57 on LTE, and 41 to 49 on a far away connection, and the picture came 40 to 90 ms later during that time. Sound does not wait with it, so it runs up to about 90 ms further ahead of the picture then. Good connections keep the delay they had. If you prefer the lowest delay everywhere, pick `20 ms` in **Settings → Video & sound → Receive buffer**
 - An automatic seat is now one that the Switch has connected, if such a seat is free. This goes for the first seat of a gamepad, and for the keyboard or the on-screen controller when you start using it. Before, they took the first free seat even when it was not connected. A seat you picked, or one the gamepad remembers, stays as it is
 - Settings stay open after you change the controller type, so you can go on with the next seat
 
