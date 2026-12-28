@@ -86,6 +86,7 @@ jobs:
       # shortcut: 다른 입력에는 있고 V4L2 · ALSA 에만 없는 옵션은 장치를 연 뒤에야 거부돼 못 잡음, 그런 일이 생기면 가짜 캡처 장치로 확인
       - if: steps.changes.outputs.build == 'true' && matrix.image == 'encoder'
         name: ffmpeg 가 캡처 인자를 받는지 확인
+        timeout-minutes: 2
         run: |
           log=$(docker run --rm -e ENCODER=x264 -e CAPTURE_FORMAT=mjpeg --entrypoint sh encoder:ci -c '
             ffmpeg() {
@@ -96,7 +97,7 @@ jobs:
               command ffmpeg "$@"
               kill $$   # run.sh 의 재시작 반복을 끝냄
             }
-            . /encoder/run.sh' 2>&1)
+            . /encoder/run.sh' 2>&1) || true   # docker run 이 실패해도 로그를 보이고, 판정은 아래 grep 이 함
           echo "$log"
           grep -q 'Cannot open video device' <<< "$log"
           grep -q 'cannot open audio device' <<< "$log"

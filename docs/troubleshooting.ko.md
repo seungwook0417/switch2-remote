@@ -7,7 +7,7 @@
 | 증상 | 원인 | 해결 |
 |---|---|---|
 | 캡처보드 영상이 나오지 않음 | USB 2 포트 연결 또는 장치 경로 불일치 | **USB 3 포트**에 연결. `v4l2-ctl --list-devices`와 `arecord -l`로 확인 후 `VIDEO_DEVICE`·`AUDIO_DEVICE` 지정 |
-| 0.7.1이나 0.8.0 이미지에서 영상이 안 나오고, 인코더 로그에 `Option thread_queue_size … cannot be applied to input url` 반복 | 두 `encoder` 이미지에 든 ffmpeg 9.1이 캡처보드에 쓰는 옵션을 거부함. 직접 빌드한 이미지도 Docker가 ffmpeg 바탕 이미지를 2026-12-22 이후에 받았으면 같음 | 0.8.0보다 새 버전으로 업데이트 |
+| 0.7.1이나 0.8.0 이미지에서 영상이 안 나오고, 인코더 로그에 `Option thread_queue_size … cannot be applied to input url` 반복 | 두 `encoder` 이미지에 든 ffmpeg 9.1이 캡처보드에 쓰는 옵션을 거부함. 직접 빌드한 이미지도 Docker가 ffmpeg 바탕 이미지를 2026-12-22 이후에 받았으면 같음 | 0.8.0보다 새 버전으로 업데이트. 그 버전이 나올 때까지는 `compose.image.yml`(내 `compose.yml`)에서 `encoder` 이미지만 `0.7.0`으로 바꿈. 이 이미지에는 540p가 없어 화면이 검게 나올 수 있으므로 다른 화질을 고르고, 540p까지 내려갈 수 있는 **자동 화질**도 끔 |
 | 서버를 재부팅하거나 캡처보드를 다시 꽂은 뒤 영상이 안 나옴 | 캡처보드가 깨진 프레임을 보내 `ffmpeg`는 떠 있지만 영상을 보내지 못함(인코더 로그에 `Dequeued v4l2 buffer contains corrupted data` 반복) | 0.7.1부터는 인코더가 약 20초 뒤 알아채고 스스로 다시 엶. 그 전 버전은 캡처 포맷 캐시를 지우고 인코더를 재시작: `docker compose exec encoder rm -f /config/capture_format_detected` 후 `docker compose restart encoder` |
 | 게임패드 미인식 또는 화면이 꺼짐 | 일반 `http://` 접속 또는 패드 절전 상태 | HTTPS로 접속([HTTPS](configuration.ko.md#https-선택) 참고) 후 패드 버튼을 눌러 깨움. 왼쪽 위 상태 줄의 `보안`·`API`·`이벤트` 진단 값 확인 |
 | 입력이 `UDP` 대신 `WS`로 표시됨 | 호스트 방화벽/NAT가 인바운드 임시 UDP 포트를 차단했거나 `aiortc` 초기화 실패 | LAN/Tailscale에서 클라이언트–호스트 간 UDP를 허용하고 `nxbt` 컨테이너 로그의 `aiortc` 메시지를 확인. 입력 자체는 WebSocket(`WS`) 폴백으로 계속 동작 |
