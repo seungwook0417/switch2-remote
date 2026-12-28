@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `nxbt` uses much less CPU: in our tests 12% of one CPU core instead of 66% with four seats waiting for a sleeping Switch, and 31% instead of 94% with one seat playing. The server reads each seat's state hundreds of times a second, and every read opened three new internal connections. Now it keeps one open
+
 ## v0.8.0 — 2026-12-23
 
 ### Added

@@ -182,6 +182,7 @@ class Slot:
     gone: bool = False  # 이 자리의 어댑터가 빠져 있음 (failed 이기도 함)
     was_connected: bool = False  # 연결·끊김을 로그에 한 번씩만 남기기 위한 직전 상태
     seen: tuple = (None, None)  # pump 가 마지막으로 본 (idx, 상태)
+    state_proxy: tuple = field(default=(None, None), repr=False)  # nx_state() 가 받아 둔 (idx, 그 컨트롤러의 상태 프록시)
     fail: dict | None = None  # 마지막 재연결 실패 {"why": FAIL_WHY 의 이유, "errno": 이름}, 붙자마자 끊기는 일이 이어지면 {"why": "kicked"}. 연결되거나 다시 페어링하면 지움
     prev_addrs: list[str] = field(default_factory=list)  # 페어링 대기로 바꾸기 전의 재접속 주소 (페어링 취소용)
     recreating: bool = False
@@ -724,6 +725,19 @@ def make_packet():
     return p
 
 
+def nx_state(slot):
+    """자리의 nxbt 상태 (컨트롤러가 없으면 {}). 값은 읽을 때마다 가져오고 프록시만 다시 씀:
+    nx.state 에서 꺼낸 프록시를 한 번 쓰고 버리면 그때마다 상태 관리 프로세스에 연결과 스레드가 3개씩 생김."""
+    idx = slot.idx
+    if idx not in nx.state:  # 제거된 컨트롤러: 받아 둔 프록시로는 마지막 상태가 계속 읽힘
+        return {}
+    owner, st = slot.state_proxy
+    if owner != idx:
+        st = nx.state.get(idx, {})
+        slot.state_proxy = (idx, st)
+    return st
+
+
 def slot_state(slot):
     if slot.recreating:
         return "initializing"
@@ -731,8 +745,7 @@ def slot_state(slot):
         return "crashed"
     if nx is None or slot.idx is None:
         return "initializing"
-    st = nx.state.get(slot.idx)
-    state = st["state"] if st else "unknown"  # 두 번 읽으면 그 사이에 바뀔 수 있음
+    state = nx_state(slot).get("state", "unknown")
     if state == "crashed" and slot.due:  # 끊긴 뒤 다시 연결할 차례를 기다림: 고장이 아님
         return "initializing"
     return state
@@ -1691,7 +1704,7 @@ def push_slot_input(slot, now=None, neutral=None):
     pkt = to_packet(merged, slot.mode) if merged is not None else (
         neutral if neutral is not None else make_packet()
     )
-    nx.set_controller_input(slot.idx, pkt)
+    nx_state(slot)["direct_input"] = pkt  # nx.set_controller_input() 은 부를 때마다 프록시를 새로 만듦
     return True
 
 
@@ -1745,9 +1758,9 @@ def note_fail(slot, state):
     kicked = slot.flaps > FLAP_FREE  # 붙자마자 끊기는 일이 이어짐: 게임이 이 자리나 종류를 쓰지 않음
     if state == "connected":
         slot.fail = None
-    elif state == "crashed" and kicked and "TimeoutError" not in str(nx.state.get(slot.idx, {}).get("errors")):  # 시간 초과는 전파가 약해 끊긴 것
+    elif state == "crashed" and kicked and "TimeoutError" not in str(nx_state(slot).get("errors")):  # 시간 초과는 전파가 약해 끊긴 것
         slot.fail = {"why": "kicked"}
-    elif state == "connecting" and (names := nx.state.get(slot.idx, {}).get("reconnect_errors")):
+    elif state == "connecting" and (names := nx_state(slot).get("reconnect_errors")):
         # nxbt 가 재접속 주소마다 하나씩 남김: 여럿이면 답이 온 스위치의 이유가 먼저 (꺼 둔 예전 스위치의 응답 없음보다)
         name = min(names, key=lambda n: ("refused", "other", "silent").index(FAIL_WHY.get(n, "other")))
         fail = {"why": FAIL_WHY.get(name, "other"), "errno": name}
@@ -1790,7 +1803,7 @@ async def pump():
                             schedule_recreate(slot, recreate_slot, slot, reason=slot.due[1])
                         continue
                 if s == "crashed" and not slot.failed:
-                    errs = nx.state.get(slot.idx, {}).get("errors")
+                    errs = nx_state(slot).get("errors")
                     last = str(errs).strip().rpartition("\n")[2]
                     lost = last.startswith(("ConnectionResetError", "TimeoutError", "OSError: [Errno 107]"))  # 스위치가 절전에 들어가거나 멀어지면 늘 이렇게 끊김: 고장이 아님
                     print(f"slot {slot.slot_id} ({slot.hci}) " + (f"스위치와 연결이 끊어짐: {last}" if lost else f"crashed: {errs}"), flush=True)
@@ -1839,6 +1852,8 @@ async def pump():
             raise
         except Exception:
             fails += 1
+            for slot in slots:  # 프록시가 나눠 쓰는 연결이 끊겼을 수 있음: 모두 버리면 다음 바퀴에 새로 연결
+                slot.state_proxy = (None, None)
             if fails == 1:  # 같은 예외가 이어지는 동안은 처음 한 번만 기록
                 traceback.print_exc()
             if fails >= PUMP_FAIL_LIMIT:
@@ -2090,7 +2105,7 @@ async def rumble_watch():
                     continue
                 if slot.rumble_fd is None:
                     has_fallback = True
-                    raw = nx.state.get(slot.idx, {}).get("rumble")
+                    raw = nx_state(slot).get("rumble")
                     if raw and raw != slot.last_raw_rumble:
                         slot.last_raw_rumble = raw
                         try:
@@ -2231,7 +2246,7 @@ def status_msg(client_id=None, now=None):
         )
         claimers = sum(1 for sset in seats.values() if slot.slot_id in sset)
         you_claimed = client_id is not None and slot.slot_id in seats.get(client_id, ())
-        player = nx.state.get(slot.idx, {}).get("player") if st == "connected" else None
+        player = nx_state(slot).get("player") if st == "connected" else None
         if player != slot.player[0]:
             slot.player = (player, now)
         slot_list.append({

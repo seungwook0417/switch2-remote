@@ -15,7 +15,8 @@ from test_nxbt_fd_leak import ROOT, STUBS, _patched_nxbt
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="리눅스 전용 (fork, sed)")
 
 SCRIPT = STUBS + r"""
-import asyncio, errno, gc, importlib.util, itertools, pathlib, socket, tempfile, threading, traceback, weakref
+import asyncio, errno, gc, importlib.util, itertools, pathlib, signal, socket, tempfile, threading, traceback, weakref
+import multiprocessing.managers as M
 import nxbt.nxbt as N
 import nxbt.controller.server as S
 
@@ -107,13 +108,20 @@ def start(paired, pump=False):  # paired: 자리마다 등록돼 있으면 "1", 
     srv.known_addresses = lambda hci, mac=None: [SWITCH] if paired[int(hci[-1])] == "1" else []
     srv.init(nx, max_slots=4)
     if pump:
-        threading.Thread(target=lambda: asyncio.run(srv.pump()), daemon=True).start()
+        async def run():
+            global loop
+            loop = asyncio.get_running_loop()
+            await srv.pump()
+        threading.Thread(target=lambda: asyncio.run(run()), daemon=True).start()
     else:  # pump 없이: 차례를 기다리는 자리도 바로 만듦
         for slot in srv.slots:
             if slot.due: srv.recreate_slot(slot, reason="start")
     return nx
 
 state = lambda i: srv.slot_state(srv.slots[i])
+def kept():  # 자리 상태를 가진 관리자에 남아 있는 상태의 수
+    st = srv.nx.state[srv.slots[0].idx]
+    return M.dispatch(M.listener_client["pickle"][1](st._token.address, authkey=st._authkey), None, "number_of_objects")
 def wait_states(*want): wait(lambda: [state(i) for i in range(len(want))] == list(want), f"자리 상태 {want}")
 
 def init():
@@ -231,6 +239,104 @@ def number():  # 스위치가 준 번호가 자리 상태에 실려 server.py �
     time.sleep(0.2)
     assert players() == [4, 1], "명령이 없는 동안에도 그대로"
 
+def reuse():  # 상태를 읽고 입력을 넣을 때마다 상태 관리 프로세스에 새로 연결하지 않음 (연결마다 그쪽에 스레드가 하나씩 생김)
+    (listener, dial), dials = M.listener_client["pickle"], []
+    M.listener_client["pickle"] = listener, lambda *a, **k: (dials.append(a), dial(*a, **k))[1]
+    start("11")
+    wait_states("connected", "connected")
+    clock = itertools.count(0, srv.PLAYER_HOLD_SEC)
+    def use():
+        for i, slot in enumerate(srv.slots):
+            srv.inputs[1, i] = {"b": ["AB"[i]], "l": [0, 0], "r": [0, 0]}, time.monotonic()
+            assert srv.push_slot_input(slot)
+        return [s.get("player") for s in srv.json.loads(srv.status_msg(now=next(clock)))["slots"]]
+    lamps.update(hci0=0x01, hci1=0x03)
+    wait(lambda: use() == [1, 2], "번호")
+    before = len(dials)
+    for _ in range(50): assert use() == [1, 2]
+    assert len(dials) == before, f"새 연결 {len(dials) - before}번"
+    held = [srv.nx.state[slot.idx]["direct_input"] for slot in srv.slots]
+    assert [(p["A"], p["B"]) for p in held] == [(True, False), (False, True)], "자리마다 자기 입력"
+
+def retries():  # 끊긴 1P 를 어떤 길로 다시 만들어도 새 컨트롤러의 상태를 읽음: 받아 둔 프록시로 이전 것을 읽지 않음. 2P 는 내내 그대로
+    why, recreate = [], srv.recreate_slot
+    def again(slot, **kw):  # 다시 만들기 시작하면 더는 끊지 않음
+        flags["drop"] = ""
+        why.append(kw["reason"])
+        return recreate(slot, **kw)
+    srv.recreate_slot = again
+    srv.STABLE_SEC = srv.TURN_GATHER_SEC = srv.WAKE_RETRY_GAP_SEC = 0
+    srv.QUICK_RETRY_GAPS = (0,)
+    start("11", pump=True)
+    one, two = srv.slots
+    wait_states("connected", "connected")
+    second = two.idx
+    def cut(**more):  # 스위치가 1P 를 끊음
+        wait(lambda: one.was_connected, "pump 도 연결된 것을 봄")
+        why.clear()
+        flags.update(drop="recv:hci0", **more)
+        wait(lambda: "link-lost" in why, "link-lost")
+    cut()
+    wait_states("connected", "connected")
+    cut(refuse=True)
+    wait(lambda: "quick-retry" in why, "quick-retry")
+    wait_states("connected", "connected")
+    for reason, arm in ("wake-retry", {"wake_until": float("inf")}), ("retry", {"last_seen": float("-inf")}):
+        cut(awake=False)
+        wait(lambda: "quick-retry" in why and state(0) == "connecting", "스위치가 답하지 않음")
+        flags["awake"] = True
+        vars(one).update(arm)
+        wait(lambda: reason in why, reason)
+        wait_states("connected", "connected")
+        one.wake_until = float("-inf")
+    go.clear()  # 걸고 있는 호출을 끊고 다시 (깨우기 · 다시 연결): 컨트롤러를 먼저 지우고 새로 만듦
+    cut()
+    wait_states("reconnecting", "connected")
+    loop.call_soon_threadsafe(lambda: srv.retry_now(one, force=True))
+    wait(lambda: "retry-now" in why, "retry-now")
+    go.set()
+    wait_states("connected", "connected")
+    assert two.idx == second
+    wait(lambda: kept() == 2, "지난 컨트롤러의 상태가 쌓이지 않음")
+
+def commands():  # 종류 변경 · 다시 페어링 · 페어링 취소 · 제거 뒤에도 이전 컨트롤러의 상태를 읽지 않음
+    nx = start("11")
+    wait_states("connected", "connected")
+    for register in (lambda: srv.switch_mode("joycon_l", 0), lambda: srv.request_pair(0)):
+        register()
+        wait_states("connecting", "connected")
+        srv.recreate_slot(srv.slots[0], pair=False, reason="pair-cancel")
+        wait_states("connected", "connected")
+    nx.remove_controller(srv.slots[0].idx)
+    wait_states("unknown", "connected")
+
+def severed():  # 상태 관리 프로세스와 연결만 끊겼으면 pump 가 다음 바퀴에 새로 연결하고, 둘 중 하나라도 죽었으면 서버를 끝냄 (컨테이너가 다시 시작)
+    manager, ended = N.Manager, []
+    N.Manager = lambda: (m := manager(), log.append(("manager", m._process.pid)))[0]
+    srv.os, srv.PUMP_FAIL_LIMIT = types.SimpleNamespace(**{**vars(os), "_exit": ended.append}), 20
+    async def run(which):
+        async def until(cond, what):
+            end = time.monotonic() + 8
+            while not cond():
+                assert time.monotonic() < end, what
+                await asyncio.sleep(0.02)
+        pump = asyncio.create_task(srv.pump())
+        await until(lambda: state(0) == state(1) == "connected", "연결")
+        if which is None:
+            conn = srv.slots[0].state_proxy[1]._tls.connection
+            socket.socket(fileno=os.dup(conn.fileno())).shutdown(socket.SHUT_RDWR)
+            await until(lambda: conn.closed, "끊긴 연결을 버림")
+            await asyncio.sleep(0.5)
+            assert not ended and state(0) == state(1) == "connected"
+        else:
+            os.kill(events("manager")[-2:][which][0], signal.SIGKILL)
+            await until(lambda: ended, "서버를 끝냄")
+        pump.cancel()
+    for which in (None, 0, 1):  # 연결만, 자리 목록의 관리자, 자리마다의 상태를 가진 관리자
+        start("11")
+        asyncio.run(run(which))
+        ended.clear()
+
 def lights():  # 플레이어 등: 5P 부터는 켜진 개수가 번호가 아님. 옆으로 잡은 조이콘 R 은 거꾸로 옴. 0x10~ 은 깜빡임
     p = S.ControllerProtocol(S.ControllerTypes.JOYCON_R, MAC["hci0"])
     for bits, n in {0x01: 1, 0x03: 2, 0x07: 3, 0x0F: 4, 0x10: 1, 0x30: 2, 0x70: 3, 0xF0: 4, 0x08: 1, 0x0C: 2, 0x0E: 3,
@@ -271,7 +377,7 @@ os._exit(code)  # 남은 프로세스는 테스트가 그룹째 정리
 """
 
 
-@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "power", "relink", "number", "lights", "sideways", "watchdog"])
+@pytest.mark.parametrize("scenario", ["init", "drop", "lost", "order", "dbus", "gone", "kill", "busy", "repair", "power", "relink", "number", "reuse", "retries", "commands", "severed", "lights", "sideways", "watchdog"])
 def test_seats_do_not_block_each_other(tmp_path, scenario):
     pytest.importorskip("aiohttp")
     pkg = _patched_nxbt(tmp_path)
