@@ -138,7 +138,7 @@ MAX_LINK_VIDEO = 16  # 링크 하나로 동시에 볼 수 있는 영상 세션 (
 ADMIN = ("admin", None, None)  # (역할, 자리, 링크 토큰)
 # 링크(관전 · 자리)로 들어온 접속이 보낼 수 있는 WS 키: 이 밖의 키가 하나라도 있으면 그 메시지를 버림.
 # 허용 목록이라 관리자용 키를 새로 더해도 여기 넣지 않는 한 링크에는 닫혀 있음
-LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "s", "seq"))
+LINK_KEYS = frozenset(("ping", "dc_offer", "net", "seat", "b", "l", "r", "m", "shake", "held", "s", "seq"))
 # 자리 링크의 입력에서 빼는 버튼: 본체 메뉴 · 게임 종료 · 캡처는 관리자만 (메시지는 버리지 않고 이 버튼만 뺌)
 ADMIN_BUTTONS = frozenset(("HOME", "CAPTURE"))
 
@@ -1435,7 +1435,7 @@ def schedule_recreate(slot, fn, *args, **kwargs):
 
 def reconnect(slot, reason, delay=0):
     """끊긴 자리를 다시 연결. 자리가 여럿이면 pump 가 낮은 자리부터 하나씩 시작 (스위치는 붙은 순서로 플레이어 번호를 줌)."""
-    if len(slots) == 1:
+    if len(slots) == 1 and not _wake_sending:
         schedule_recreate(slot, recreate_slot, slot, reason=reason)
     elif not slot.due:
         slot.due = (time.monotonic() + delay, reason)
@@ -1457,10 +1457,11 @@ def my_turn(slot, now):
     def waking(o):
         return now < o.wake_until - WAKE_RETRY_SEC + WAKE_HOLD_SEC
 
-    def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감
-        return (0 if waking(o) else max(0, o.turns - (not o.due)), o.slot_id)
+    def order(o):  # due 가 없으면 빠른 재시도: 이미 받은 차례를 이어 감. 깨운 뒤에는 거절당하면 다시 줄을 서므로 빠른 재시도 횟수만큼 봐줌
+        refused = now < o.wake_until and o.fail and o.fail["why"] != "silent"
+        return (0 if waking(o) else max(0, o.turns - (len(QUICK_RETRY_GAPS) if refused else not o.due)), o.slot_id)
 
-    if slot.due and now - slot.due[0] < TURN_GATHER_SEC:
+    if _wake_sending or (slot.due and now - slot.due[0] < TURN_GATHER_SEC):
         return False
     for o in slots:
         if o is slot:
@@ -1485,10 +1486,23 @@ def my_turn(slot, now):
     return True
 
 
+def start_over(slot, reason):
+    """걸고 있는 호출을 끊고 낮은 자리부터 다시 줄을 서게 함. 자리를 만드는 중이었으면 그 뒤에 불리므로, 그사이 붙었거나 페어링(종류 변경)을 기다리게 된 자리는 그대로 둠."""
+    if slot.pair or not slot.addrs or (slot.idx is not None and nx_state(slot).get("state") == "connected"):
+        return
+    slot.turns, slot.due = 0, (time.monotonic(), reason)
+    idx, slot.idx = slot.idx, None
+    if idx is not None:
+        nx.remove_controller(idx)
+
+
 def retry_now(slot, now=None, force=False, reason="retry-now"):
     """끊긴 자리를 다음 재시도까지 기다리지 않고 지금 한 번 다시 연결 (페이지를 열 때 · 버튼을 누를 때). 재생성했으면 True.
-    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 직후 · 다시 연결을 누름)."""
+    force: 이미 걸고 있거나 앞선 시도 직후여도 처음부터 다시 (깨우기 · 다시 연결을 누름)."""
     ts = time.monotonic() if now is None else now
+    if force and slot.recreating:
+        schedule_recreate(slot, start_over, slot, reason)
+        return True
     if (slot.recreating or (slot.due and slot.due[0] <= ts) or slot.pair or not slot.addrs
             or (not force and ts - slot.last_seen < RETRY_NOW_GAP_SEC)):
         return False
@@ -1496,9 +1510,9 @@ def retry_now(slot, now=None, force=False, reason="retry-now"):
     calling = not slot.due and s in ("initializing", "reconnecting")
     if s == "connected" or (calling and not force):
         return False
-    if calling and len(slots) > 1:  # 걸던 호출을 끊음: 두면 낮은 자리와 함께 걸어 뒤 자리가 먼저 붙을 수 있음
-        idx, slot.idx = slot.idx, None
-        schedule_recreate(slot, nx.remove_controller, idx)
+    if calling:  # 걸던 호출을 두면 낮은 자리와 함께 걸어 뒤 자리가 먼저 붙을 수 있음
+        schedule_recreate(slot, start_over, slot, reason)
+        return True
     slot.turns, slot.due = 0, None
     reconnect(slot, reason)
     return True
@@ -1510,6 +1524,7 @@ def retry_now(slot, now=None, force=False, reason="retry-now"):
 # 확장 광고(Bluetooth 5.0)가 필요하므로 자리 번호와 상관없이 지원하는 어댑터를 골라 씀.
 # 어댑터의 public 주소와 NXBT 페어링은 건드리지 않는다. 주소는 화면·로그·진단에 내지 않는다.
 _wake_at = float("-inf")
+_wake_sending = False
 _wake_scanning = False
 _BTMON_ADDR_RE = re.compile(r"Address: ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})")
 _SCAN_ON = (  # 확장 스캔: 받기만(passive), 60ms 마다 30ms
@@ -1596,19 +1611,26 @@ def send_wake(hci, addr, data):
 
 async def wake_switch(now=None):
     """깨우기 광고를 보내고 끊긴 자리를 곧바로 다시 연결. 결과: sent / unregistered / busy / failed."""
-    global _wake_at
+    global _wake_at, _wake_sending
     ts = time.monotonic() if now is None else now
     wake = cfg.get("wake")
     if not wake:
         return "unregistered"
     if _wake_scanning or ts - _wake_at < WAKE_GAP_SEC:
         return "busy"
-    _wake_at = ts
+    _wake_at, _wake_sending = ts, True
     try:
+        # 걸던 호출은 스위치가 자는 동안 끊고, 광고를 다 보낼 때까지 새로 걸지 않음(my_turn · reconnect):
+        # 깨어나 답하는 순간에 끊으면 연결이 스위치 쪽에 남아, 그 자리의 다음 호출이 20초 넘게 바로 실패함 (EALREADY)
+        for slot in slots:
+            if slot_state(slot) in ("initializing", "reconnecting"):
+                retry_now(slot, force=True)
         await asyncio.to_thread(lambda: send_wake(wake_hci(), wake["addr"], wake["data"]))
     except (OSError, subprocess.SubprocessError) as e:
         print(f"깨우기 송신 실패: {e}", flush=True)
         return "failed"
+    finally:
+        _wake_sending = False
     print("깨우기 광고 송신", flush=True)
     for slot in slots:
         slot.retry_after = RETRY_SEC
@@ -1735,11 +1757,13 @@ def apply_client_input(client_id, data, now=None, who=ADMIN):
     if has_pad:
         old = inputs.get(key)
         inputs[key] = (inp, ts)
+        inp["held"] = bool(data.get("held"))  # 다른 자리에서 누른 채 옮겨 온 버튼뿐임: 새로 누른 것인지는 보낸 쪽만 앎 (없으면 새로 누른 것으로 봄)
         if has_shake and shake_val:
             imu_shakes[key] = ts
         else:
             imu_shakes.pop(key, None)
-        if not push_slot_input(slots[sid], now=ts) and set(inp["b"]).difference(old[0]["b"] if old else ()):
+        if (not push_slot_input(slots[sid], now=ts) and not inp["held"]
+                and set(inp["b"]).difference(old[0]["b"] if old and not old[0]["held"] else ())):  # held 가 사라짐: 거기서 새로 누름
             retry_now(slots[sid], ts)  # 끊긴 자리에서 버튼을 새로 누름: 진짜 컨트롤러처럼 바로 다시 연결. 누르고 있는 버튼은 계속 오므로 뺌
     elif has_shake:
         if shake_val:
@@ -2640,11 +2664,11 @@ async def ws_handler(req):
                     if data["reconnect"] is True:
                         slot = slots[parse_slot(data)]
                         slot.turns = 0
-                        if (slot.addrs and not slot.pair and not slot.recreating
-                                and any(o.recreating or o.due or slot_state(o) == "reconnecting" for o in slots if o is not slot)):
+                        if slot.recreating or (slot.addrs and not slot.pair and (_wake_sending
+                                or any(o.recreating or o.due or slot_state(o) == "reconnecting" for o in slots if o is not slot))):
                             slot.flaps = min(slot.flaps, FLAP_FREE + 1)
                             retry_now(slot, force=True, reason="manual")  # 여러 자리를 한 번에 눌러도 pump 가 낮은 자리부터 하나씩
-                        else:
+                        elif not slot.pair or slot.failed:  # 페어링 취소는 {"pair": false}: 페이지가 페어링이 시작된 것을 아직 모르고 보냈을 수 있음
                             schedule_recreate(slot, recreate_slot, slot, pair=False, reason="manual")
                     continue
                 if "wake" in data:

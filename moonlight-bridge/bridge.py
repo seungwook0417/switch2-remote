@@ -1,9 +1,10 @@
 """moonlight-bridge: Wolf(Moonlight 호스트)가 만든 가상 패드를 읽어 nxbt 에 로컬 WS 좌석 클라이언트로 넘긴다.
-입력은 브라우저와 같은 JSON {b,l,r,m,s,seq}, nxbt 가 보낸 {rumble, lh} 는 패드의 FF 진동으로 돌려보낸다."""
+입력은 브라우저와 같은 JSON {b,l,r,m,held,s,seq}, nxbt 가 보낸 {rumble, lh} 는 패드의 FF 진동으로 돌려보낸다."""
 import asyncio
 import glob
 import json
 import os
+import signal
 import time
 from urllib.parse import quote
 
@@ -117,6 +118,7 @@ class Pad:
         self.seat = None          # 맡은 자리(없으면 입력을 보내지 않음)
         self.prev = set()         # 직전에 눌려 있던 버튼
         self.sent = set()         # 직전에 스위치로 보낸 버튼
+        self.pressed_on = None    # 그 버튼을 누른 자리(누른 채 다른 자리에서 옮겨 왔으면 None)
         self.task = self.motion_task = None
         self.motion_path = None   # 짝인 모션 장치
         self.motion_val, self.motion_res = {}, {}
@@ -468,6 +470,9 @@ class Bridge:
         self.seq += 1
         msg = pad.message(self.seq)
         new, pad.sent = set(msg["b"]) - pad.sent, set(msg["b"])
+        pad.pressed_on = pad.seat if new or pad.pressed_on == pad.seat else None
+        if msg["b"] and pad.pressed_on is None:
+            msg["held"] = True  # nxbt 는 끊긴 자리에서 새로 누른 때만 스위치를 부름
         await self._send(msg)
         if new:  # 버튼을 누른 채 지나가기만 한 자리는 맡지 않음
             self.owners[msg["s"]] = pad.num
@@ -591,6 +596,16 @@ def nxbt_url(env):
     return url + ("?k=" + quote(env["TOKEN"], safe="") if env.get("TOKEN") else "")
 
 
+async def main():
+    # 컨테이너의 1번 프로세스는 처리기가 없으면 SIGTERM 을 무시함(10초 뒤 강제 종료). 끝나며 WS 를 닫으면 nxbt 가 눌린 입력을 놓음.
+    # signal.signal 의 처리기에서 끝내면 막 깨어나던 태스크가 멈춘 채 남아 종료를 막을 수 있음
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+    try:
+        await Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ),
+                     state=STATE_FILE, dev_id=dev_id, boot=boot_id()).run()
+    except asyncio.CancelledError:
+        pass
+
+
 if __name__ == "__main__":
-    asyncio.run(Bridge(nxbt_url(os.environ), list_inputs, open_dev, follow=follow_on(os.environ),
-                       state=STATE_FILE, dev_id=dev_id, boot=boot_id()).run())
+    asyncio.run(main())

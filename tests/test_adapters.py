@@ -370,14 +370,17 @@ def test_quick_retries_are_limited_and_only_after_an_answer(host, monkeypatch, c
 
 
 class Switch:
-    """붙은 순서대로 플레이어 번호를 주는 스위치. 재연결 하나에 1.5초, 답이 없으면 5초. 끊은 뒤 처음 거는 자리는 거절(실기에서 본 동작)."""
+    """붙은 순서대로 플레이어 번호를 주는 스위치. 재연결 하나에 1.5초, 답이 없으면 5초. 끊은 뒤 처음 거는 자리는 거절(실기에서 본 동작).
+    깨어 있는 스위치를 부르던 호출을 서버가 끊으면 연결이 스위치 쪽에 남아, 그 어댑터의 다음 호출이 24초 동안 바로 실패함(실기에서 본 동작)."""
 
     def __init__(self, host, monkeypatch):
         self.host, self.players, self.calls, self.refuse, self.silent, self.overlap = host, [], {}, 1, set(), 0
-        self.now, self.took, create = 0.0, 1.5, host.fake.create_controller
+        self.now, self.took, create, remove = 0.0, 1.5, host.fake.create_controller, host.fake.remove_controller
+        self.path, self.stuck = {}, {}  # 컨트롤러 → 어댑터, 어댑터 → 이때까지 EALREADY
 
         def _create(*a, **kw):
             idx = create(*a, **kw)
+            self.path[idx] = a[1] if len(a) > 1 else kw["adapter_path"]
             if a[2] if len(a) > 2 else kw.get("reconnect_address"):
                 host.fake.state[idx]["state"] = "reconnecting"
                 self.overlap = max(self.overlap, sum(i in host.fake.state for i in self.calls) + 1)
@@ -386,7 +389,12 @@ class Switch:
                 host.fake.state[idx]["state"] = "connecting"
             return idx
 
-        host.fake.create_controller = _create
+        def _remove(idx):
+            remove(idx)
+            if self.calls.pop(idx, self.now) < self.now and not any(s.adapter_path == self.path[idx] and s.slot_id in self.silent for s in server.slots):
+                self.stuck[self.path[idx]] = self.now + 24  # 막 만든 것은 아직 걸기 전이라 괜찮음
+
+        host.fake.create_controller, host.fake.remove_controller = _create, _remove
         monkeypatch.setattr(server, "known_addresses", lambda hci, mac=None: [SWITCH])
 
     async def play(self, advance, sec):
@@ -396,6 +404,10 @@ class Switch:
             for idx, at in list(self.calls.items()):
                 seat = next((s.slot_id for s in server.slots if s.idx == idx), None)
                 silent = seat in self.silent
+                if seat is not None and self.now < self.stuck.get(self.path[idx], 0):
+                    del self.calls[idx]
+                    self.host.fake.state[idx].update(state="connecting", reconnect_errors=["EALREADY"])
+                    continue
                 if seat is None or self.now - at < (5 if silent else self.took):
                     continue
                 del self.calls[idx]
@@ -842,6 +854,30 @@ def test_button_on_a_waiting_seat_calls_once(host, monkeypatch):
     _run_pump(monkeypatch, steps)
 
 
+def test_button_carried_past_a_lost_seat_does_not_call_it(host, monkeypatch):
+    """버튼을 누른 채 자리를 옮기며 끊긴 자리를 지나감: 들고 온 버튼(held)은 새로 누른 것이 아님. 패드가 둘이면 서버는 구별할 수 없으므로 보낸 쪽이 알림.
+    held 를 모르는 예전 페이지(client 8)는 전처럼 부름."""
+    host.boot(A, B)
+    host.fake.state[server.slots[1].idx]["state"] = "connecting"
+    called = []
+    monkeypatch.setattr(server, "retry_now", lambda slot, now: called.append(slot.slot_id))
+
+    def send(now, sid, *buttons, client=7, **more):
+        server.apply_client_input(client, {"b": list(buttons), "l": [0, 0], "r": [0, 0], "s": sid, **more}, now=now)
+        return len(called)
+
+    assert send(0.0, 0, "A") == send(0.1, 1, "A", held=True) == send(0.2, 1, "A", held=True) == 0, "지나가기만 함"
+    assert send(0.3, 1, "A", "X") == 1, "든 채로 거기서 새로 누름"
+    assert send(0.4, 1, "A") == send(0.5, 1) == 1 and send(0.6, 1, "A") == 2, "놓았다가 다시 누름"
+    assert send(0.6, 1) == 2
+    for i in range(5):  # 다른 패드가 같은 버튼을 1P 에서 연타하고 있어도 빠짐없이
+        send(1 + i / 5, 0, *["A"] * (i % 2))
+        assert send(1.05 + i / 5, 1, "A") == 3 + i
+        send(1.1 + i / 5, 1)
+    assert send(3.0, 0, "B", client=8) == 7 and send(3.1, 1, "B", client=8) == 8
+    assert send(4.0, 1, "A", held=True) == 8 and send(4.1, 1, "A") == 9, "떼는 패킷이 유실된 채 다시 누름, 같은 자리의 다른 패드가 같은 버튼을 누름"
+
+
 @pytest.mark.parametrize("calling", [False, True])
 def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch, calling):
     """첫 화면의 "끊긴 자리 4개 다시 연결": 명령 넷이 한꺼번에 오고 스위치가 첫 호출을 거절해도 1P 부터 하나씩 부름.
@@ -871,6 +907,88 @@ def test_reconnecting_all_seats_by_hand_keeps_the_order(host, monkeypatch, calli
         await asyncio.gather(page, return_exceptions=True)
 
     _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("command", [None, "pair", "mode", "linked"])
+def test_reconnecting_all_while_a_seat_is_being_made_again(host, monkeypatch, command):
+    """2P 를 다시 만드는 몇 초 사이에 "모두 다시 연결": 2P 도 줄을 서서 1P 부터 붙음.
+    command: 2P 는 페어링 · 종류 변경 중인데 페이지가 아직 모르고 함께 보냄. 등록이 풀리지 않게 그대로 둠.
+    linked: 2P 는 만들자마자 붙음. 붙어 있는 자리를 끊으면 등록 화면을 띄운 스위치가 오류로 멈출 수 있으므로 그대로 둠."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C)
+    monkeypatch.setattr(server.web, "WebSocketResponse", _Sock)
+    second, made, create, linking = server.slots[1], threading.Event(), host.fake.create_controller, []
+
+    def _create(*a, **kw):
+        made.wait(5)
+        idx = create(*a, **kw)
+        if linking:
+            linking.pop()
+            del switch.calls[idx]
+            host.fake.state[idx]["state"] = "connected"
+        return idx
+
+    async def steps(advance):
+        page = asyncio.create_task(server.ws_handler(_req()))
+        made.set()
+        await switch.play(advance, 9)
+        switch.players, switch.silent = [], {0, 1, 2}  # 스위치가 잠듦
+        _drop(host, range(3))
+        await switch.play(advance, 44)
+        switch.silent = set()
+        made.clear()
+        if command == "mode":
+            server.schedule_recreate(second, server.switch_mode, "joycon_l", 1)
+        elif command == "pair":
+            server.schedule_recreate(second, server.request_pair, 1)
+        else:
+            linking.extend([1] * (command == "linked"))
+            server.schedule_recreate(second, server.recreate_slot, second, reason="retry")
+        for sid in range(3):
+            _Sock.last.inbox.put_nowait({"reconnect": True, "s": sid})
+        while not _Sock.last.inbox.empty():
+            await asyncio.sleep(0)
+        made.set()
+        await switch.play(advance, 9)
+        assert switch.players == ([0, 2] if command else [0, 1, 2]) and switch.overlap == 1
+        if command == "linked":
+            assert server.slot_state(second) == "connected"
+        else:
+            _Sock.last.inbox.put_nowait({"reconnect": True, "s": 1})
+            await switch.play(advance, 3)
+        assert (second.pair, second.mode) == (command in ("pair", "mode"), "joycon_l" if command == "mode" else "pro")
+        page.cancel()
+        await asyncio.gather(page, return_exceptions=True)
+
+    host.fake.create_controller = _create
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("command", ["pair", "mode"])
+def test_reconnecting_a_seat_whose_registration_could_not_start(host, monkeypatch, command):
+    """페어링 · 종류 변경 중에 컨트롤러를 만들지 못함: 화면에는 "취소" 대신 "다시 연결"이 보이고, 누르면 등록을 그만두고 전처럼 다시 연결."""
+    monkeypatch.setattr(server, "known_addresses", lambda hci, mac=None: [SWITCH])
+    monkeypatch.setattr(server.web, "WebSocketResponse", _Sock)
+    host.boot(A, B)
+    second = server.slots[1]
+
+    async def run():
+        page = asyncio.create_task(server.ws_handler(_req()))
+        host.fake.fail_create = True
+        await asyncio.to_thread(*(server.request_pair, 1) if command == "pair" else (server.switch_mode, "joycon_l", 1))
+        host.fake.fail_create = False
+        assert second.pair and json.loads(server.status_msg())["slots"][1]["pairing"] is False
+        _Sock.last.inbox.put_nowait({"reconnect": True, "s": 1})
+        for _ in range(500):
+            await asyncio.sleep(0.002)
+            if not second.failed and not second.recreating:
+                break
+        page.cancel()
+        await asyncio.gather(page, return_exceptions=True)
+
+    asyncio.run(run())
+    assert host.fake.created[-1][2:] == ("/org/bluez/hci1", [SWITCH]) and not second.pair and not second.failed
 
 
 @pytest.mark.parametrize("pressed, mode, pair", [
@@ -977,6 +1095,112 @@ def test_after_wake_the_first_seat_connects_first(host, asleep, monkeypatch):
             switch.silent = {0} if never else set()
             await switch.play(advance, 24)
             assert switch.players == ([1] if never else [0, 1])
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+@pytest.mark.parametrize("macs, doing", [
+    ([A, B, C, D], "calling"),
+    ([A, B, C, D], "making"),  # 다 만들면 부르기 시작함
+    ([A], "calling"),
+    ([A], "waiting"),
+])
+def test_wake_right_after_sleep_does_not_cut_an_answered_call(host, monkeypatch, macs, doing, by_hand):
+    """실기에서 본 일: 재운 지 20초 안에 깨우자 신호를 다 보낸 뒤 3P 의 호출을 끊는 순간 스위치가 막 답해, 3P 가 EALREADY 로 7번 실패하고 4P 가 3번이 됨.
+    스위치가 자는 동안 끊고, 신호를 보내는 동안은 버튼이나 "다시 연결"(by_hand)을 눌러도 걸지 않음."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse, everyone = 0, set(range(len(macs)))
+    host.boot(*macs)
+    slot, awake, made, create = server.slots[len(macs) // 2], threading.Event(), threading.Event(), host.fake.create_controller
+    monkeypatch.setattr(server, "wake_hci", lambda: "hci0")
+    monkeypatch.setattr(server, "send_wake", lambda *a: awake.wait(5))
+    monkeypatch.setattr(server, "_wake_at", float("-inf"))
+    monkeypatch.setattr(server.web, "WebSocketResponse", _Sock)
+    server.cfg["wake"] = {"addr": SWITCH, "data": "00"}
+
+    def _create(*a, **kw):
+        made.wait(5)
+        return create(*a, **kw)
+
+    async def steps(advance):
+        page = asyncio.create_task(server.ws_handler(_req()))
+        made.set()
+        await switch.play(advance, 12)
+        assert switch.players == sorted(everyone)
+        switch.players, switch.silent = [], set(everyone)
+        _drop(host, everyone)
+        await switch.play(advance, 20 if doing == "calling" else 44)
+        while doing == "calling" and server.slot_state(slot) != "reconnecting":
+            await switch.play(advance, 0.25)
+        if doing == "making":
+            made.clear()
+            server.schedule_recreate(slot, server.recreate_slot, slot, reason="retry")
+        waking = asyncio.create_task(server.wake_switch())
+        await asyncio.sleep(0)
+        made.set()
+        await switch.play(advance, 1)
+        server.apply_client_input(7, {"b": ["A"], "l": [0, 0], "r": [0, 0]})
+        if by_hand:
+            _Sock.last.inbox.put_nowait({"reconnect": True, "s": 0})
+        await switch.play(advance, 1)
+        assert not switch.calls, "신호를 보내는 동안에는 아무도 걸지 않음"
+        switch.silent = set()
+        awake.set()
+        assert await waking == "sent"
+        await switch.play(advance, 13)
+        assert switch.players == sorted(everyone) and not switch.stuck
+        page.cancel()
+        await asyncio.gather(page, return_exceptions=True)
+
+    host.fake.create_controller = _create
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("refuse, order", [
+    (1, [0, 1, 2, 3]),
+    (3, [0, 1, 2, 3]),
+    (4, [1, 2, 3, 0]),  # 평소의 빠른 재시도만큼 해도 거절당하면 뒤 자리가 먼저
+    (0, [1, 2, 3]),  # 거절이 아니라 답이 없음: 기다려 주지 않음
+])
+def test_refused_seat_keeps_its_turn_after_the_wake_hold(host, monkeypatch, refuse, order):
+    """실기에서 본 일: 깨운 지 20초가 지나 넷이 한꺼번에 끊기고 1P 의 첫 시도가 거절당하자, 깨운 뒤의 재시도가 1P 를 줄 뒤로 보내 2P 가 먼저 붙음."""
+    switch = Switch(host, monkeypatch)
+    switch.refuse = 0
+    host.boot(A, B, C, D)
+
+    async def steps(advance):
+        await switch.play(advance, 12)
+        for slot in server.slots:
+            slot.wake_until = server.time.monotonic() + server.WAKE_RETRY_SEC - server.WAKE_HOLD_SEC
+        switch.players, switch.refuse, switch.silent = [], refuse, set() if refuse else {0}
+        _drop(host)
+        await switch.play(advance, 24)
+        assert switch.players == order
+
+    _run_pump(monkeypatch, steps)
+
+
+@pytest.mark.parametrize("macs, refuse, later", [([A], 2, []), ([A, B], 4, []), ([A], 22, [4, 5, 45])])
+def test_refused_seat_is_called_every_3_seconds_for_a_minute_after_a_wake(host, asleep, monkeypatch, macs, refuse, later):
+    """깨어나는 스위치가 1P 를 거듭 거절함: 1분은 3초마다 걸고, 그 뒤는 깨우기 전에 하던 간격(later)을 이어 감. 그동안 2P 가 먼저 붙지 않음."""
+    host.boot(*macs)
+    server.cfg["wake"] = {"addr": SWITCH, "data": "00"}
+
+    async def steps(advance):
+        await asleep.play(advance, 11)
+        server.slots[0].quick = 1  # 깨우기 전에 빠른 재시도를 한 번 함
+        assert await server.wake_switch() == "sent"
+        asleep.silent, asleep.refuse, calls = set(), refuse, []
+        while not asleep.players:
+            made = len(host.fake.created)
+            await asleep.play(advance, 0.25)
+            calls += [asleep.now] * (len(host.fake.created) - made)
+        gaps = [b - a for a, b in zip(calls, calls[1:])]
+        assert len(gaps) == refuse and gaps[refuse - len(later):] == later
+        assert set(gaps[:refuse - len(later)]) <= {3, 3.5}, "3.5: 자리가 여럿이면 함께 줄을 설 자리를 0.3초 기다림"
+        await asleep.play(advance, 9)
+        assert asleep.players == list(range(len(macs)))
 
     _run_pump(monkeypatch, steps)
 

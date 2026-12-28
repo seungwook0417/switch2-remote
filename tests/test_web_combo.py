@@ -119,6 +119,37 @@ def test_combo_still_works_while_other_buttons_are_mashed(browser, srv):
     assert _seats(page) == [2] and srv.presses() == [[0, "A"], [0, "A"]]
 
 
+def test_button_held_through_a_seat_change_says_it_was_not_pressed_there(browser, srv):
+    """누른 채 옮겨 온 버튼뿐인 자리의 입력에는 held 를 붙임: 서버는 끊긴 자리에서 새로 누른 때만 스위치를 부름. 패드 · 키보드가 같은 규칙."""
+    page = _device(browser, srv)
+    page.evaluate("""() => { window.__marks = []; for (const P of [WebSocket.prototype, RTCDataChannel.prototype]) { const send = P.send;
+      P.send = function (d) { const m = JSON.parse(d); if (m.b?.length) __marks.push([m.s, m.b.join(''), m.held ?? null]); return send.call(this, d); }; } }""")
+
+    def marks(*steps):
+        """[패드 0 의 버튼, 패드 1 의 버튼] 을 차례로 누름 → 그동안 보낸 [자리, 버튼, held]. 되풀이는 한 번만."""
+        return page.evaluate("""(steps) => { const t = performance.now(); steps.forEach(([a, b], i) => { window.__down = { 0: a, 1: b }; flushInput(t + i * 20); });
+          return __marks.splice(0).filter((m, i, all) => m.join() !== all[i - 1]?.join()); }""", steps)
+
+    move = [[A, SEL]], [[A, SEL, R]], [[A, SEL]]
+    page.evaluate("window.__down[0] = [1]; window.__plug(0)")  # 패드는 처음 누를 때 나타남: 그 누름도 새로 누른 것
+    assert marks([[A]], *move, *move, [[]], [[A]], [[]]) == [[0, "A", None], [1, "A", True], [2, "A", True], [2, "A", None]]
+    assert marks([[A]], *move, [[A, SEL, 0]], [[A, SEL]], [[]]) == [[2, "A", None], [0, "A", True], [0, "AB", None], [0, "A", None]], "든 채로 B 를 새로 누름"
+    page.evaluate("window.__plug(1); setSourceSlot(gpKey(getPads()[0]), 0); setSourceSlot(gpKey(getPads()[1]), 2)")
+    assert marks([[A]], *move) == [[0, "A", None], [1, "A", True]]
+    page.evaluate("setSourceSlot(gpKey(getPads()[1]), 1)")
+    assert marks([[A], [0]], [[A], []], [[], []]) == [[1, "AB", None], [1, "A", True]], "같은 자리에서 다른 패드가 새로 누름"
+    page.evaluate("[1, 0].forEach(window.__unplug)")
+    page.keyboard.down("KeyL")
+    for _ in range(2):
+        page.keyboard.press("BracketRight")
+        page.evaluate("flushInput()")
+    page.keyboard.up("KeyL")
+    page.keyboard.press("KeyL")
+    seats, buttons, held = zip(*marks())
+    assert held == (None, True, True, None) and len(set(seats)) == 3 and seats[2] == seats[3] and set(buttons) == {"A"}
+    assert page.errors == []
+
+
 def test_other_chords_with_select_are_kept(browser, srv):
     page = _device(browser, srv, pads=(0,))
     _play(page, 0, [R], [R, SEL], [R, SEL, L], [])  # R 을 먼저 누르고 있었음: 게임 조작
