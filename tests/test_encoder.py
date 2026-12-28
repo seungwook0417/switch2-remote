@@ -62,8 +62,8 @@ def test_nvenc_and_x264_low_latency_options():
         assert _opt(a, "-c:v") == "libx264" and _opt(a, "-tune") == "zerolatency" and "-bufsize" in a
 
 
-def _outputs(backend, *presets):
-    out = subprocess.run([SH, str(RUN_SH), "outputs", backend, "on", *presets], capture_output=True, text=True, timeout=10, check=True)
+def _outputs(backend, *presets, lowlat="on"):
+    out = subprocess.run([SH, str(RUN_SH), "outputs", backend, lowlat, *presets], capture_output=True, text=True, timeout=10, check=True)
     return out.stdout.split("\n")[:-1]
 
 
@@ -84,6 +84,37 @@ def test_all_presets_at_once_each_get_a_path():
     assert a.count("-vaapi_device") == 1 and a.index("-vaapi_device") == 0
     assert [a[i + 1] for i, x in enumerate(a) if x == "-b:v"] == [PRESETS[p][2] for p in PRESETS]
     assert a.count("libopus") == len(PRESETS)  # 화질마다 소리도 함께
+
+
+def _per_output(args):
+    """출력마다 (영상 -map 값, 영상 인코더 인자) 로 나눔. 소리 -map 부터 주소까지는 뺌."""
+    starts = [i for i, x in enumerate(args) if x == "-map" and args[i + 1] != "1:a"]
+    return [(args[i + 1], args[i + 2:args.index("1:a", i) - 1]) for i in starts]
+
+
+def _graphs(args):
+    return [args[i + 1] for i, x in enumerate(args) if x == "-filter_complex"]
+
+
+@pytest.mark.parametrize("lowlat", ["on", "off"])
+def test_vaapi_uploads_the_picture_once_for_all_presets(lowlat):
+    """GPU 로 올리기(hwupload)는 한 번이고, 화질마다의 크기 조절과 인코더 옵션은 하나만 내보낼 때와 같음.
+    화질마다 자기 그래프가 있어야 함: 한 그래프에 모으면 프레임이 끊긴 뒤 화질이 하나씩 차례로 돌아옴."""
+    a = _outputs("vaapi", *PRESETS, lowlat=lowlat)
+    assert "-vf" not in a
+    assert _graphs(a) == [
+        "[0:v]format=nv12,hwupload,split=5[1080p60-in][1080p60-low-in][720p60-in][720p30-in][540p30-in]",
+        "[1080p60-in]null[1080p60]", "[1080p60-low-in]null[1080p60-low]", "[720p60-in]scale_vaapi=w=1280:h=720[720p60]",
+        "[720p30-in]scale_vaapi=w=1280:h=720[720p30]", "[540p30-in]scale_vaapi=w=960:h=540[540p30]"]
+    assert _per_output(a) == [(f"[{p}]", _args("vaapi", p, lowlat)[2:]) for p in PRESETS]
+
+
+@pytest.mark.parametrize("backend, presets", [("nvenc", PRESETS), ("x264", PRESETS), ("vaapi", ["1080p60"]), ("vaapi", ["720p30"])],
+                         ids=["nvenc-all", "x264-all", "vaapi-1080p60", "vaapi-720p30"])
+def test_other_encoders_and_one_preset_keep_a_filter_per_output(backend, presets):
+    a = _outputs(backend, *presets)
+    assert "-filter_complex" not in a
+    assert _per_output(a) == [("0:v", _args(backend, p, "on")) for p in presets]
 
 
 def test_unknown_preset_falls_back_to_1080p60():
@@ -113,9 +144,10 @@ exec "$REAL_SLEEP" 0.02
 """,
     "date": """wc -c < "$T/ticks"
 """,
-    "ffmpeg": """case " $* " in
+    "ffmpeg": """printf '%s\\n' ffmpeg "$@" >> "$T/args"
+case " $* " in
   *" pipe:1 "*) echo probe >> "$T/calls"; echo "frame=$PROBE"; exit 0 ;;  # 캡처 형식 탐색
-  *" null "*) exit 0 ;;                                              # 백엔드 시험
+  *" null "*) ! printf '%s\\n' "$LIBVA_DRIVER_NAME $*" | grep -Eq -- "${NO:-^$}"; exit ;;  # 백엔드 시험: $NO 에 맞으면 실패
 esac
 echo start >> "$T/calls"
 n=$(grep -c start "$T/calls")
@@ -133,14 +165,20 @@ done
 }
 
 
-def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120, quality="", ladder="auto"):
-    """run.sh 를 done(calls, 가짜 초) 이 참이 될 때까지(최대 15초) 돌리고 TERM 으로 끝냄 → (calls, 로그, 종료 코드, 형식 캐시)."""
-    cfg, bin_dir = tmp_path / "config", tmp_path / "bin"
-    cfg.mkdir()
+def _fake_bin(tmp_path):
+    """가짜 명령을 PATH 앞에 둔 환경변수."""
+    bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, body in FAKES.items():
         (bin_dir / name).write_text("#!/bin/sh\n" + body, encoding="utf-8", newline="\n")
         (bin_dir / name).chmod(0o755)
+    return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "T": tmp_path.as_posix(), "NO": ""}
+
+
+def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120, quality="", ladder="auto", encoder="x264"):
+    """run.sh 를 done(calls, 가짜 초) 이 참이 될 때까지(최대 15초) 돌리고 TERM 으로 끝냄 → (calls, 로그, 종료 코드, 형식 캐시)."""
+    cfg = tmp_path / "config"
+    cfg.mkdir()
     script = tmp_path / "run.sh"
     script.write_text(RUN_SH.read_text(encoding="utf-8").replace("/config/", f"{cfg.as_posix()}/"), encoding="utf-8", newline="\n")
     (cfg / "capture_format_detected").write_text("yuyv422\n")
@@ -148,11 +186,11 @@ def _run_until(tmp_path, done, bad=0, good_frames=0, probe=120, quality="", ladd
     calls, ticks, log = tmp_path / "calls", tmp_path / "ticks", tmp_path / "log"
     calls.touch()
     ticks.touch()
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "T": tmp_path.as_posix(), "TMPDIR": tmp_path.as_posix(),
-           "REAL_SLEEP": shutil.which("sleep"), "ENCODER": "x264", "CAPTURE_FORMAT": "auto", "LADDER": ladder, "TEST_SOURCE": "",
+    env = {**_fake_bin(tmp_path), "TMPDIR": tmp_path.as_posix(),
+           "REAL_SLEEP": shutil.which("sleep"), "ENCODER": encoder, "CAPTURE_FORMAT": "auto", "LADDER": ladder, "TEST_SOURCE": "",
            "BAD": str(bad), "GOOD_FRAMES": str(good_frames), "PROBE": str(probe)}
     with log.open("wb") as f:
-        proc = subprocess.Popen([SH, str(script)], env=env, stdout=f, stderr=f)
+        proc = subprocess.Popen([SH, str(script)], env=env, stdout=f, stderr=f, cwd=tmp_path)
         try:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline and not done(calls.read_text().split(), ticks.stat().st_size):
@@ -217,3 +255,30 @@ def test_picked_preset_is_what_gets_encoded(tmp_path, preset):
         assert f"encoder: {encoded} (x264, fmt=yuyv422, lowlat=on)" in log
         state = (tmp_path / name / "config" / "encoder_state").read_text().split()
         assert (state[0], state[4]) == (preset, "ladder" if ladder == "on" else "single")
+
+
+@needs_posix
+def test_vaapi_labels_reach_ffmpeg_as_written(tmp_path):
+    """필터그래프의 [이름표] 를 셸이 파일 이름 패턴으로 보면 안 됨: [1080p60] 은 "1" 이라는 파일에도 맞음."""
+    (tmp_path / "1").touch()
+    _, log, _, _ = _run_until(tmp_path, lambda calls, _: "start" in calls, encoder="vaapi")
+    assert "all presets at once" in log
+    runs = [r.split("\n")[:-1] for r in (tmp_path / "args").read_text().split("ffmpeg\n")[1:]]
+    trial, real = [r for r in runs if "-filter_complex" in r]  # 시작할 때의 시험 인코딩, 실제 실행
+    assert _graphs(trial) == _graphs(real) and [m for m, _ in _per_output([*trial, "-map", "1:a"])] == [f"[{p}]" for p in PRESETS]
+    assert real[real.index("-vaapi_device"):] == _outputs("vaapi", *PRESETS)
+
+
+@pytest.mark.parametrize("fails, encoder, said", [
+    ("", "auto", ["backend vaapi(iHD) (ENCODER=auto)", "all presets at once"]),
+    ("^iHD.*vaapi", "auto", ["backend vaapi(iHD) not usable", "backend vaapi(radeonsi) (ENCODER=auto)", "all presets at once"]),
+    ("-b:v .* -b:v", "auto", ["backend vaapi(iHD) (ENCODER=auto)", "vaapi(iHD) cannot encode all presets at once"]),
+    ("vaapi", "auto", ["backend vaapi(iHD) not usable", "backend vaapi(radeonsi) not usable", "backend nvenc (ENCODER=auto)", "all presets at once"]),
+    ("vaapi|nvenc", "auto", ["backend vaapi(iHD) not usable", "backend vaapi(radeonsi) not usable", "backend nvenc not usable", "backend x264 (ENCODER=auto)"]),
+    ("vaapi", "vaapi", ["backend vaapi(iHD) not usable", "backend vaapi(radeonsi) not usable", "using vaapi(iHD) anyway"])],
+    ids=["intel", "amd", "one-preset-only", "nvidia", "cpu", "nothing-works"])
+def test_backend_choice_and_fallbacks(tmp_path, fails, encoder, said):
+    env = {**_fake_bin(tmp_path), "NO": fails, "ENCODER": encoder, "LADDER": "auto", "LIBVA_DRIVER_NAME": ""}
+    out = subprocess.run([SH, str(RUN_SH), "probe"], env=env, capture_output=True, text=True, timeout=60, check=True)
+    lines = out.stdout.splitlines()
+    assert len(lines) == len(said) and all(want in line for want, line in zip(said, lines)), lines
