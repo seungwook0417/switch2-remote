@@ -73,10 +73,11 @@ class Server:
 
     def rumble(self, seats, ms=350):
         """그 자리들을 ms 동안 울림(서버가 진동 중 60ms 마다 다시 보내는 것처럼)."""
-        end = time.monotonic() + ms / 1000
-        while time.monotonic() < end:
+        end = None
+        while end is None or time.monotonic() < end:
             for s in seats:
                 self.get(f"__t/rumble?s={s}")
+            end = end or time.monotonic() + ms / 1000  # 울리기 시작한 때부터 잼: 바쁜 PC 에서 첫 요청이 늦어도 짧게 울리지 않게
             time.sleep(0.05)
         for s in seats:
             self.get(f"__t/rumble?s={s}&v=0")

@@ -667,6 +667,9 @@ def test_only_pads_on_a_seat_that_is_gone_move(browser, base):
     assert resize(3) == [1, 2]  # 하던 자리(1P)가 아니라 비어 있는 자기 자리로
     page.evaluate("window.__unplug(1); window.__plug(1)")
     assert page.evaluate(seats) == [1, 2]
+    page.evaluate(STATUS, _slots())
+    page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [[0], [1, 2, 3]][i], true); setSourceSlot(gpKey(g), [0, 3][i]); })")
+    assert [resize(n) for n in (3, 4)] == [[0, 1], [0, 3]]  # 남은 자기 자리가 둘이어도 돌아오면 하던 4P 로
     # 앞 번호 패드의 1P 에 둘째가 앉아 하던 중: 자리 수가 바뀌어도 하던 둘째가 비키지 않음
     page.evaluate(STATUS, _slots())
     page.evaluate("getPads().forEach((g, i) => { setOwnSeats(gpKey(g), [], true); setSourceSlot(gpKey(g), 0, { save: true }); }); setSourceSlot(gpKey(getPads()[0]), 1, { save: false })")

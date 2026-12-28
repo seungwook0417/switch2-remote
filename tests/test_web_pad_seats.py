@@ -236,6 +236,28 @@ def _phone(browser, srv, page):
     return sit
 
 
+def _stay(page):
+    """끝 화면이 저절로 닫힐 때까지의 시간만 적고 닫지는 않음."""
+    page.evaluate("""() => { const wait = setTimeout; window.__closing = [];
+      window.setTimeout = (f, ms, ...a) => (f === finishPadSeats ? (window.__closing.push(ms), 0) : wait(f, ms, ...a)); }""")
+
+
+def _drop(page, ago=0):
+    """와이파이가 끊김(1초 뒤 페이지가 다시 연결함). 서버는 아직 몰라 옛 연결의 자리를 다른 기기처럼 셈. ago: 마지막 상태를 받은 지 이만큼(ms) 지난 것으로 봄."""
+    page.evaluate("""(ago) => { const id = youId; (window.__old ??= []).push(ws); ws.onmessage = ws.onclose = ws = null; wsHeardAt = performance.now() - ago; onWsClosed();
+      window.__back = () => youId !== id && slotsInfo.some((s) => s.claimed.you); }""", ago)
+
+
+def _back(page):
+    page.wait_for_function("window.__back()")
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+def _forget(page):
+    """서버가 옛 연결이 끊긴 것을 알아챔."""
+    page.evaluate("window.__old.splice(0).forEach((w) => w.close())")
+
+
 @four
 def test_a_seat_another_device_takes_while_assigning_is_not_saved(browser, srv):
     """차례로 정하는 중에 다른 기기가 앉음: 정한 자리면 카드에서 빼고, 묻던 자리면 다음 자리를 물음. 글과 화면 낭독기로 알리고 겹쳐 저장하지 않음."""
@@ -255,8 +277,7 @@ def test_a_seat_another_device_takes_while_assigning_is_not_saved(browser, srv):
     assert _seats(page) == [0, 1] and _saved(page) == []
 
     sit()
-    page.evaluate("""() => { const wait = setTimeout; window.__closing = [];  // 끝 화면이 저절로 닫힐 때까지의 시간만 적고 닫지는 않음
-      window.setTimeout = (f, ms, ...a) => (f === finishPadSeats ? (window.__closing.push(ms), 0) : wait(f, ms, ...a)); }""")
+    _stay(page)
     page.click("#padSeatBtn")
     for i in (0, 1, 0, 1):
         _chord(page, i)
@@ -295,6 +316,82 @@ def test_nothing_is_saved_when_every_seat_is_taken_while_assigning(browser, srv)
 
 
 @four
+def test_a_taken_seat_stays_announced_until_the_window_closes(browser, srv):
+    """다른 기기가 앉았다는 글은 다음 L1 + R1 에 지워지지 않고 끝 화면까지 남음. 자리를 눌러 고치기 시작하면 지움."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _stay(page)
+    lost = "방금 다른 기기가 1P 를 맡았습니다. "
+    _open(page)
+    _chord(page, 0)
+    sit(0)
+    for i, who in ((1, "3P 할 사람"), (0, "4P 할 사람"), (1, "모두 정했습니다")):
+        _chord(page, i)
+        assert _win(page, "who") == who and _win(page, "how").startswith(lost) and f"{who}. {lost}" in _win(page, "said")
+    _card(page, 3)
+    assert _win(page, "who", "how") == ["4P 할 사람", TOO]
+    _chord(page, 0)
+    assert _win(page, "how") == "잠시 뒤 닫힙니다. 고치려면 자리를 누르세요"
+    assert page.evaluate("window.__closing") == [3600, 1800] and page.errors == []
+
+
+@four
+def test_reconnecting_while_assigning_is_not_another_device(browser, srv):
+    """정하는 중에 와이파이가 끊겼다 붙음: 서버에 몇 초 남은 내 옛 연결 때문에 알리거나, 정한 자리를 빼거나, 내 자리를 건너뛰지 않음."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _stay(page)
+    _bar(page, 0)
+    _drop(page)
+    _back(page)
+    assert _win(page, "who", "how") == ["1P 할 사람", f"{PRESS}. 1P 를 쓰던 패드와 자리를 맞바꿉니다"]
+    page.keyboard.press("Escape")
+    assert "다른 기기" not in page.inner_text("#seatRadios")
+    _open(page)
+    _chord(page, 0)
+    _drop(page)  # 서버에 옛 연결이 둘
+    _back(page)
+    assert _win(page, "who", "how", "cards") == ["2P 할 사람", PRESS, ["1P DualSense #1", "2P 정하는 중…", "3P 아직 없음", "4P 아직 없음"]]
+    for i in (1, 0, 1):
+        _chord(page, i)
+    _drop(page, ago=6000)
+    _back(page)
+    assert _win(page, "who", "how") == ["모두 정했습니다", "잠시 뒤 닫힙니다. 고치려면 자리를 누르세요"]
+    _forget(page)
+    page.evaluate("finishPadSeats()")
+    assert _seats(page) == [0, 1] and sorted(_saved(page)) == ["0,2", "1,3"]
+
+    # 다른 기기와 같이 쓰는 줄 알고 고른 자리: 옛 연결이 지워질 때가 지나도 새로 앉은 것으로 보지 않음
+    page.evaluate("clearAllSourceOverrides()")
+    sit(0)
+    page.click("#padSeatBtn")
+    _card(page, 0)
+    _chord(page, 0)
+    _drop(page, ago=6000)
+    _back(page)
+    _forget(page)
+    page.wait_for_function("performance.now() > oldSeats.get(1) + 1200")
+    assert _win(page, "who", "how") == ["2P 할 사람", PRESS] and page.evaluate("padSeat.picks.has(0)") and page.errors == []
+
+
+@four
+def test_another_device_that_sits_down_while_disconnected_is_announced(browser, srv):
+    """끊긴 사이 진짜 다른 기기가 앉음: 정해 둔 빈 자리면 바로, 내가 앉아 있던 자리면 서버에 내 옛 연결이 남아 있을 때가 지난 뒤에 알림."""
+    page = _device(browser, srv, pads=(0, 1))
+    sit = _phone(browser, srv, page)
+    _open(page)
+    for i in (0, 1, 0):
+        _chord(page, i)
+    _drop(page, ago=6000)
+    sit(2)
+    assert _win(page, "how", "cards") == [f"방금 다른 기기가 3P 를 맡았습니다. {TOO}", ["1P DualSense #1", "2P DualSense #2", "3P 다른 기기", "4P 정하는 중…"]]
+    _forget(page)
+    sit(0, 2)
+    assert _win(page, "how", "cards") == [f"방금 다른 기기가 1P 를 맡았습니다. {PRESS}", ["1P 다른 기기", "2P DualSense #2", "3P 다른 기기", "4P 정하는 중…"]]
+    assert page.errors == []
+
+
+@four
 def test_the_seat_asked_from_the_bar_is_taken_by_another_device(browser, srv):
     """위쪽 바에서 비어 있던 4P 를 눌러 묻는 사이 다른 기기가 앉음: 닫고 알림. 다시 누르면 같이 쓰는지 물음."""
     page = _device(browser, srv, pads=(0, 1))
@@ -302,8 +399,12 @@ def test_the_seat_asked_from_the_bar_is_taken_by_another_device(browser, srv):
     _bar(page, 3)
     sit(2)  # 묻지 않은 자리는 상관없음
     assert page.evaluate(OPEN)
+    page.evaluate("""() => { const show = showSlotToast; showSlotToast = (text, ms) => { window.__ms = ms; show(text, ms); };
+      wakeChrome.until = 0; wakeChrome(0); setSeatBarDim(true); }""")
+    page.wait_for_function("document.body.classList.contains('chrome-idle')")  # 묻는 동안 위쪽 바가 숨음
     sit(3)
     assert not page.evaluate(OPEN) and page.evaluate(TOAST) == "방금 다른 기기가 4P 를 맡았습니다"
+    assert page.evaluate("[document.body.classList.contains('chrome-idle'), seatBar.classList.contains('dim'), window.__ms]") == [False, False, 4000]  # 다시 누를 바가 보이고, 읽을 틈이 있음
     assert _seats(page) == [0, 1] and _saved(page) == []
     _bar(page, 3)
     assert _win(page, "how") == f"{PRESS}. 다른 기기도 쓰는 자리입니다. 맡으면 함께 조작합니다"
@@ -671,6 +772,7 @@ def test_four_players_with_two_pads_on_one_tablet(browser, srv):
     phone.close()
     page.wait_for_function("!otherClaimersCount(slotsInfo[0])")
     page.evaluate("settingsDlg.close()")
+    page.mouse.move(400, 300)  # 3초 쉬면 숨는 위쪽 바를 깨움
     _bar(page, 0)
     _chord(page, 0)  # 폰이 나간 1P 는 듀얼센스가 더 맡음
     assert _seats(page) == [0, 1] and _owned(page) == [[0, 2], [1, 3]] and sorted(_saved(page)) == ["0,2", "1,3"]

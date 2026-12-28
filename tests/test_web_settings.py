@@ -223,6 +223,33 @@ def test_settings_stay_open_after_changing_the_controller_type(browser, base, sl
     ctx.close()
 
 
+@pytest.mark.parametrize("slots, sel", [(FOUR, "[data-slot-mode='1']"), ([UP], "#mode")], ids=["four seats", "one seat"])
+def test_a_type_change_lost_with_the_connection_shows_the_real_type(browser, base, slots, sel):
+    """종류를 바꾸라는 말이 끊긴 연결에서 사라졌으면, 다시 연결된 뒤 서버의 종류로 보임(고른 칸에 초점이 남아 있어도). 닿았으면 고른 종류 그대로."""
+    ctx, page = _settings(browser, base, slots=slots)
+    _go(page, "pageSeats #slotTypes" if len(slots) > 1 else "pageSeats")
+    same, changed = ({**page.st, "mode": m, "slots": [{**s, "mode": m} if i == len(slots) // 4 else s for i, s in enumerate(slots)]} for m in ("pro", "joycon_l"))
+    if len(slots) > 1:  # 끊기지 않았으면 고르는 중인 칸은 그사이 온 상태로 덮지 않음
+        page.focus(sel)
+        page.evaluate(STATUS, changed)
+        assert page.input_value(sel) == "pro"
+    for st, shown in ((same, "pro"), (changed, "joycon_l")):
+        page.evaluate(STATUS, same)
+        page.focus(sel)
+        page.select_option(sel, "joycon_l")
+        page.click("#modeOk")
+        page.wait_for_function("pendingAction === null")
+        page.evaluate(STATUS, same)  # 아직 바꾸기 전의 상태
+        assert page.input_value(sel) == "joycon_l"
+        n = page.evaluate("window.__wsCount")
+        page.evaluate("ws.onclose()")
+        page.wait_for_function("(n) => window.__wsCount > n", arg=n)
+        page.evaluate(STATUS, st)
+        assert page.input_value(sel) == shown and page.evaluate("(sel) => document.activeElement === document.querySelector(sel)", sel)
+    assert page.errors == []
+    ctx.close()
+
+
 def test_lost_seats_show_on_the_first_screen(browser, base):
     """끊긴 자리: 첫 화면에서 글자로 보이고, 연결이 거절된 자리까지 한 번에 다시 연결. 페어링 중 · 기다리는 중 · USB 자리는 세지 않음."""
     ctx, page = _settings(browser, base)
