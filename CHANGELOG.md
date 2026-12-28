@@ -4,7 +4,7 @@
 
 ### Fixed
 - `nxbt` uses much less CPU: in our tests 12% of one CPU core instead of 66% with four seats waiting for a sleeping Switch, and 31% instead of 94% with one seat playing. The server reads each seat's state hundreds of times a second, and every read opened three new internal connections. Now it keeps one open
-- `encoder` uses much less CPU with VAAPI (Intel and AMD GPUs): 22% of one CPU core instead of 60% in our test on an Intel UHD 630 with a 30 fps picture. Each of the five quality presets copied the same picture to the GPU. Now it is copied once and shared. Resolutions, bitrates, keyframes, and sound stay the same. NVIDIA, x264, and `LADDER=off` work as before
+- `encoder` uses much less CPU with VAAPI (Intel and AMD GPUs): 22% of one CPU core instead of 60% in our test on an Intel UHD 630 with a 30 fps picture. With a 60 fps picture, as a real capture card sends it, it now uses 38%. Each of the five quality presets copied the same picture to the GPU. Now it is copied once and shared. Resolutions, bitrates, keyframes, and sound stay the same. NVIDIA, x264, and `LADDER=off` work as before
 
 ## v0.8.0 — 2026-12-23
 
