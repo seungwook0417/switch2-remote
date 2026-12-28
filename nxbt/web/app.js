@@ -79,12 +79,17 @@ let videoStateKey = 'video_connecting';
 let pc = null;
 let videoRetryTimer = null;
 let avUnsync = readStorage('avUnsync') !== '0';
-// 영상 수신 버퍼(jitterBufferTarget): auto = 와이파이 20ms · 이동통신 40ms, 망 종류를 모르면(PC·미지원 브라우저) 20ms
+// 영상 수신 버퍼(jitterBufferTarget): auto = 와이파이 20ms · 이동통신 40ms, 망 종류를 모르면(PC·미지원 브라우저) 20ms.
+// 잃은 패킷은 다시 보내 달라고 해서 받으므로 왕복 시간만큼 늦게 옴: 그래서 화면이 기다리는 동안만 auto 는 왕복 시간을 더함 (checkNet)
 const netInfo = navigator.connection;
 let jbufPref = ['20', '40'].includes(readStorage('jbuf')) ? readStorage('jbuf') : 'auto';
 let videoReceiver = null;
+// 늘린 만큼 조작이 늦게 보이므로 120ms 까지. 150ms 로 재 보니 30ms 더 늦고 초당 장수는 LTE 그대로, 나쁜 와이파이 · 먼 회선 +2, 붐비는 LTE +4
+const JBUF_MAX_MS = 120;
+let jbufNeeds = []; // 최근 검사 6번에서 더할 왕복 시간(ms), 0 = 늘릴 필요 없었음. 가장 큰 값을 써서 바로 늘리고 30초 남짓 지나 줄임
+const jbufBase = () => (netInfo?.type === 'cellular' ? 40 : 20);
 function jbufMs() {
-  return jbufPref === 'auto' ? (netInfo?.type === 'cellular' ? 40 : 20) : Number(jbufPref);
+  return jbufPref === 'auto' ? Math.min(JBUF_MAX_MS, jbufBase() + Math.max(0, ...jbufNeeds)) : Number(jbufPref);
 }
 // 재연결 없이 수신기 목표값만 바꿈 (망 전환 · 설정 변경 · 새 트랙 수신 시)
 function applyJbuf() {
@@ -194,6 +199,7 @@ function unsyncAudioMsid(sdp) {
 function restartVideo(delayMs = 0) {
   clearTimeout(videoRetryTimer);
   videoRetryTimer = null;
+  jbufNeeds = []; // 망이 바뀌었을 수 있으니 새로 잼
   if (pc) {
     const old = pc;
     pc = null;
@@ -2405,17 +2411,23 @@ async function checkNet(closing = false) { // closing: 화면이 멈춰 곧 끊�
   if (document.hidden) { if (pc) pc.seen = []; return; } // 돌아오면 그때부터 다시 셈
   if (!statsOn) sendInputPing(); // 통계 창이 꺼져 있으면 입력 왕복 시간을 여기서 잼 (다음 검사 때 반영)
   const cur = pc?.connectionState === 'connected' ? pc : null; // 컨트롤러 전용 모드에서는 입력 왕복 시간만
-  let lost = 0, received = 0, videoRtt = NaN;
+  let lost = 0, received = 0, videoRtt = NaN, twice = 0;
   const report = cur ? await cur.getStats().catch(() => null) : null;
   report?.forEach((r) => {
-    // 다시 받아 메운 패킷은 packetsLost 에서 도로 빠지므로(같은 SSRC 로 다시 옴) 다시 보내 달라고 한 횟수도 손실로 셈
-    if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video') { lost = (r.packetsLost ?? 0) + (r.nackCount ?? 0); received = r.packetsReceived ?? 0; }
-    else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
+    if (r.type === 'transport') twice += r.packetsReceived ?? 0;
+    else if (r.type === 'remote-outbound-rtp') twice -= r.reportsSent ?? Infinity;
+    else if (r.type === 'inbound-rtp') {
+      twice -= r.packetsReceived ?? 0;
+      // 다시 받아 메운 패킷은 packetsLost 에서 도로 빠지므로(같은 SSRC 로 다시 옴) 다시 보내 달라고 한 횟수도 손실로 셈
+      if ((r.kind ?? r.mediaType) === 'video') { lost = (r.packetsLost ?? 0) + (r.nackCount ?? 0); received = r.packetsReceived ?? 0; }
+    } else if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected) && Number.isFinite(r.currentRoundTripTime)) videoRtt = r.currentRoundTripTime * 1000;
   });
+  // 순서만 바뀐 패킷도 바로 다시 보내 달라고 하므로 두 번 옴. 그 수(연결로 온 패킷에서 영상 · 소리 · 보고(RTCP)를 뺀 것)는 손실에서 뺌. 셀 수 없는 브라우저(파이어폭스는 보고 수를 모름)에서는 음수라 빼지 않음
+  lost -= Math.max(0, twice);
   // seen: 이 연결에서 앞서 잰 누적값 [10초 전, 5초 전]. 5초만 보면 낮은 화질은 패킷이 적어 손실 1% 회선도 가끔 2% 로 나오고, 그때마다 화질을 올릴 때가 미뤄짐
-  const now = { lost, received }, fresh = !cur?.seen, seen = cur?.seen ?? [{ lost: 0, received: 0 }];
-  // 막 연결한 것은 잰 시간이 짧아 다음 검사부터 셈. 느린 회선에서는 연결이 5초를 못 버티므로 끊기 직전에는 그래도 보고 (보고가 없으면 서버는 좋은 연결로 봄)
-  const base = fresh && !closing ? now : seen[0] ?? now;
+  const now = { t: performance.now(), lost, received, rtt: videoRtt }, fresh = !cur?.seen, seen = cur?.seen ?? [{ t: now.t - 5000, lost: 0, received: 0 }];
+  // 막 연결한 것은 잰 시간이 짧아 다음 검사부터 셈. 느린 회선에서는 연결이 5초를 못 버티므로 끊기 직전에는 그래도 보고 (보고가 없으면 서버는 좋은 연결로 봄). 통계를 못 얻은 검사도 세지 않음
+  const base = !report || (fresh && !closing) ? now : seen[0] ?? now;
   const dLost = Math.max(0, lost - base.lost), dRecv = Math.max(0, received - base.received);
   netWarnEl.hidden = !isNetBad(dLost, dRecv, videoRtt, inputRtt);
   // 자동 화질 조절용 보고
@@ -2423,6 +2435,13 @@ async function checkNet(closing = false) { // closing: 화면이 멈춰 곧 끊�
     ws.send(JSON.stringify({ net: { loss: lossRate(dLost, dRecv), rtt: Number.isFinite(videoRtt) ? Math.round(videoRtt) : null } }));
   }
   if (report) cur.seen = [...seen, now].slice(-2);
+  // 수신 버퍼(자동): 다시 온 패킷이 버퍼보다 늦은 시간의 합이 잰 시간의 10% 이상이면 늘림 (재 보니 손실 없으면 0, 5G 6%까지, LTE 17%부터).
+  // 왕복은 와이파이에서 잠깐씩 튀므로 잇달아 잰 둘 중 작은 값
+  if (cur === pc && dLost + dRecv > 0) {
+    const rtt = Math.min(videoRtt, seen.at(-1).rtt);
+    jbufNeeds = [...jbufNeeds, dLost * (rtt - jbufBase()) >= 0.1 * (now.t - base.t) ? Math.round(rtt) : 0].slice(-6);
+    applyJbuf();
+  }
 }
 setInterval(checkNet, 5000);
 

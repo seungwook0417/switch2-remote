@@ -58,7 +58,7 @@ Three containers always run: `encoder`, `mediamtx`, and `nxbt`. With `COMPOSE_PR
 |---|---|---|
 | Capture & encode | `CAPTURE_FORMAT=auto` (`nv12` → `yuyv422` → `mjpeg`), **Low-latency encoding** (default on: CBR with a small VBV buffer; on VAAPI also `-async_depth 1`), Opus 10 ms frames | Prefers uncompressed 1080p60 when the capture card supports it; avoids B-frame and encoder queue buffering |
 | Video transport | `mediamtx` WHEP over `8189/udp` with `MTX_UDPMAXPAYLOADSIZE=1200` | Fits within Tailscale's 1280-byte MTU to avoid UDP fragmentation |
-| Client playback | **Keep sound and video in sync** (default off), **Receive buffer** (`jitterBufferTarget`: auto 20 ms on Wi-Fi, 40 ms on cellular) | While it is off, splits audio SDP `msid` to a separate `<audio>` element so the browser skips lip-sync buffering. Measured on a tablet over Wi-Fi: display delay ~62 ms → ~34 ms, jitter buffer ~39 ms → ~10 ms |
+| Client playback | **Keep sound and video in sync** (default off), **Receive buffer** (`jitterBufferTarget`: auto 20 ms on Wi-Fi, 40 ms on cellular, plus one round trip up to 120 ms in total while lost packets arrive late) | While it is off, splits audio SDP `msid` to a separate `<audio>` element so the browser skips lip-sync buffering. Measured on a tablet over Wi-Fi: display delay ~62 ms → ~34 ms, jitter buffer ~39 ms → ~10 ms |
 | Input path | Event-driven keyboard/touch, 250 Hz gamepad polling, WebRTC DataChannel (UDP via `aiortc`, WS fallback), immediate bridge push to NXBT | Avoids TCP head-of-line blocking and bridge tick wait. Typical LAN/Tailscale Wi-Fi input RTT is a few ms to ~15 ms; Bluetooth HID adds ~8–16 ms |
 
 ### Measuring Latency
