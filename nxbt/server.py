@@ -1570,12 +1570,20 @@ def wake_cmds(addr, data):
 
 
 def _hci(hci, args):
-    """HCI 명령 하나를 실행하고 상태 뒤의 응답 바이트(hex)를 돌려줌. 응답 상태가 성공(00)이 아니면 OSError (확장 광고 미지원 어댑터 등)."""
-    out = subprocess.run(["hcitool", "-i", hci, "cmd", *args], capture_output=True, text=True, timeout=5).stdout
-    last = out.split("\n")[-2].split() if out.count("\n") >= 2 else []
-    if len(last) < 4 or last[3] != "00":
-        raise OSError(f"HCI {args[1]} 실패 (응답 {' '.join(last[:4]) or '없음'})")
-    return last[4:]
+    """HCI 명령 하나를 실행하고 상태 뒤의 응답 바이트(hex)를 돌려줌. 응답 상태가 성공(00)이 아니면 OSError (확장 광고 미지원 어댑터 등).
+
+    hcitool 은 다음에 오는 이벤트를 그냥 찍으므로 다른 이벤트가 끼면 응답이 밀림: 자기 명령의 응답이 나올 때까지 3번까지 다시 보냄.
+    여기 쓰는 명령은 두 번 보내도 됨: 광고 · 스캔이 켜져 있으면 거절되는 것(0x0035 · 0x0036 · 0x0041)은 켜기 전에만 보냄."""
+    op = int(args[0], 16) << 10 | int(args[1], 16)
+    own = ["0x0e", f"{op & 0xFF:02X}", f"{op >> 8:02X}"]  # Command Complete, 명령 번호 (낮은 바이트부터)
+    for _ in range(4):
+        out = subprocess.run(["hcitool", "-i", hci, "cmd", *args], capture_output=True, text=True, timeout=5).stdout
+        ev = out.partition("> HCI Event: ")[2].split()  # 0x0e plen 4 01 36 20 00
+        if ev[:1] + ev[4:6] == own:
+            if ev[6:7] == ["00"]:
+                return ev[7:]
+            break
+    raise OSError(f"HCI {args[1]} 실패 (응답 {' '.join(ev[3:7]) or '없음'})")
 
 
 def wake_hci():
