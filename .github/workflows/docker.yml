@@ -1,5 +1,5 @@
 name: docker
-# PR: 바뀐 서비스만 linux/amd64 로 빠르게 검증. main 푸시: 캐시 워밍(멀티아키텍처). 태그 v*: ghcr.io 에 0.8.0 · 0.8 · latest 로 올림
+# PR: 바뀐 서비스만 linux/amd64 로 빠르게 검증. main 푸시: 캐시 워밍(멀티아키텍처). 태그 v*: ghcr.io 에 0.8.1 · 0.8 · latest 로 올림
 # 필수 체크 context 이름(build (nxbt) 등) 유지를 위해 on.pull_request.paths 를 쓰지 않고 잡 안에서 바뀐 경로를 판별한다
 on:
   pull_request:
