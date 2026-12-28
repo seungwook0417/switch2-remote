@@ -1231,3 +1231,48 @@ def test_hci_answer_bytes(monkeypatch):
     out = "< HCI Command: ogf 0x08, ocf 0x0003, plen 0\n> HCI Event: 0x0e plen 12\n  02 03 20 00 FF 59 01 00 00 00 00 00 \n"
     monkeypatch.setattr(server.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=out))
     assert server._hci("hci0", ["0x08", "0x0003"]) == ["FF", "59", "01", "00", "00", "00", "00", "00"]
+
+
+class _Hcitool:
+    """hcitool cmd 와 그 어댑터: 명령마다 응답이 쌓이고, 찍는 것은 맨 앞 이벤트 하나. events 가 먼저 와 있으면 응답이 그만큼 밀림."""
+
+    def __init__(self, monkeypatch, events=(), adv=None):
+        self.events, self.adv, self.sent = list(events), adv, []  # adv: 광고 세트가 없음 None, 꺼짐 False, 켜짐 True
+        monkeypatch.setattr(server.subprocess, "run", self.run)
+
+    def run(self, cmd, **kw):
+        ocf, params = cmd[5], cmd[6:]
+        self.sent.append(ocf)
+        if self.adv is None and ocf != "0x0036":
+            status = "42"  # 없는 세트
+        elif self.adv and ocf in ("0x0035", "0x0036", "0x003C"):
+            status = "0C"  # 광고가 켜져 있으면 거절
+        else:
+            status = "00"
+            self.adv = {"0x0036": False, "0x0039": params[0] == "01", "0x003C": None}.get(ocf, self.adv)
+        self.events.append(f"0x0e plen 4\n  01 {ocf[4:]} 20 {status} \n")
+        return types.SimpleNamespace(stdout=f"< HCI Command: ogf 0x08, ocf {ocf}, plen {len(params)}\n  {' '.join(params)} \n"
+                                            f"> HCI Event: {self.events.pop(0)}")
+
+
+@pytest.mark.parametrize("late", [1, 2, 3])
+def test_wake_signal_goes_out_when_answers_come_late(monkeypatch, late):
+    """신호 직전에 끊은 호출의 이벤트(Connection Complete)가 끼어듦. 실기에서는 둘 밀려 0x0036 에 01 39 20 42 가 찍힘."""
+    tool, on_air = _Hcitool(monkeypatch, ["0x03 plen 11\n  02 00 00 66 55 44 33 22 11 01 00 \n"] * late), []
+    monkeypatch.setattr(server.time, "sleep", lambda sec: on_air.append(tool.adv))
+    server.send_wake("hci0", SWITCH, "00" * 24)
+    assert on_air == [True] and tool.adv is None, "광고가 켜진 채로 기다리고, 끝나면 세트를 지움"
+
+
+def test_hci_refusal_is_not_sent_again(monkeypatch):
+    tool = _Hcitool(monkeypatch, adv=True)
+    with pytest.raises(OSError, match="0x0036 .*01 36 20 0C"):
+        server._hci("hci0", ["0x08", "0x0036", "01"])
+    assert tool.sent == ["0x0036"]
+
+
+def test_hci_gives_up_when_only_other_answers_come(monkeypatch):
+    tool = _Hcitool(monkeypatch, ["0x0e plen 4\n  01 39 20 00 \n"] * 9)  # 다른 명령의 성공을 자기 것으로 믿지 않음
+    with pytest.raises(OSError, match="0x0036 .*01 39 20 00"):
+        server._hci("hci0", ["0x08", "0x0036", "01"])
+    assert tool.sent == ["0x0036"] * 4
