@@ -46,7 +46,7 @@ jobs:
           python3 -m py_compile nxbt/*.py moonlight-bridge/*.py docs/_src/*.py docs/images/wiki/_src/*.py tests/*.py
           python3 docs/images/wiki/_src/figures.py
           python3 docs/_src/site.py .
-          git diff --exit-code -- docs/index.html docs/ko/index.html docs/images/wiki/
+          git diff --exit-code -- docs/
       - if: steps.changes.outputs.code == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

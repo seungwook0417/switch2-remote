@@ -1,0 +1,131 @@
+<h1>switch2-remote 설치</h1>
+<p class="lead">스위치2 리모트 플레이 서버를 꾸리는 순서입니다. 장비를 연결하고, 리눅스 호스트에서 컨테이너를 실행하고, 한 번 페어링한 뒤, 폰, 태블릿, PC에서 페이지를 엽니다. v{{VER}} 기준입니다.</p>
+<nav class="toc" aria-label="이 페이지의 내용">
+<ul>
+<li><a href="#what-you-need">준비물</a></li>
+<li><a href="#install">설치</a></li>
+<li><a href="#first-pairing">첫 페어링</a></li>
+<li><a href="#settings">.env 설정</a></li>
+<li><a href="#https">HTTPS와 집 밖 접속</a></li>
+<li><a href="#moonlight">Moonlight(선택)</a></li>
+<li><a href="#update">업데이트</a></li>
+<li><a href="#build">소스에서 빌드</a></li>
+<li><a href="#problems">설치 문제</a></li>
+</ul>
+</nav>
+
+<h2 id="what-you-need">준비물</h2>
+{{FIG:fig-hardware}}
+<ul>
+<li><strong>Switch 2와 독.</strong> 화면을 독의 HDMI 출력에서 받으므로 본체는 독에 꽂아 둡니다.</li>
+<li><strong>HDMI 캡처카드.</strong> 1080p60을 내는 UVC 장치를 <strong>USB 3 포트</strong>에 꽂습니다. 확인한 제품은 Genki ShadowCast 3 Pro입니다.</li>
+<li><strong>블루투스 어댑터.</strong> 내장이나 BlueZ 호환 USB 동글을 Switch에서 몇 미터 안에 둡니다. 확인한 제품은 Intel AX201입니다.</li>
+<li><strong>Docker Compose 2.23.1 이상이 있는 리눅스 호스트.</strong> Switch 옆에 늘 켜 두는 x86-64 또는 arm64 기기입니다. 버전은 <code>docker compose version</code>으로 봅니다. 확인한 환경은 Ubuntu, Intel i7-10700입니다. arm64는 실제 기기에서 확인하지 않았고 Moonlight 프로필을 쓸 수 없습니다.</li>
+</ul>
+<p>아래는 권장하거나 선택하는 것입니다.</p>
+<ul>
+<li><strong>H.264 인코딩이 되는 GPU.</strong> Intel(확인함), AMD, NVIDIA 중 있는 것을 알아서 고르고, 없으면 CPU로 인코딩합니다. NVIDIA는 한 단계가 더 필요합니다. <a href="{{GH}}/blob/main/docs/configuration.ko.md#영상-인코더">영상 인코더</a>를 보세요.</li>
+<li><strong>HTTPS.</strong> 실물 패드, 화면 꺼짐 방지, 기울이기 조작에 브라우저가 요구합니다. <a href="#https">아래</a>에서 설정합니다.</li>
+<li><strong>블루투스 어댑터 추가.</strong> 함께 할 사람마다 하나씩, 최대 네 자리입니다(실험적).</li>
+<li><strong>확장 광고를 지원하는 블루투스 5.0 어댑터.</strong> <a href="{{WIKI}}/User-Guide-ko#switch-2-깨우기">스위치 깨우기</a>에만 필요합니다.</li>
+</ul>
+<p>호스트를 고르기 전에 알아 둘 것이 있습니다. <code>nxbt</code> 컨테이너는 블루투스 어댑터를 통째로 쓰므로 그 호스트의 다른 블루투스 기기는 끊깁니다. 어댑터에 닿으려고 <code>network_mode: host</code>와 <code>privileged: true</code>로 실행됩니다. 전용 호스트나 전용 어댑터가 가장 좋습니다. 별도 컨트롤러 어댑터, HDMI 더미 플러그, Sunshine을 돌리는 게임용 PC는 필요 없습니다.</p>
+
+<h2 id="install">설치</h2>
+<p>미리 빌드한 x86-64, arm64 이미지를 GitHub Container Registry에서 받으므로 저장소를 받거나 빌드할 필요가 없습니다.</p>
+{{FIG:fig-install-steps}}
+<ol>
+<li><p><strong>파일 두 개 받기.</strong> 빈 폴더에 compose 파일과 설정 파일을 받습니다.</p>
+<pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{{VER}}/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{{VER}}/.env.example</code></pre>
+<p><code>ls -a</code>를 치면 <code>compose.yml</code>과 <code>.env</code>가 보입니다.</p></li>
+<li><p><strong>캡처카드 적기.</strong> 캡처카드를 꽂고 영상 장치와 소리 장치를 찾습니다(명령은 <code>v4l-utils</code>, <code>alsa-utils</code> 패키지에 있습니다).</p>
+<pre><code>v4l2-ctl --list-devices
+arecord -l</code></pre>
+<p>기본값은 <code>/dev/video0</code>과 <code>hw:CARD=S3,DEV=0</code>(ShadowCast)입니다. 다르면 <code>.env</code>에서 이 줄들의 <code>#</code>을 지우고 값을 넣습니다.</p>
+<pre><code>VIDEO_DEVICE=/dev/video2
+AUDIO_DEVICE=hw:CARD=S3,DEV=0</code></pre>
+<p>나머지 줄은 그대로 두어도 됩니다. 다른 사람이 서버에 닿을 수 있으면 <code>TOKEN</code>도 넣습니다(<a href="#settings">방법</a>).</p></li>
+<li><p><strong>GPU가 없는 호스트만:</strong> <code>ls /dev/dri</code>에 아무것도 없으면 <code>compose.yml</code>의 <code>encoder</code> 아래에 있는 <code>- /dev/dri</code> 줄을 지웁니다. 이 줄이 있으면 인코더가 시작되지 않습니다.</p></li>
+<li><p><strong>장비 점검.</strong> 같은 장치를 쓰므로 서비스를 멈춘 상태에서 실행합니다.</p>
+<pre><code>docker compose run --rm nxbt check</code></pre>
+<p>결과마다 <code>[OK]</code>, <code>[FAIL]</code>, <code>[WAIT]</code>(아직 안 꽂음), <code>[SKIP]</code> 중 하나가 붙고, 마지막 줄은 <code>RESULT: PASS</code>나 <code>RESULT: FAIL</code>입니다. 캡처카드가 없어도 <code>[WAIT]</code>로만 나오고 통과하니 그 줄도 확인하세요.</p></li>
+<li><p><strong>실행.</strong></p>
+<pre><code>docker compose up -d</code></pre></li>
+<li><p><strong>Switch와 페어링.</strong> <a href="#first-pairing">첫 페어링</a>을 따라 합니다.</p></li>
+<li><p><strong>페이지 열기.</strong> 브라우저에서 <code>http://&lt;서버-IP&gt;:8080</code>을 열고 <strong>시작</strong>을 누릅니다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다.</p></li>
+</ol>
+
+<h2 id="first-pairing">첫 페어링</h2>
+{{FIG:fig-pairing}}
+<ol>
+<li>Switch 2에서 <strong>설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경</strong>을 엽니다.</li>
+<li>서버는 처음 실행하면 페어링을 기다리고, Switch에 Pro 컨트롤러로 나타납니다. 나타나지 않으면 페이지에서 <strong>L</strong>과 <strong>R</strong>을 함께 누릅니다.</li>
+<li><strong>A</strong>를 눌러 화면을 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.</li>
+</ol>
+<p>나중에 다시 페어링하려면 <strong>컨트롤러 잡는 방법/순서 변경</strong>을 열고 페이지에서 <strong>설정 → 스위치 연결 → 다시 페어링</strong>을 누릅니다(어댑터가 둘 이상이면 <strong>자리 · 스위치 연결</strong>). 또는 아래 명령을 한 번 실행하고, 등록되면 <code>PAIR</code> 없이 <code>docker compose up -d</code>를 다시 실행합니다.</p>
+<pre><code>PAIR=1 docker compose up -d</code></pre>
+<p>이 컨트롤러가 붙어 있는 동안에는 Switch에서 <strong>컨트롤러 업데이트</strong>를 실행하지 마세요. 0%에서 멈추며, <code>docker compose stop nxbt</code>로 취소합니다. <strong>컨트롤러 찾기</strong> 화면에서 <strong>−</strong>나 <strong>+</strong>를 길게 누르는 것도 피하세요. 등록이 풀릴 수 있습니다.</p>
+
+<h2 id="settings">.env 설정</h2>
+<p>받아 둔 <code>.env</code>에는 모든 설정이 기본값과 함께 주석으로 들어 있습니다. 필요한 줄만 <code>#</code>을 지우고 고친 뒤 <code>docker compose up -d</code>를 실행합니다. 자주 바꾸는 것은 다음과 같습니다.</p>
+<dl>
+<dt><code>VIDEO_DEVICE</code> <span>(기본값 <code>/dev/video0</code>)</span></dt>
+<dd>캡처카드의 영상 장치.</dd>
+<dt><code>AUDIO_DEVICE</code> <span>(기본값 <code>hw:CARD=S3,DEV=0</code>)</span></dt>
+<dd>캡처카드의 소리 장치.</dd>
+<dt><code>TOKEN</code> <span>(기본값 없음)</span></dt>
+<dd>접속 토큰. 넣으면 토큰을 아는 기기만 보고 조작합니다.</dd>
+<dt><code>HOST</code> <span>(기본값 <code>0.0.0.0</code>)</span></dt>
+<dd>페이지가 열리는 주소. Tailscale이나 이 호스트의 리버스 프록시로만 접속하면 <code>127.0.0.1</code>로 둡니다.</dd>
+<dt><code>PORT</code> <span>(기본값 <code>8080</code>)</span></dt>
+<dd>페이지의 포트.</dd>
+<dt><code>COMPOSE_PROFILES</code> <span>(기본값 없음)</span></dt>
+<dd><code>moonlight</code>로 두면 Moonlight 호스트도 함께 실행합니다.</dd>
+</dl>
+<p>모든 설정과 볼륨, 포트는 <a href="{{GH}}/blob/main/docs/configuration.ko.md#환경변수">설정 문서</a>에 있습니다.</p>
+<p>접속 토큰을 쓰려면 <code>openssl rand -hex 16</code>으로 추측하기 어려운 값을 만들어 <code>.env</code>에 <code>TOKEN=&lt;토큰&gt;</code>으로 적고 <code>docker compose up -d</code>를 실행합니다. 그다음 기기마다 <code>http://&lt;서버-IP&gt;:8080/?k=&lt;토큰&gt;</code>을 한 번 열면 브라우저가 기억합니다.</p>
+
+<h2 id="https">HTTPS와 집 밖 접속</h2>
+<p>집 네트워크의 <code>http://</code> 주소로도 영상, 화면 컨트롤러, 키보드는 됩니다. 실물 패드, 화면 꺼짐 방지, 기울이기 조작은 HTTPS가 필요합니다.</p>
+{{FIG:fig-remote-access}}
+<p><strong>Tailscale(권장).</strong> 호스트와 각 기기에 <a href="https://tailscale.com">Tailscale</a>을 설치하고 호스트에서 실행합니다.</p>
+<pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre>
+<p>집에서든 밖에서든 내 기기에서 <code>https://&lt;호스트&gt;.&lt;tailnet&gt;.ts.net</code>을 엽니다. 인증서는 자동입니다. Tailscale로만 접속한다면 <code>HOST=127.0.0.1</code>로 둡니다.</p>
+<p><strong>Tailscale 없이</strong> 하려면 HTTPS는 리버스 프록시로, 집 밖 접속은 포트포워딩이나 TURN 서버로 합니다. 순서는 <a href="{{GH}}/blob/main/docs/configuration.ko.md#https-선택">HTTPS</a>와 <a href="{{GH}}/blob/main/docs/configuration.ko.md#집-밖에서-접속">집 밖에서 접속</a>에 있습니다.</p>
+<p class="rec"><strong>기본으로는 로그인이 없습니다.</strong> 8080 포트에 닿는 누구나 화면을 보고, 입력을 보내고, 다시 페어링을 시작할 수 있습니다. 믿을 수 있는 집 네트워크나 개인 tailnet에서만 쓰고, 포트를 인터넷에 열지 마세요. 다른 사람과 네트워크를 함께 쓴다면 <code>TOKEN</code>을 넣으세요.</p>
+
+<h2 id="moonlight">Moonlight(선택)</h2>
+<p>Moonlight 앱으로도 하려면 <code>.env</code>에서 <code>COMPOSE_PROFILES=moonlight</code> 앞의 <code>#</code>을 지우고, <code>TOKEN</code>을 넣고, <code>docker compose up -d</code>를 실행합니다. VAAPI GPU(Intel, AMD)가 있는 x86-64 호스트가 필요합니다. 그다음 <a href="{{WIKI}}/Moonlight-ko">Moonlight 단계별 안내</a>를 따라 서버를 추가하고 PIN을 넣습니다. 브라우저 접속은 그대로 됩니다.</p>
+
+<h2 id="update">업데이트</h2>
+<p><a href="{{GH}}/releases">릴리즈 페이지</a>에서 새 버전의 태그를 확인하고, 그 버전의 compose 파일만 받아 다시 실행합니다.</p>
+<pre><code>curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/&lt;새 태그&gt;/compose.image.yml
+docker compose up -d</code></pre>
+<p><code>compose.yml</code>을 고쳐 썼다면 새 파일에도 똑같이 고칩니다. <code>.env</code>는 다시 받지 마세요. 설정이 덮어써집니다. 페어링과 설정은 Docker 볼륨에 남으므로 다시 페어링하지 않아도 됩니다. <code>docker compose down -v</code>는 그 볼륨을 지우니 쓰지 마세요.</p>
+
+<h2 id="build">소스에서 빌드</h2>
+<p>코드를 고치거나 마지막 릴리즈보다 새 기능을 쓰려면 저장소를 받아 그 안의 <code>compose.yml</code>을 씁니다. 설정을 바꾸려면 <code>.env.example</code>을 <code>.env</code>로 복사합니다. 페어링은 같습니다.</p>
+<pre><code>git clone https://github.com/seungwook0417/switch2-remote.git
+cd switch2-remote
+docker compose up -d --build --remove-orphans</code></pre>
+
+<h2 id="problems">설치 문제</h2>
+<p>처음 실행하기 전에는 <code>docker compose run --rm nxbt check</code>로 점검합니다. 페이지가 열리면 <strong>설정 → 진단</strong>부터 보세요. 문제가 있는 줄마다 해결 방법이 나옵니다.</p>
+<dl>
+<dt>서비스가 실행 중일 때 <code>nxbt check</code>가 실패함</dt>
+<dd>어댑터와 캡처카드는 한 프로그램만 쓸 수 있습니다. 먼저 <code>docker compose down</code>을 실행하세요.</dd>
+<dt>인코더가 시작되지 않음</dt>
+<dd>compose 파일에 적힌 장치가 모두 있어야 합니다. 캡처카드를 꽂고 <code>VIDEO_DEVICE</code>를 확인하세요. GPU가 없는 호스트라면 <code>encoder</code> 아래의 <code>- /dev/dri</code> 줄을 지우세요.</dd>
+<dt>화면이 안 나옴</dt>
+<dd>USB 3 포트에 꽂고, <code>v4l2-ctl --list-devices</code>와 <code>arecord -l</code>의 결과를 <code>VIDEO_DEVICE</code>, <code>AUDIO_DEVICE</code>와 비교하세요.</dd>
+<dt>Switch가 컨트롤러를 못 찾음</dt>
+<dd>어댑터를 몇 미터 안에 두세요. <strong>컨트롤러 잡는 방법/순서 변경</strong>을 열고 설정에서 <strong>다시 페어링</strong>을 누른 뒤 <strong>L</strong>과 <strong>R</strong>을 함께 누르세요.</dd>
+<dt>패드가 안 잡힘</dt>
+<dd>HTTPS 주소로 열고 패드 버튼을 눌러 깨우세요.</dd>
+<dt>입력이 <code>UDP</code>가 아니라 <code>WS</code>로 나옴</dt>
+<dd>내 기기와 호스트 사이의 UDP를 방화벽이 막고 있습니다. 방화벽에서 허용하세요. 막혀 있어도 입력은 WebSocket으로 됩니다.</dd>
+<dt>왼쪽 위에 접속 토큰이 필요하다고 나옴</dt>
+<dd>그 기기에서 <code>?k=&lt;토큰&gt;</code>을 붙인 주소를 한 번 여세요.</dd>
+</dl>
+<p>더 많은 경우는 <a href="{{GH}}/blob/main/docs/troubleshooting.ko.md">문제 해결</a>에 있습니다. 실행한 뒤에는 <a href="{{WIKI}}/User-Guide-ko">사용 설명서</a>가 화면마다 안내합니다.</p>

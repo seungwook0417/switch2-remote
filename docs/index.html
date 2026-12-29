@@ -3,21 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>switch2-remote: play your Switch&nbsp;2 in a browser or in Moonlight</title>
-<meta name="description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.">
+<title>Switch 2 remote play in a browser or Moonlight | switch2-remote</title>
+<meta name="description" content="Open source remote play for the Switch 2. Play it from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. No console modification.">
+<link rel="canonical" href="https://seungwook0417.github.io/switch2-remote/">
+<link rel="alternate" hreflang="en" href="https://seungwook0417.github.io/switch2-remote/">
+<link rel="alternate" hreflang="ko" href="https://seungwook0417.github.io/switch2-remote/ko/">
+<link rel="alternate" hreflang="x-default" href="https://seungwook0417.github.io/switch2-remote/">
 <meta property="og:title" content="switch2-remote">
-<meta property="og:description" content="Play a Switch&nbsp;2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.">
+<meta property="og:description" content="Open source remote play for the Switch 2. Play it from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. No console modification.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/">
 <meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="switch2-remote: One Switch&nbsp;2, played from anywhere. A docked Switch&nbsp;2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.">
+<meta property="og:image:alt" content="switch2-remote: One Switch 2, played from anywhere. A docked Switch 2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
-<link rel="alternate" hreflang="ko" href="ko/">
 <link rel="stylesheet" href="assets/site.css">
 <script src="assets/keys.js" defer></script>
 </head>
@@ -38,8 +41,8 @@
 <div class="hero-grid">
 <h1>One Switch&nbsp;2, played from anywhere</h1>
 <div>
-<p class="lead">A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.</p>
-<div class="cta"><a class="btn primary" href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Install Guide</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.8.1">Download v0.8.1</a></div>
+<p class="lead">Remote play for the Switch&nbsp;2, on the phone, tablet, or PC you already have. A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.</p>
+<div class="cta"><a class="btn primary" href="install/">Install Guide</a><a class="btn" href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.8.1">Download v0.8.1</a></div>
 <p class="meta">Open source (MIT) · English and Korean UI · x86-64 or arm64 Linux host with Docker</p>
 </div>
 </div>
@@ -155,7 +158,7 @@
 </div></section>
 <section class="field" id="install" aria-labelledby="inst"><div class="wrap">
 <h2 id="inst">Running in four steps</h2>
-<p class="intro">Everything below is on one x86-64 or arm64 Linux host with Docker Compose. The <a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation guide</a> has every detail.</p>
+<p class="intro">Everything below is on one x86-64 or arm64 Linux host with Docker Compose. The <a href="install/">Installation guide</a> has every detail.</p>
 <ol class="steps">
 <li><div class="txt"><h3>1. Connect the hardware</h3><p>Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel or AMD GPU (VAAPI) or an NVIDIA GPU (NVENC) encodes in hardware; without one, the CPU does.</p></div><a class="figlink" href="images/wiki/fig-hardware.svg"><img src="images/wiki/fig-hardware.svg" width="1200" height="470" alt="The Switch&nbsp;2 sits in its dock. An HDMI cable goes from the dock to a capture card, the capture card plugs into a USB 3 port on the Linux host, and a Bluetooth adapter on the host stays within a few meters of the Switch. Phones, tablets and PCs reach the host over the LAN or Tailscale." loading="lazy" decoding="async"></a></li>
 <li><div class="txt"><h3>2. Get two files</h3><p>The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.8.1. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.</p><pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
@@ -180,21 +183,21 @@ curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch
 <div class="faq">
 <details><summary>Does it change anything on the Switch?</summary><p>No. It works with a stock Switch&nbsp;2 on official firmware. The picture comes from the dock’s HDMI output, and the server pairs like any other Bluetooth controller.</p></details>
 <details><summary>Could my account or console be banned?</summary><p>It does not modify the console firmware or games. However, the server emulates a Nintendo controller over Bluetooth and is not authorized by Nintendo. We cannot know how Nintendo may judge this and do not guarantee safety; use your own judgment, especially for online play.</p></details>
-<details><summary>What hardware do I need?</summary><p>A Switch&nbsp;2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64.</p></details>
+<details><summary>What hardware do I need for remote play?</summary><p>A Switch&nbsp;2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64.</p></details>
 <details><summary>How much does it cost?</summary><p>The software is free (open source). Apart from your Switch&nbsp;2 and dock, what you may need to buy is a UVC HDMI capture card, a Bluetooth adapter (one per seat), and an always-on Linux PC if you do not already have one.</p></details>
-<details><summary>Can I play away from home?</summary><p>Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL.</p></details>
+<details><summary>Does remote play work away from home?</summary><p>Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL.</p></details>
 <details><summary>Can I use the Moonlight app?</summary><p>Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Share links · Moonlight. Rumble is two-motor instead of HD rumble, and Moonlight’s own overlay replaces the touch controller.</p></details>
 <details><summary>Can a friend without a Switch play?</summary><p>Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental.</p></details>
 <details><summary>Is it safe to put on the internet?</summary><p>There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token.</p></details>
 <details><summary>Which gamepads work?</summary><p>Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge.</p></details>
-<details><summary>Is this a Nintendo product?</summary><p>No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.</p></details>
+<details><summary>Is this an official Nintendo remote play feature?</summary><p>No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.</p></details>
 </div>
 </div></section>
 </main>
 <footer class="wrap">
 <nav aria-label="Documentation">
 <a href="https://github.com/seungwook0417/switch2-remote/wiki">Wiki</a>
-<a href="https://github.com/seungwook0417/switch2-remote/wiki/Installation">Installation</a>
+<a href="install/">Installation</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>

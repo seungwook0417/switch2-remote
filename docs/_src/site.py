@@ -1,4 +1,6 @@
-"""Builds docs/index.html and docs/ko/index.html (the Pages site) from one template. Run from the repo root: python docs/_src/site.py ."""
+"""Builds the Pages site: the home page from the template below, the installation guide from install.html and install.ko.html
+(next to this file), each in English and Korean, and sitemap.xml. Run from the repo root: python docs/_src/site.py ."""
+import re
 import sys
 from pathlib import Path
 
@@ -6,7 +8,9 @@ REPO = Path(sys.argv[1])
 GH = "https://github.com/seungwook0417/switch2-remote"
 SITE = "https://seungwook0417.github.io/switch2-remote/"
 WIKI = GH + "/wiki"
-REL = GH + "/releases/tag/v0.8.1"
+VER = re.search(r"^## v(\S+)", (REPO / "CHANGELOG.md").read_text(encoding="utf-8"), re.M).group(1)  # latest release
+REL = GH + "/releases/tag/v" + VER
+GUIDE = "@install"  # link to the installation guide, made relative to each page in build()
 
 KEYS = [  # code, key label, target, en, ko
     ("KeyW", "W", "LS up", "Left stick up", "왼쪽 스틱 위"),
@@ -64,13 +68,13 @@ PAD = """<svg class="pad" viewBox="0 0 640 330" role="img" aria-label="{label}">
 T = {
  "en": dict(
   lang="en", root="", other="ko/", other_label="한국어", other_lang="ko",
-  title="switch2-remote: play your Switch 2 in a browser or in Moonlight",
-  desc="Play a Switch 2 from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. Friends join from their own devices. No console modification.",
+  title="Switch 2 remote play in a browser or Moonlight | switch2-remote",
+  desc="Open source remote play for the Switch 2. Play it from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. No console modification.",
   skip="Skip to content",
   nav=[("#install", "Install"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub")],
   h1="One Switch 2, played from anywhere",
-  lead="A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
-  cta1=("Install Guide", WIKI + "/Installation"), cta2=("Download v0.8.1", REL),
+  lead="Remote play for the Switch 2, on the phone, tablet, or PC you already have. A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
+  cta1=("Install Guide", GUIDE), cta2=(f"Download v{VER}", REL),
   meta="Open source (MIT) · English and Korean UI · x86-64 or arm64 Linux host with Docker",
   demo_alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art is blurred. Opens the MP4.",
   demo_cap=("34-second demo, game art blurred.", "Watch it as a sharper MP4"),
@@ -109,13 +113,13 @@ T = {
   big="Network leg ≈&nbsp;10&nbsp;ms",
   big_p='Video delay from server to decoded frame on our wired LAN, as Settings → Diagnostics shows it: buffer 10 + decode under 1 + network under 1. Capture, encoding, and the display are left out, and end-to-end (glass-to-glass) delay has not been measured yet (<a href="' + GH + '/blob/main/docs/latency.md">how it is measured</a>). Input reaches the server in about 1 ms; Bluetooth to the Switch adds 8 to 16 ms.',
   inst_h="Running in four steps",
-  inst_intro='Everything below is on one x86-64 or arm64 Linux host with Docker Compose. The <a href="' + WIKI + '/Installation">Installation guide</a> has every detail.',
+  inst_intro='Everything below is on one x86-64 or arm64 Linux host with Docker Compose. The <a href="' + GUIDE + '">Installation guide</a> has every detail.',
   steps=[("1. Connect the hardware", "Dock HDMI into a UVC capture card on a USB 3 port. Put a Bluetooth adapter on the host within a few meters of the Switch. An Intel or AMD GPU (VAAPI) or an NVIDIA GPU (NVENC) encodes in hardware; without one, the CPU does.", "", "fig-hardware"),
-         ("2. Get two files", "The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to 0.8.1. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.8.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.8.1/.env.example", "fig-install-steps"),
+         ("2. Get two files", f"The compose file and the settings file. Prebuilt images come from the GitHub Container Registry, pinned to {VER}. Every line of .env is commented out and explained: change the capture device or set TOKEN if you need to, and uncomment COMPOSE_PROFILES=moonlight to also use Moonlight.",
+          f"mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{VER}/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{VER}/.env.example", "fig-install-steps"),
          ("3. Start and pair", "On the Switch 2, open System Settings → Controllers and Accessories → Change Grip/Order. The server shows up as a Pro Controller; press A to close the screen. Later restarts reconnect by themselves.", "docker compose up -d", "fig-pairing"),
          ("4. Open the page", "Open http://&lt;server-ip&gt;:8080 and press Start. Gamepads, screen wake lock, and tilt need HTTPS; with Tailscale that is one command.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
-  feat_h="What's in v0.8.1",
+  feat_h=f"What's in v{VER}",
   feats=[("Play the way you like", ["On-screen controller with multi-touch, size and opacity settings", "Gamepads in Chrome, Edge, and Safari, including DualSense on iPad", "Keyboard with button remapping for keys and gamepads", "Rumble on gamepads and phones; shake and tilt control", "Move and hide on-screen buttons with Edit Button Layout", "A gamepad's own gyro in Chrome and Edge (WebHID)"],
           [("button-remap.webp", 1600, 720, "Button remapping screen: a grid of Switch buttons with their current keys")]),
          ("A picture that keeps up", ["1080p60 H.264 with Opus audio over WebRTC", "Five quality presets, and auto quality that steps down when packets drop", "Selectable receive buffer and low-latency encoding", "Stats overlay with delay, loss, and bitrate", "On a GPU encoder, quality changes without a pause and auto quality works per device", "Picks Intel or AMD VAAPI, NVIDIA NVENC, or x264 by itself", "Sharpen for a crisper picture at low quality"],
@@ -131,27 +135,29 @@ T = {
   faq_h="Questions",
   faq=[("Does it change anything on the Switch?", "No. It works with a stock Switch 2 on official firmware. The picture comes from the dock's HDMI output, and the server pairs like any other Bluetooth controller."),
        ("Could my account or console be banned?", "It does not modify the console firmware or games. However, the server emulates a Nintendo controller over Bluetooth and is not authorized by Nintendo. We cannot know how Nintendo may judge this and do not guarantee safety; use your own judgment, especially for online play."),
-       ("What hardware do I need?", "A Switch 2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64."),
+       ("What hardware do I need for remote play?", "A Switch 2 with its dock, a UVC HDMI capture card with 1080p60 on a USB 3 port, a Bluetooth adapter, and an always-on x86-64 or arm64 Linux host with Docker Compose. A GPU for hardware encoding is recommended: Intel or AMD (VAAPI) or NVIDIA (NVENC) is picked by itself, otherwise x264 on the CPU. The Moonlight profile needs x86-64."),
        ("How much does it cost?", "The software is free (open source). Apart from your Switch 2 and dock, what you may need to buy is a UVC HDMI capture card, a Bluetooth adapter (one per seat), and an always-on Linux PC if you do not already have one."),
-       ("Can I play away from home?", "Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL."),
+       ("Does remote play work away from home?", "Yes. Tailscale serve gives you HTTPS anywhere in your tailnet. Without Tailscale, forward 8189/udp and set PUBLIC_HOST, or add a TURN relay in ICE_URL."),
        ("Can I use the Moonlight app?", "Yes, next to the browser. Uncomment COMPOSE_PROFILES=moonlight in .env, add the server in Moonlight, and enter its PIN under Settings → Share links · Moonlight. Rumble is two-motor instead of HD rumble, and Moonlight's own overlay replaces the touch controller."),
        ("Can a friend without a Switch play?", "Yes. With an access token set, send a seat link and they play from their own browser; a watch link only shows the game. More than one seat needs one Bluetooth adapter per seat, which is experimental."),
        ("Is it safe to put on the internet?", "There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token."),
        ("Which gamepads work?", "Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge."),
-       ("Is this a Nintendo product?", "No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.")],
-  foot=[(WIKI, "Wiki"), (WIKI + "/Installation", "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, "Release v0.8.1"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
+       ("Is this an official Nintendo remote play feature?", "No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.")],
+  foot=[(WIKI, "Wiki"), (GUIDE, "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, f"Release v{VER}"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
+  guide_title="Install switch2-remote: set up Switch 2 remote play on Linux",
+  guide_desc="Step by step: the hardware you need, installing with Docker Compose, pairing with the Switch 2, HTTPS and playing away from home, updating, and fixing install problems.",
   tm="Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.",
  ),
 }
 T["ko"] = dict(
   lang="ko", root="../", other="../", other_label="English", other_lang="en",
-  title="switch2-remote: 브라우저와 Moonlight로 하는 Switch 2",
-  desc="폰, 태블릿, PC 브라우저나 Moonlight 앱으로 Switch 2를 플레이합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 친구는 자기 기기로 함께합니다. 본체는 건드리지 않습니다.",
+  title="스위치2 리모트 플레이, 브라우저와 Moonlight로 | switch2-remote",
+  desc="스위치2를 폰, 태블릿, PC에서 리모트 플레이(원격 플레이)하는 오픈 소스 프로젝트입니다. 브라우저나 Moonlight 앱으로 접속합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 본체는 건드리지 않습니다.",
   skip="본문으로 건너뛰기",
   nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub")],
   h1="Switch 2 한&nbsp;대를 어디서나",
-  lead="독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
-  cta1=("설치 안내", WIKI + "/Installation-ko"), cta2=("v0.8.1 받기", REL),
+  lead="가지고 있는 폰, 태블릿, PC로 하는 스위치2 리모트 플레이입니다. 독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
+  cta1=("설치 안내", GUIDE), cta2=(f"v{VER} 받기", REL),
   meta="오픈 소스(MIT) · 한국어·영어 화면 · Docker가 도는 x86-64 또는 arm64 리눅스 호스트",
   demo_alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림은 흐리게 가렸습니다. 누르면 MP4가 열립니다.",
   demo_cap=("34초 데모, 게임 그림은 흐리게 가렸습니다.", "더 선명한 MP4로 보기"),
@@ -190,13 +196,13 @@ T["ko"] = dict(
   big="네트워크 구간 ≈&nbsp;10&nbsp;ms",
   big_p='유선 LAN인 저희 환경에서 설정 → 진단이 보여 준 서버~디코드 구간 영상 지연입니다: 버퍼 10 + 디코드 1 미만 + 전송 1 미만. 캡처, 인코딩, 화면 표시는 빠져 있고, 화면 끝까지의 전체 지연은 아직 재지 않았습니다(<a href="' + GH + '/blob/main/docs/latency.ko.md">지연 재는 법</a>). 입력은 서버까지 약 1 ms, Switch까지 블루투스가 8–16 ms를 더합니다.',
   inst_h="네 단계면 됩니다",
-  inst_intro='모두 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + WIKI + '/Installation-ko">설치 안내</a>에 있습니다.',
+  inst_intro='모두 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트 한 대에서 합니다. 자세한 내용은 <a href="' + GUIDE + '">설치 안내</a>에 있습니다.',
   steps=[("1. 장비 연결", "독의 HDMI를 USB 3 포트에 꽂은 UVC 캡처카드에 잇습니다. 블루투스 어댑터는 Switch에서 몇 미터 안에 둡니다. Intel·AMD GPU(VAAPI)나 NVIDIA GPU(NVENC)가 있으면 하드웨어로, 없으면 CPU로 인코딩합니다.", "", "fig-hardware"),
-         ("2. 파일 두 개 받기", "compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 0.8.1로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
-          "mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.8.1/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v0.8.1/.env.example", "fig-install-steps"),
+         ("2. 파일 두 개 받기", f"compose 파일과 설정 파일입니다. 미리 빌드한 이미지를 GitHub Container Registry에서 받고, 태그는 {VER}로 고정돼 있습니다. .env는 모든 줄이 주석과 설명으로 들어 있습니다. 필요하면 캡처 장치를 바꾸거나 TOKEN을 넣고, Moonlight도 쓰려면 COMPOSE_PROFILES=moonlight의 주석을 풉니다.",
+          f"mkdir switch2-remote && cd switch2-remote\ncurl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{VER}/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{VER}/.env.example", "fig-install-steps"),
          ("3. 실행하고 페어링", "Switch 2에서 설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경을 엽니다. 서버가 Pro 컨트롤러로 나타나면 A를 눌러 닫습니다. 다음부터는 다시 시작해도 알아서 붙습니다.", "docker compose up -d", "fig-pairing"),
          ("4. 페이지 열기", "http://&lt;server-ip&gt;:8080을 열고 시작을 누릅니다. 패드, 화면 꺼짐 방지, 기울이기는 HTTPS가 필요하고, Tailscale이면 명령 하나입니다.", "sudo tailscale serve --bg http://127.0.0.1:8080", "fig-remote-access")],
-  feat_h="v0.8.1에 들어 있는 것",
+  feat_h=f"v{VER}에 들어 있는 것",
   feats=[("원하는 방식으로", ["멀티 터치 화면 컨트롤러, 크기·투명도 조절", "Chrome·Edge·Safari의 패드, iPad의 DualSense 포함", "키보드, 그리고 키·패드 버튼 재지정", "패드와 폰 진동, 흔들기와 기울여 조작", "버튼 배치 편집으로 화면 버튼을 옮기고 숨기기", "Chrome·Edge에서 패드 자체 자이로(WebHID)"],
           [("button-remap.ko.webp", 1600, 720, "버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자")]),
          ("끊기지 않는 화면", ["WebRTC로 1080p60 H.264와 Opus 소리", "화질 프리셋 다섯, 패킷이 빠지면 한 단계 내리는 자동 화질", "수신 버퍼 선택과 저지연 인코딩", "지연·손실·비트레이트를 보여 주는 통계 오버레이", "GPU 인코더면 화질을 바꿔도 멈추지 않고, 자동 화질은 기기마다 따로", "Intel·AMD VAAPI, NVIDIA NVENC, x264 중 알아서 선택", "낮은 화질도 또렷하게 보이는 선명하게"],
@@ -212,15 +218,17 @@ T["ko"] = dict(
   faq_h="자주 묻는 질문",
   faq=[("Switch에 뭔가 바뀌나요?", "아니요. 공식 펌웨어 그대로인 Switch 2에서 동작합니다. 화면은 독의 HDMI 출력에서 받고, 서버는 다른 블루투스 컨트롤러처럼 페어링됩니다."),
        ("계정이나 본체가 제재될 수 있나요?", "본체 펌웨어와 게임은 바꾸지 않지만, 서버가 블루투스로 닌텐도 컨트롤러를 흉내 내는 방식이고 닌텐도가 승인한 방법이 아닙니다. 닌텐도가 어떻게 판단할지 알 수 없으므로 안전을 보장하지 않으며, 특히 온라인 플레이는 스스로 판단해야 합니다."),
-       ("어떤 장비가 필요한가요?", "독이 있는 Switch 2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다."),
+       ("스위치2 리모트 플레이에 어떤 장비가 필요한가요?", "독이 있는 Switch 2, USB 3 포트에 꽂는 1080p60 UVC HDMI 캡처카드, 블루투스 어댑터, 늘 켜 두는 Docker Compose가 있는 x86-64 또는 arm64 리눅스 호스트입니다. 하드웨어 인코딩용 GPU를 권합니다: Intel·AMD(VAAPI)나 NVIDIA(NVENC)를 알아서 고르고, 없으면 CPU의 x264를 씁니다. Moonlight 프로필은 x86-64에서만 됩니다."),
        ("비용은 얼마나 드나요?", "프로그램은 무료(오픈 소스)입니다. Switch 2와 독 외에 새로 사야 할 수 있는 것은 HDMI 캡처카드, 블루투스 어댑터(자리마다 하나), 그리고 이미 가지고 있지 않다면 늘 켜 둘 리눅스 PC입니다."),
-       ("집 밖에서도 되나요?", "됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다."),
+       ("집 밖에서도 리모트 플레이가 되나요?", "됩니다. Tailscale serve를 쓰면 tailnet 어디서나 HTTPS로 열립니다. Tailscale 없이는 8189/udp를 포트포워딩하고 PUBLIC_HOST를 설정하거나, ICE_URL에 TURN 중계 서버를 넣습니다."),
        ("Moonlight 앱으로도 되나요?", "됩니다. 브라우저와 함께 쓸 수 있습니다. .env에서 COMPOSE_PROFILES=moonlight의 주석을 풀고, Moonlight에서 서버를 추가한 뒤, 설정 → 링크 공유 · Moonlight에 PIN을 넣습니다. HD 진동 대신 모터 2개 진동이고, 터치 컨트롤러 대신 Moonlight의 오버레이를 씁니다."),
        ("Switch가 없는 친구도 할 수 있나요?", "됩니다. 접근 토큰을 설정하고 자리 링크를 보내면 친구가 자기 브라우저로 플레이합니다. 관전 링크는 보기만 합니다. 자리를 둘 이상 쓰려면 자리마다 블루투스 어댑터가 필요하고, 이 부분은 실험적입니다."),
        ("인터넷에 열어 둬도 되나요?", "기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다."),
        ("어떤 패드가 되나요?", "HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다."),
-       ("닌텐도 제품인가요?", "아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.")],
-  foot=[(WIKI + "/Home-ko", "위키"), (WIKI + "/Installation-ko", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, "릴리즈 v0.8.1"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
+       ("닌텐도의 공식 리모트 플레이 기능인가요?", "아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.")],
+  foot=[(WIKI + "/Home-ko", "위키"), (GUIDE, "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, f"릴리즈 v{VER}"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
+  guide_title="switch2-remote 설치: 리눅스로 스위치2 리모트 플레이 하기",
+  guide_desc="스위치2 리모트 플레이 서버를 꾸리는 순서입니다. 필요한 장비, Docker Compose로 설치, Switch 2와 페어링, HTTPS와 집 밖 접속, 업데이트, 설치 문제 해결을 다룹니다.",
   tm="Nintendo Switch, Joy-Con, Pro Controller는 닌텐도의 상표입니다. 이 프로젝트는 닌텐도와 제휴하거나 닌텐도의 보증·후원을 받지 않았습니다.",
 )
 
@@ -230,14 +238,17 @@ def esc(s):
 
 
 def fig_desc(name, ko):
-    import re
     s = (REPO / f"docs/images/wiki/{name}{'.ko' if ko else ''}.svg").read_text(encoding="utf-8")
     return re.search(r"<desc[^>]*>(.*?)</desc>", s, re.S).group(1)
 
 
-def page(L):
-    r, ko = L["root"], L["lang"] == "ko"
-    img = lambda p, w, h, alt, lazy=True, cls="": f'<img{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} src="{r}images/{p}" width="{w}" height="{h}" alt="{esc(alt)}"{" loading=" + chr(34) + "lazy" + chr(34) + " decoding=" + chr(34) + "async" + chr(34) if lazy else ""}>'
+def head(L, guide=False):
+    """<head> and the page header. The home page and the installation guide share them; r leads from the page back to docs/."""
+    ko = L["lang"] == "ko"
+    r = L["root"] + ("../" if guide else "")
+    sub = "install/" if guide else ""
+    title, desc = (L["guide_title"], L["guide_desc"]) if guide else (L["title"], L["desc"])
+    other = r + ("" if ko else "ko/") + sub
     o = []
     a = o.append
     a(f'''<!DOCTYPE html>
@@ -245,12 +256,16 @@ def page(L):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(L["title"])}</title>
-<meta name="description" content="{esc(L["desc"])}">
-<meta property="og:title" content="switch2-remote">
-<meta property="og:description" content="{esc(L["desc"])}">
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(desc)}">
+<link rel="canonical" href="{SITE}{"ko/" if ko else ""}{sub}">
+<link rel="alternate" hreflang="en" href="{SITE}{sub}">
+<link rel="alternate" hreflang="ko" href="{SITE}ko/{sub}">
+<link rel="alternate" hreflang="x-default" href="{SITE}{sub}">
+<meta property="og:title" content="{esc(title) if guide else "switch2-remote"}">
+<meta property="og:description" content="{esc(desc)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{SITE}{"ko/" if ko else ""}">
+<meta property="og:url" content="{SITE}{"ko/" if ko else ""}{sub}">
 <meta property="og:image" content="{SITE}images/site/og{L["hero"]}.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -259,21 +274,54 @@ def page(L):
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
-<link rel="alternate" hreflang="{L["other_lang"]}" href="{L["other"]}">
-<link rel="stylesheet" href="{r}assets/site.css">
-<script src="{r}assets/keys.js" defer></script>
-</head>
+<link rel="stylesheet" href="{r}assets/site.css">''')
+    if not guide:
+        a(f'<script src="{r}assets/keys.js" defer></script>')
+    a(f'''</head>
 <body>
 <a class="skip" href="#main">{L["skip"]}</a>
 <header class="wrap top">
-<a class="name" href="./" translate="no">switch2-remote</a>
+<a class="name" href="{"../" if guide else "./"}" translate="no">switch2-remote</a>
 <nav aria-label="{"사이트" if ko else "Site"}">''')
     for href, t in L["nav"]:
-        a(f'<a href="{href}">{t}</a>')
-    a(f'<a href="{L["other"]}" lang="{L["other_lang"]}" hreflang="{L["other_lang"]}">{L["other_label"]}</a>')
-    a(f'''</nav>
-</header>
-<main id="main">
+        a('<a href="./" aria-current="page">' + t + "</a>" if guide and href == "#install" else f'<a href="{href}">{t}</a>')
+    a(f'<a href="{other}" lang="{L["other_lang"]}" hreflang="{L["other_lang"]}">{L["other_label"]}</a>')
+    a("</nav>\n</header>")
+    return "\n".join(o)
+
+
+def foot(L):
+    o = ['<footer class="wrap">\n<nav aria-label="' + ("문서" if L["lang"] == "ko" else "Documentation") + '">']
+    o += [f'<a href="{href}">{t}</a>' for href, t in L["foot"]]
+    o.append(f'''</nav>
+<p>{L["tm"]}</p>
+</footer>
+</body>
+</html>
+''')
+    return "\n".join(o)
+
+
+def guide(L):
+    """The installation guide: install.html or install.ko.html, with {{VER}}, {{GH}}, {{WIKI}} and {{FIG:name}} filled in."""
+    ko = L["lang"] == "ko"
+    r = L["root"] + "../"
+    def fig(m):
+        src = f'{r}images/wiki/{m[1]}{".ko" if ko else ""}.svg'
+        return f'<a class="figlink" href="{src}"><img src="{src}" width="1200" height="0" alt="{esc(fig_desc(m[1], ko))}" loading="lazy" decoding="async"></a>'
+    body = (Path(__file__).parent / f'install{".ko" if ko else ""}.html').read_text(encoding="utf-8")
+    body = re.sub(r"\{\{FIG:([\w-]+)\}\}", fig, body)
+    for k, v in (("VER", VER), ("GH", GH), ("WIKI", WIKI)):
+        body = body.replace("{{" + k + "}}", v)
+    return head(L, guide=True) + '\n<main id="main" class="wrap doc">\n' + body + "</main>\n" + foot(L)
+
+
+def page(L):
+    r, ko = L["root"], L["lang"] == "ko"
+    img = lambda p, w, h, alt, lazy=True, cls="": f'<img{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} src="{r}images/{p}" width="{w}" height="{h}" alt="{esc(alt)}"{" loading=" + chr(34) + "lazy" + chr(34) + " decoding=" + chr(34) + "async" + chr(34) if lazy else ""}>'
+    o = [head(L)]
+    a = o.append
+    a(f'''<main id="main">
 <div class="wrap hero">
 <div class="hero-grid">
 <h1>{L["h1"]}</h1>
@@ -377,31 +425,36 @@ def page(L):
         a(f"<details><summary>{q}</summary><p>{ans}</p></details>")
     a('''</div>
 </div></section>
-</main>
-<footer class="wrap">
-<nav aria-label="''' + ("문서" if ko else "Documentation") + '">')
-    for href, t in L["foot"]:
-        a(f'<a href="{href}">{t}</a>')
-    a(f'''</nav>
-<p>{L["tm"]}</p>
-</footer>
-</body>
-</html>
-''')
+</main>''')
+    a(foot(L))
     return "\n".join(o)
 
 
-import re as _re
-for k, L in T.items():
-    html = page(L)
+def build(html, dest, link):
     # SVG figures: real height from their viewBox, so the img box is right before load
     def fix(m):
-        vb = _re.search(r'viewBox="0 0 (\d+) (\d+)"', (REPO / "docs/images" / m.group(2)).read_text(encoding="utf-8")).groups()
+        vb = re.search(r'viewBox="0 0 (\d+) (\d+)"', (REPO / "docs/images" / m.group(2)).read_text(encoding="utf-8")).groups()
         return f'src="{m.group(1)}" width="{vb[0]}" height="{vb[1]}"'
-    html = _re.sub(r'src="((?:\.\./)?images/(wiki/fig-[^"]+\.svg))" width="1200" height="0"', fix, html)
-    html = html.replace("Switch 2", "Switch&nbsp;2")
+    html = re.sub(r'src="((?:\.\./)*images/(wiki/fig-[^"]+\.svg))" width="1200" height="0"', fix, html)
+    html = html.replace(f'href="{GUIDE}"', f'href="{link}"')
+    top, body = html.split("<body>")  # search engines read the title and description, so those keep plain spaces
+    body = body.replace("Switch 2", "Switch&nbsp;2")
+    html = top + "<body>" + body
     html = html.replace("'", "’")  # typographic apostrophes; the template uses double-quoted attributes only
-    out = REPO / ("docs/index.html" if k == "en" else "docs/ko/index.html")
-    out.parent.mkdir(exist_ok=True)
+    out = REPO / "docs" / dest
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
     print(out, len(html))
+
+
+for L in T.values():
+    d = "ko/" if L["lang"] == "ko" else ""
+    build(page(L), d + "index.html", "install/")
+    build(guide(L), d + "install/index.html", "./")
+
+alts = lambda sub: "".join(f'<xhtml:link rel="alternate" hreflang="{h}" href="{SITE}{d}{sub}"/>' for h, d in (("en", ""), ("ko", "ko/"), ("x-default", "")))
+urls = "".join(f"<url><loc>{SITE}{d}{sub}</loc>{alts(sub)}</url>\n" for sub in ("", "install/") for d in ("", "ko/"))
+(REPO / "docs/sitemap.xml").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+{urls}</urlset>
+''', encoding="utf-8")
