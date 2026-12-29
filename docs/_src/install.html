@@ -1,0 +1,131 @@
+<h1>Install switch2-remote</h1>
+<p class="lead">Set up remote play for your Switch 2: connect the hardware, start the containers on a Linux host, pair once, and open the page on your phone, tablet, or PC. This guide is for v{{VER}}.</p>
+<nav class="toc" aria-label="On this page">
+<ul>
+<li><a href="#what-you-need">What you need</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#first-pairing">First pairing</a></li>
+<li><a href="#settings">Settings in .env</a></li>
+<li><a href="#https">HTTPS and playing away from home</a></li>
+<li><a href="#moonlight">Moonlight (optional)</a></li>
+<li><a href="#update">Update</a></li>
+<li><a href="#build">Build from source</a></li>
+<li><a href="#problems">Install problems</a></li>
+</ul>
+</nav>
+
+<h2 id="what-you-need">What you need</h2>
+{{FIG:fig-hardware}}
+<ul>
+<li><strong>Switch 2 and its dock.</strong> The picture comes from the dock's HDMI output, so the console stays docked.</li>
+<li><strong>HDMI capture card.</strong> A UVC device with 1080p60 output, on a <strong>USB 3 port</strong>. Tested: Genki ShadowCast 3 Pro.</li>
+<li><strong>Bluetooth adapter.</strong> Built in, or a BlueZ-compatible USB dongle, within a few meters of the Switch. Tested: Intel AX201.</li>
+<li><strong>Linux host with Docker Compose 2.23.1 or newer.</strong> An always-on x86-64 or arm64 machine next to the Switch. Check the version with <code>docker compose version</code>. Tested: Ubuntu on an Intel i7-10700. arm64 is not tested on real hardware and cannot run the Moonlight profile.</li>
+</ul>
+<p>These are recommended or optional:</p>
+<ul>
+<li><strong>GPU with H.264 encoding.</strong> Intel (tested), AMD, or NVIDIA. The encoder picks it by itself, and without one the CPU encodes. NVIDIA needs one more step: see <a href="{{GH}}/blob/main/docs/configuration.md#video-encoder">Video Encoder</a>.</li>
+<li><strong>HTTPS.</strong> Browsers need it for physical gamepads, keeping the screen on, and tilt control. See <a href="#https">below</a>.</li>
+<li><strong>More Bluetooth adapters.</strong> One per extra player, up to four seats (experimental).</li>
+<li><strong>Bluetooth 5.0 adapter with extended advertising.</strong> Only for <a href="{{WIKI}}/User-Guide#wake-the-switch-2">Wake Switch</a>.</li>
+</ul>
+<p>Before you pick the host, know that the <code>nxbt</code> container takes the Bluetooth adapter over completely: other Bluetooth devices on that host disconnect. It also runs with <code>network_mode: host</code> and <code>privileged: true</code> to reach the adapter. A dedicated host or adapter is best. You do not need a third-party controller adapter, an HDMI dummy plug, or a gaming PC running Sunshine.</p>
+
+<h2 id="install">Install</h2>
+<p>Prebuilt images for x86-64 and arm64 come from the GitHub Container Registry, so there is nothing to clone or build.</p>
+{{FIG:fig-install-steps}}
+<ol>
+<li><p><strong>Download two files</strong> into an empty folder: the compose file and the settings file.</p>
+<pre><code>mkdir switch2-remote &amp;&amp; cd switch2-remote
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{{VER}}/compose.image.yml -o .env https://raw.githubusercontent.com/seungwook0417/switch2-remote/v{{VER}}/.env.example</code></pre>
+<p><code>ls -a</code> should now show <code>compose.yml</code> and <code>.env</code>.</p></li>
+<li><p><strong>Set your capture card.</strong> Plug it in and list the video and audio devices (the tools are in the packages <code>v4l-utils</code> and <code>alsa-utils</code>):</p>
+<pre><code>v4l2-ctl --list-devices
+arecord -l</code></pre>
+<p>The defaults are <code>/dev/video0</code> and <code>hw:CARD=S3,DEV=0</code> (a ShadowCast). If yours differ, remove the <code>#</code> on these lines in <code>.env</code> and put your values:</p>
+<pre><code>VIDEO_DEVICE=/dev/video2
+AUDIO_DEVICE=hw:CARD=S3,DEV=0</code></pre>
+<p>Every other line can stay as it is. Set <code>TOKEN</code> too when anyone else can reach the server (<a href="#settings">how</a>).</p></li>
+<li><p><strong>Only on a host without a GPU:</strong> if <code>ls /dev/dri</code> finds nothing, delete the <code>- /dev/dri</code> line under <code>encoder</code> in <code>compose.yml</code>. The encoder does not start with it.</p></li>
+<li><p><strong>Check the hardware.</strong> Run this while the services are stopped, because it needs the same devices:</p>
+<pre><code>docker compose run --rm nxbt check</code></pre>
+<p>Each result starts with <code>[OK]</code>, <code>[FAIL]</code>, <code>[WAIT]</code> (not plugged in yet), or <code>[SKIP]</code>, with a note in Korean. The last line is <code>RESULT: PASS</code> or <code>RESULT: FAIL</code>. A missing capture card shows only as <code>[WAIT]</code> and still passes, so look at that line too.</p></li>
+<li><p><strong>Start.</strong></p>
+<pre><code>docker compose up -d</code></pre></li>
+<li><p><strong>Pair with the Switch</strong>, as shown in <a href="#first-pairing">First pairing</a>.</p></li>
+<li><p><strong>Open the page.</strong> Go to <code>http://&lt;server-ip&gt;:8080</code> in a browser and press <strong>Start</strong>. Add the page to the home screen to open it fullscreen like an app.</p></li>
+</ol>
+
+<h2 id="first-pairing">First pairing</h2>
+{{FIG:fig-pairing}}
+<ol>
+<li>On the Switch 2, open <strong>System Settings → Controllers and Accessories → Change Grip/Order</strong>.</li>
+<li>The server waits for pairing when it starts for the first time, and shows up as a Pro Controller. If it does not, press <strong>L</strong> and <strong>R</strong> together on the page.</li>
+<li>Press <strong>A</strong> to close the screen. Later restarts reconnect by themselves.</li>
+</ol>
+<p>To pair again later, open <strong>Change Grip/Order</strong> and press <strong>Settings → Switch connection → Re-pair</strong> on the page (<strong>Seats &amp; Switch connection</strong> with more than one adapter). Or run this once, and when the controller registers, run <code>docker compose up -d</code> without <code>PAIR</code>:</p>
+<pre><code>PAIR=1 docker compose up -d</code></pre>
+<p>While this controller is connected, do not run <strong>Update Controllers</strong> on the Switch: it stalls at 0%, and <code>docker compose stop nxbt</code> cancels it. Do not hold <strong>−</strong> or <strong>+</strong> on the <strong>Search for Controllers</strong> screen either, because that can drop the registration.</p>
+
+<h2 id="settings">Settings in .env</h2>
+<p>The <code>.env</code> file you downloaded lists every setting with its default, commented out. Remove the <code>#</code> only on the lines you need, then run <code>docker compose up -d</code>. These are the ones people change most:</p>
+<dl>
+<dt><code>VIDEO_DEVICE</code> <span>(default <code>/dev/video0</code>)</span></dt>
+<dd>Video device of the capture card.</dd>
+<dt><code>AUDIO_DEVICE</code> <span>(default <code>hw:CARD=S3,DEV=0</code>)</span></dt>
+<dd>Audio device of the capture card.</dd>
+<dt><code>TOKEN</code> <span>(not set by default)</span></dt>
+<dd>Access token. With it set, only devices that know it can watch and play.</dd>
+<dt><code>HOST</code> <span>(default <code>0.0.0.0</code>)</span></dt>
+<dd>Address the page listens on. Use <code>127.0.0.1</code> when only Tailscale or a reverse proxy on this host should reach it.</dd>
+<dt><code>PORT</code> <span>(default <code>8080</code>)</span></dt>
+<dd>Port of the page.</dd>
+<dt><code>COMPOSE_PROFILES</code> <span>(not set by default)</span></dt>
+<dd><code>moonlight</code> also starts the Moonlight host.</dd>
+</dl>
+<p>All settings, volumes, and ports are in <a href="{{GH}}/blob/main/docs/configuration.md#environment-variables">Configuration</a>.</p>
+<p>To use an access token, make a value that is hard to guess with <code>openssl rand -hex 16</code>, put <code>TOKEN=&lt;token&gt;</code> in <code>.env</code>, and run <code>docker compose up -d</code>. Then open <code>http://&lt;server-ip&gt;:8080/?k=&lt;token&gt;</code> once on each device. The browser remembers it.</p>
+
+<h2 id="https">HTTPS and playing away from home</h2>
+<p>Over plain <code>http://</code> on your home network, video, the on-screen controller, and the keyboard work. Physical gamepads, keeping the screen on, and tilt control need HTTPS.</p>
+{{FIG:fig-remote-access}}
+<p><strong>Tailscale (recommended).</strong> Install <a href="https://tailscale.com">Tailscale</a> on the host and on each device, then run this on the host:</p>
+<pre><code>sudo tailscale serve --bg http://127.0.0.1:8080</code></pre>
+<p>Open <code>https://&lt;host&gt;.&lt;tailnet&gt;.ts.net</code> on any of your devices, at home or away. The certificate is automatic. If Tailscale is the only way in, set <code>HOST=127.0.0.1</code>.</p>
+<p><strong>Without Tailscale</strong>, use a reverse proxy for HTTPS, and port forwarding or a TURN server to play from outside. The steps are in <a href="{{GH}}/blob/main/docs/configuration.md#https-optional">HTTPS</a> and <a href="{{GH}}/blob/main/docs/configuration.md#access-from-outside-your-home">Access from outside your home</a>.</p>
+<p class="rec"><strong>There is no login by default.</strong> Anyone who can reach port 8080 can watch the screen, send input, and start pairing again. Keep it on a trusted home network or a private tailnet, do not open the port to the internet, and set <code>TOKEN</code> if others share the network.</p>
+
+<h2 id="moonlight">Moonlight (optional)</h2>
+<p>To play from the Moonlight app too, remove the <code>#</code> in front of <code>COMPOSE_PROFILES=moonlight</code> in <code>.env</code>, set <code>TOKEN</code>, and run <code>docker compose up -d</code>. This needs an x86-64 host with a VAAPI GPU (Intel or AMD). Then follow <a href="{{WIKI}}/Moonlight">Moonlight, step by step</a> to add the server and enter its PIN. The browser keeps working next to it.</p>
+
+<h2 id="update">Update</h2>
+<p>Download only the compose file of the new version, with its tag from the <a href="{{GH}}/releases">releases page</a>, and start again:</p>
+<pre><code>curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/&lt;new tag&gt;/compose.image.yml
+docker compose up -d</code></pre>
+<p>If you edited <code>compose.yml</code>, make the same edit again. Do not download <code>.env</code> again: that would overwrite your settings. The pairing and your settings are kept in Docker volumes, so you do not pair again. Do not run <code>docker compose down -v</code>, which deletes them.</p>
+
+<h2 id="build">Build from source</h2>
+<p>To change the code, or to use something newer than the last release, clone the repository and use its own <code>compose.yml</code>. Copy <code>.env.example</code> to <code>.env</code> if you need to change a setting. Pairing is the same.</p>
+<pre><code>git clone https://github.com/seungwook0417/switch2-remote.git
+cd switch2-remote
+docker compose up -d --build --remove-orphans</code></pre>
+
+<h2 id="problems">Install problems</h2>
+<p>Before the first start, run <code>docker compose run --rm nxbt check</code>. Once the page opens, look at <strong>Settings → Diagnostics</strong> first: every line that fails comes with a fix.</p>
+<dl>
+<dt><code>nxbt check</code> fails while the services run</dt>
+<dd>Only one program can use the adapter and the capture card. Run <code>docker compose down</code> first.</dd>
+<dt>The encoder does not start</dt>
+<dd>Docker needs every device in the compose file to exist. Plug the capture card in, check <code>VIDEO_DEVICE</code>, and on a host without a GPU delete the <code>- /dev/dri</code> line under <code>encoder</code>.</dd>
+<dt>No picture</dt>
+<dd>Use a USB 3 port, then compare <code>v4l2-ctl --list-devices</code> and <code>arecord -l</code> with <code>VIDEO_DEVICE</code> and <code>AUDIO_DEVICE</code>.</dd>
+<dt>The Switch does not see the controller</dt>
+<dd>Keep the adapter within a few meters. Open <strong>Change Grip/Order</strong>, press <strong>Re-pair</strong> in the settings, then <strong>L</strong> and <strong>R</strong> together.</dd>
+<dt>Gamepad not detected</dt>
+<dd>Open the page over HTTPS and press a button on the gamepad to wake it.</dd>
+<dt>Input shows <code>WS</code> instead of <code>UDP</code></dt>
+<dd>A firewall blocks UDP between your device and the host. Allow it there. Until then, input still works over the WebSocket.</dd>
+<dt><code>Access token required</code> at the top left</dt>
+<dd>Open the address once with <code>?k=&lt;token&gt;</code> on that device.</dd>
+</dl>
+<p>More cases are in <a href="{{GH}}/blob/main/docs/troubleshooting.md">Troubleshooting</a>. When it runs, the <a href="{{WIKI}}/User-Guide">User Guide</a> shows every screen.</p>

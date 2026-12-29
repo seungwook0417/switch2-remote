@@ -121,6 +121,28 @@ details{background:var(--bg);border-radius:12px;padding:0 22px}
 summary{cursor:pointer;font-weight:650;font-size:1.12rem;padding:18px 0;min-height:48px}
 details p{margin:0 0 20px;max-width:64ch}
 
+/* installation guide: one reading column */
+.doc{padding-block:clamp(24px,4vw,48px) clamp(32px,5vw,64px)}
+.doc > *{max-width:800px;margin-inline:auto}
+.doc h1{font-size:clamp(2.2rem,5vw,3.3rem);line-height:1.1}
+.doc .lead{margin-top:20px}
+.doc .toc{margin-top:28px;padding:18px 22px;background:var(--field);border-radius:12px}
+.doc .toc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 24px}
+.doc .toc a{display:block;padding:7px 0}
+.doc h2{font-size:clamp(1.6rem,3vw,2.1rem);line-height:1.2;margin-top:clamp(48px,7vw,72px);scroll-margin-top:16px}
+.doc p,.doc dd,.doc li{text-wrap:pretty}
+.doc p{margin-block:16px 0}
+.doc > ul,.doc > ol{padding-left:1.4em}
+.doc > ul,.doc > ol,.doc dl{margin-top:16px;margin-bottom:0}
+.doc > ul > li{margin-top:10px}
+.doc > ol > li{margin-top:22px;padding-left:4px}
+.doc > ol > li > p:first-child{margin-top:0}
+.doc .figlink{margin-top:24px}.doc .figlink img{width:100%}
+.doc :is(p,li,dt,dd,span) > code{background:var(--code);padding:2px 5px;border-radius:5px;overflow-wrap:anywhere}
+.doc dt{font-weight:650;margin-top:20px}.doc dt span{font-weight:400;color:var(--mut)}
+.doc dd{margin:4px 0 0}
+.doc .rec{padding:14px 20px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:24px}
+
 /* footer */
 footer{padding-block:48px 64px;color:var(--mut);font-size:15px}
 footer nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:18px}

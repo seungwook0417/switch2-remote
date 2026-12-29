@@ -8,7 +8,7 @@
 
 [![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
+**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://seungwook0417.github.io/switch2-remote/ko/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
 
 <p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림과 사용자 아이콘은 흐리게 가렸습니다." width="820"></a><br><sub>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="docs/media/demo.mp4">더 선명한 MP4로 보기</a>.</sub></p>
 
@@ -113,7 +113,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 나중에 다시 페어링하려면 웹 UI의 **설정 → 스위치 연결 → 다시 페어링**을 누르거나 `PAIR=1 docker compose up -d`를 한 번 실행합니다. 이미지 태그는 릴리즈 버전(`0.8.1`)로 고정되어 있고 `latest`는 쓰지 않습니다. 업데이트할 때는 새 버전의 compose 파일만 받아(`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<새 태그>/compose.image.yml`) `docker compose up -d`를 다시 실행합니다. `.env`는 다시 받지 않습니다. 받으면 설정이 덮어써집니다. compose 파일은 Docker Compose 2.23.1 이상이 필요합니다(`docker compose version`).
 
-그림과 함께 보는 단계별 안내: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#미리-빌드한-이미지로-설치).
+그림과 함께 보는 단계별 안내: [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/).
 
 ### 소스에서 빌드
 
@@ -127,7 +127,7 @@ docker compose up -d --build --remove-orphans
 
 ## 문서
 
-단계별 안내는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다: [설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko), [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko), [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko). 참고 문서는 이 저장소에 있습니다.
+단계별 [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/)는 프로젝트 사이트에, [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)와 [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko)는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
 - [설정](docs/configuration.ko.md)과 [`.env.example`](.env.example): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight로 연결, 접속 토큰, 친구에게 줄 링크, 영상 인코더(Intel · AMD · NVIDIA · CPU)
@@ -188,7 +188,7 @@ sudo tailscale serve --bg http://127.0.0.1:8080
 
 리버스 프록시 구성과 보안 주의 전문은 [설정](docs/configuration.ko.md#https-선택)에 있습니다. Tailscale 없이 쓰려면 [집 밖에서 접속](docs/configuration.ko.md#집-밖에서-접속)에 따라 `ICE_URL`(STUN 또는 TURN 서버)과 `PUBLIC_HOST`를 설정하세요.
 
-HTTPS와 집 밖 접속을 더 자세히: [위키의 설치](https://github.com/seungwook0417/switch2-remote/wiki/Installation-ko#https와-원격-접속).
+HTTPS와 집 밖 접속을 더 자세히: [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/#https).
 
 ## Moonlight로 플레이
 
