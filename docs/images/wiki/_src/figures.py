@@ -704,8 +704,8 @@ def fig_links(lang):
 
 def fig_seats(lang):
     f = Fig("seats", 1200, 440, lang, f_t(lang, "One Bluetooth adapter per seat", "어댑터 하나에 자리 하나"),
-            f_t(lang, "Each Bluetooth adapter on the server is one controller on the Switch, up to four seats. Each device or gamepad can drive a different seat; one device can switch seats with the 1P to 4P bar or a shortcut.",
-                "서버의 블루투스 어댑터 하나가 Switch의 컨트롤러 하나이고, 최대 네 자리입니다. 기기나 패드마다 다른 자리를 맡을 수 있고, 기기 하나로는 1P–4P 바나 단축키로 자리를 바꿉니다."))
+            f_t(lang, "Each Bluetooth adapter on the server is one controller on the Switch, up to four seats by default. Each device or gamepad can drive a different seat; one device can switch seats with the 1P to 4P bar or a shortcut.",
+                "서버의 블루투스 어댑터 하나가 Switch의 컨트롤러 하나이고, 기본은 최대 네 자리입니다. 기기나 패드마다 다른 자리를 맡을 수 있고, 기기 하나로는 1P–4P 바나 단축키로 자리를 바꿉니다."))
     t = f.t
     devs = [(t("Phone", "폰"), "1P"), (t("Tablet + gamepad", "태블릿 + 패드"), "2P"), (t("PC, gamepad A", "PC, 패드 A"), "3P"), (t("PC, gamepad B", "PC, 패드 B"), "4P")]
     cols = ["v", "i", "r", "h"]

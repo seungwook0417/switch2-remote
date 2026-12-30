@@ -50,7 +50,7 @@ HOME is **Create + Options**, and controller rumble does not work in iPad Safari
 
 ## Features
 
-- **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats, one Bluetooth adapter each (experimental).
+- **Controller over Bluetooth, no receiver**: emulates a Pro Controller or a sideways Joy-Con L/R with [NXBT](https://github.com/Brikwerk/nxbt). Up to 4 seats by default, one Bluetooth adapter each (experimental).
 - **1080p60 video and audio over WebRTC**: H.264 (Intel/AMD VAAPI, NVIDIA NVENC, or x264 on the CPU, picked automatically) and Opus, five quality presets, low-latency encoding, and a selectable receive buffer.
 - **Any input**: physical gamepad, on-screen touch controller, or keyboard, with button remapping. Rumble and tilt control on phones.
 - **Several gamepads**: gamepads take 1P, 2P, 3P in the order they connect and keep their seat. Only the gamepad on a seat gets its rumble, so you feel your turn, and two gamepads can play for 3 or 4 people: each moves to its seat when the turn comes. In Chrome and Edge, a gamepad button also starts play from the start screen. See [Multiple players](docs/usage.md#multiple-players-experimental).
