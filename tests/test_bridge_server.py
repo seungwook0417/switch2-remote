@@ -112,6 +112,49 @@ def test_bridge_follows_the_turn_on_the_real_server(tmp_path):
         srv.stop()
 
 
+def test_bridge_ignores_the_rumble_of_a_seat_that_just_connected(tmp_path, monkeypatch):
+    """자리가 스위치에 붙은 때는 서버가 1초마다 보내는 상태로 앎. nxbt 에 다시 붙어도 전부터 붙어 있던 자리는 새로 붙은 것이 아님."""
+    monkeypatch.setattr(B, "RETRY_SEC", 0.1)
+    monkeypatch.setattr(B, "TURN_JOIN_SEC", 60)  # 느린 PC 에서도 시험하는 동안 지나가 버리지 않게(5초는 test_moonlight_bridge 가 봄)
+    srv = Server(tmp_path)
+    srv.start()
+
+    async def run():
+        br, _, _ = _bridge(srv, 1)
+        task = asyncio.create_task(br.run())
+
+        async def seat_after_rumble(s):
+            br.used_at.clear()
+            await asyncio.to_thread(srv.rumble, [s])
+            await asyncio.sleep(B.TURN_QUIET_SEC + 0.1)
+            return pad.seat
+
+        try:
+            await _until(lambda: [p.seat for p in br.pads.values()] == [0])
+            br.owners = {0: 0, 1: 0, 2: 0}  # 세 자리에서 모두 누른 적이 있음
+            pad = next(iter(br.pads.values()))
+            for v in ("connecting", "connected"):  # 3P 가 스위치에서 끊겼다 다시 붙음
+                await asyncio.to_thread(srv.get, f"__t/state?s=2&v={v}")
+                await _until(lambda: br.slots[2]["state"] == v)
+            assert await seat_after_rumble(2) == 0
+            await br.ws.close()  # nxbt 와 끊겼다 다시 붙음
+            old = br.slots
+            await _until(lambda: br.slots is not old)
+            assert await seat_after_rumble(2) == 0, "3P 는 아직 막 붙은 자리"
+            assert await seat_after_rumble(1) == 1, "2P 는 전부터 붙어 있던 자리"
+            br.joined_at[2] -= B.TURN_JOIN_SEC  # 그만큼 시간이 지남
+            assert await seat_after_rumble(2) == 2
+        finally:
+            task.cancel()
+            for p in list(br.pads):
+                await br.detach(p)
+
+    try:
+        asyncio.run(run())
+    finally:
+        srv.stop()
+
+
 # bridge.py 를 컨테이너처럼 통째로 띄움. 장치만 가짜: A 를 계속 누르고 있는 패드 하나.
 # 셋째 인자의 파일이 생기면, 패드 태스크의 sleep 이 깨어나는 바로 그 순간에 신호를 받음
 HELD_PAD = """

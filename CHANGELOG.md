@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- In the Moonlight app, an idle gamepad no longer moves to a seat because the Switch buzzes that seat once as it connects. Rumble on a seat now counts as a turn from 5 seconds after it connects, as in the browser since v0.8.1
+
 ## v0.8.1 — 2026-12-28
 
 ### Changed
