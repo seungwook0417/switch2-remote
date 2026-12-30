@@ -550,7 +550,7 @@ paths:
 
           | Device | How the built-in page plays it |
           |---|---|
-          | Gamepad | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})` |
+          | Gamepad | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, and `reset()` when both are 0. For Xbox gamepads it raises weak values first: `(v + v ** 0.35) / 2` |
           | Phone | `navigator.vibrate(100)` from a strength of 0.5, `vibrate(20)` from 0.15 |
         x-ko-description: |
           세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms 마다 다시 옵니다. 모두 0 이면 멈추라는 뜻입니다. 메시지 하나에 100ms 쯤 떨면 하나를 놓쳐도 끊기지 않습니다.
@@ -562,7 +562,7 @@ paths:
 
           | 기기 | 기본 웹 페이지가 떠는 방법 |
           |---|---|
-          | 게임패드 | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})` |
+          | 게임패드 | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0 이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |
           | 휴대폰 | 세기가 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)` |
         responses:
           default:
@@ -598,14 +598,15 @@ paths:
                 properties:
                   seat:
                     type: array
+                    maxItems: 16
                     items: {type: integer, minimum: 0}
-                    description: Seats, counted from 0
-                    x-ko-description: 0 부터 센 자리 번호
+                    description: Seats, counted from 0. If one of them does not exist, the server ignores the message
+                    x-ko-description: 0 부터 센 자리 번호. 없는 자리가 하나라도 있으면 메시지를 무시함
               example: {seat: [0, 1]}
         responses:
           default:
-            description: If the list changed, everyone gets a new `/ws#status`.
-            x-ko-description: 목록이 바뀌었으면 모두에게 새 `/ws#status` 가 갑니다.
+            description: Everyone gets a new `/ws#status`, unless the list is the same as the last one of this connection.
+            x-ko-description: 이 연결이 앞서 보낸 목록과 같지 않으면 모두에게 새 `/ws#status` 가 갑니다.
 
   /ws#pair:
     additionalOperations:
@@ -659,11 +660,11 @@ paths:
         summary: Connect a seat again now
         x-ko-summary: 자리를 지금 다시 연결
         description: |
-          The server connects lost seats again by itself, but waits longer after each failure. This skips the wait. A seat that is waiting to be registered stays as it is.
+          The server connects lost seats again by itself, but waits longer after each failure. This skips the wait. A seat that waits after `/ws#pair` stays as it is.
 
           Admins only.
         x-ko-description: |
-          서버는 끊긴 자리를 알아서 다시 연결하지만, 실패할수록 더 오래 기다립니다. 이 메시지는 그 기다림을 건너뜁니다. 등록을 기다리는 자리는 그대로 둡니다.
+          서버는 끊긴 자리를 알아서 다시 연결하지만, 실패할수록 더 오래 기다립니다. 이 메시지는 그 기다림을 건너뜁니다. `/ws#pair` 를 받고 기다리는 자리는 그대로 둡니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -1262,8 +1263,8 @@ paths:
               example: {dc_offer: {type: offer, sdp: "v=0\r\n(...)"}}
         responses:
           default:
-            description: One of three answers. No reply if the message has the wrong form.
-            x-ko-description: 세 가지 답 중 하나. 메시지의 모양이 틀리면 답이 없습니다.
+            description: One of three answers. An offer of the wrong form gets no reply, or `dc_unavailable`.
+            x-ko-description: 세 가지 답 중 하나. offer 의 모양이 틀리면 답이 없거나 `dc_unavailable` 이 옵니다.
             content:
               application/json:
                 schema:
@@ -1376,11 +1377,11 @@ paths:
       summary: Download the logs
       x-ko-summary: 로그 내려받기
       description: |
-        A zip file for a bug report: `diag.json` (the same as `/diag`), `services.json` (state of the encoder, mediamtx and Moonlight) and `nxbt.log` (up to 2,000 recent lines). Addresses and tokens are blanked out.
+        A zip file for a bug report: `diag.json` (the same as `/diag`), `services.json` (state of the encoder, mediamtx and Moonlight) and `nxbt.log` (up to 2,000 recent lines). Tokens, host names, MAC addresses and public IP addresses are blanked out. Private IP addresses stay in.
 
         Admins only.
       x-ko-description: |
-        버그 신고용 zip 파일입니다. `diag.json`(`/diag` 와 같음), `services.json`(인코더, mediamtx, Moonlight 의 상태), `nxbt.log`(최근 2,000줄까지)가 들어 있습니다. 주소와 토큰은 가려져 있습니다.
+        버그 신고용 zip 파일입니다. `diag.json`(`/diag` 와 같음), `services.json`(인코더, mediamtx, Moonlight 의 상태), `nxbt.log`(최근 2,000줄까지)가 들어 있습니다. 토큰, 호스트 이름, MAC 주소, 공인 IP 주소는 가려져 있고 사설 IP 주소는 남아 있습니다.
 
         관리자만 받을 수 있습니다.
       security: [{token: []}, {}]
@@ -1599,8 +1600,8 @@ components:
               x-ko-description: 그중에 나도 있음
         fail:
           type: [object, "null"]
-          description: Why the seat is not connected, `null` if it is connected or the reason is not known
-          x-ko-description: 연결되지 않은 이유. 연결됐거나 이유를 모르면 `null`
+          description: Why the seat is not connected. `null` while it is `connected` or `crashed`, or if the reason is not known
+          x-ko-description: 연결되지 않은 이유. `connected` 나 `crashed` 이거나 이유를 모르면 `null`
           required: [why]
           properties:
             why:
@@ -1869,8 +1870,8 @@ components:
               x-ko-description: 고른 화질
             levels:
               type: object
-              description: Number of devices on each quality. Only when `ladder` is `true`
-              x-ko-description: 화질마다 보고 있는 기기 수. `ladder` 가 `true` 일 때만
+              description: Number of connected devices on each quality, counted by the `d` of `/ws`. Only when `ladder` is `true`
+              x-ko-description: 화질마다 접속해 있는 기기 수. `/ws` 의 `d` 로 셈. `ladder` 가 `true` 일 때만
               additionalProperties: {type: integer}
         ice:
           enum: [stun, turn, turns, null]

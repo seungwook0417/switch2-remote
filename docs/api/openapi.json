@@ -402,7 +402,7 @@
       "Gamepads, phones, tablets and PCs"
      ],
      "summary": "The game shakes the controller",
-     "description": "Comes when the strength changes, and again every 60 ms while the rumble lasts. All zeros mean stop. Play about 100 ms for each message, so that a lost one does not leave a gap.\n\n- With an open DataChannel (`/ws#dc_offer`) it comes there instead. The stop comes on both.\n- Ignore a message whose `rseq` is not higher than the last one of that seat.\n\nAdmins and watch links get every seat, a seat link only its own.\n\n| Device | How the built-in page plays it |\n|---|---|\n| Gamepad | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})` |\n| Phone | `navigator.vibrate(100)` from a strength of 0.5, `vibrate(20)` from 0.15 |\n",
+     "description": "Comes when the strength changes, and again every 60 ms while the rumble lasts. All zeros mean stop. Play about 100 ms for each message, so that a lost one does not leave a gap.\n\n- With an open DataChannel (`/ws#dc_offer`) it comes there instead. The stop comes on both.\n- Ignore a message whose `rseq` is not higher than the last one of that seat.\n\nAdmins and watch links get every seat, a seat link only its own.\n\n| Device | How the built-in page plays it |\n|---|---|\n| Gamepad | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, and `reset()` when both are 0. For Xbox gamepads it raises weak values first: `(v + v ** 0.35) / 2` |\n| Phone | `navigator.vibrate(100)` from a strength of 0.5, `vibrate(20)` from 0.15 |\n",
      "responses": {
       "default": {
        "description": "The message",
@@ -451,11 +451,12 @@
          "properties": {
           "seat": {
            "type": "array",
+           "maxItems": 16,
            "items": {
             "type": "integer",
             "minimum": 0
            },
-           "description": "Seats, counted from 0"
+           "description": "Seats, counted from 0. If one of them does not exist, the server ignores the message"
           }
          }
         },
@@ -470,7 +471,7 @@
      },
      "responses": {
       "default": {
-       "description": "If the list changed, everyone gets a new `/ws#status`."
+       "description": "Everyone gets a new `/ws#status`, unless the list is the same as the last one of this connection."
       }
      }
     }
@@ -541,7 +542,7 @@
       "Bluetooth adapters"
      ],
      "summary": "Connect a seat again now",
-     "description": "The server connects lost seats again by itself, but waits longer after each failure. This skips the wait. A seat that is waiting to be registered stays as it is.\n\nAdmins only.\n",
+     "description": "The server connects lost seats again by itself, but waits longer after each failure. This skips the wait. A seat that waits after `/ws#pair` stays as it is.\n\nAdmins only.\n",
      "requestBody": {
       "required": true,
       "content": {
@@ -1344,7 +1345,7 @@
      },
      "responses": {
       "default": {
-       "description": "One of three answers. No reply if the message has the wrong form.",
+       "description": "One of three answers. An offer of the wrong form gets no reply, or `dc_unavailable`.",
        "content": {
         "application/json": {
          "schema": {
@@ -1528,7 +1529,7 @@
      "Diagnostics and page files"
     ],
     "summary": "Download the logs",
-    "description": "A zip file for a bug report: `diag.json` (the same as `/diag`), `services.json` (state of the encoder, mediamtx and Moonlight) and `nxbt.log` (up to 2,000 recent lines). Addresses and tokens are blanked out.\n\nAdmins only.\n",
+    "description": "A zip file for a bug report: `diag.json` (the same as `/diag`), `services.json` (state of the encoder, mediamtx and Moonlight) and `nxbt.log` (up to 2,000 recent lines). Tokens, host names, MAC addresses and public IP addresses are blanked out. Private IP addresses stay in.\n\nAdmins only.\n",
     "security": [
      {
       "token": []
@@ -1891,7 +1892,7 @@
        "object",
        "null"
       ],
-      "description": "Why the seat is not connected, `null` if it is connected or the reason is not known",
+      "description": "Why the seat is not connected. `null` while it is `connected` or `crashed`, or if the reason is not known",
       "required": [
        "why"
       ],
@@ -2304,7 +2305,7 @@
        },
        "levels": {
         "type": "object",
-        "description": "Number of devices on each quality. Only when `ladder` is `true`",
+        "description": "Number of connected devices on each quality, counted by the `d` of `/ws`. Only when `ladder` is `true`",
         "additionalProperties": {
          "type": "integer"
         }
