@@ -1,5 +1,5 @@
 {
- "openapi": "3.2.0",
+ "openapi": "3.1.1",
  "info": {
   "title": "switch2-remote API",
   "version": "0.8.1",
@@ -7,22 +7,12 @@
    "name": "MIT License",
    "url": "https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE"
   },
-  "description": "switch2-remote로 자기 웹 화면이나 앱을 만들 때 필요한 것입니다. 영상을 보고, 조작하고, 설정을 바꾸는 방법을 이 버전의 서버 코드에서 그대로 옮겼습니다.\n\n### 접속 주소\n\n| 어디서 | 주소 |\n|---|---|\n| 같은 네트워크 | `http://<server-ip>:8080` (포트는 `.env`의 `PORT`) |\n| HTTPS | 서버는 HTTP만 씁니다. 앞에 Tailscale Serve나 리버스 프록시를 두고 그 주소로 접속합니다 |\n| WebSocket | 같은 주소에 `ws://`(HTTPS면 `wss://`), 경로는 `/ws` |\n\n- **웹 페이지**는 서버와 같은 주소에서 열려야 합니다. 서버는 `Origin` 헤더를 `Host`, `X-Forwarded-Host`와 비교해 둘 다 다르면 403으로 거절하고, CORS 헤더도 보내지 않습니다. [예제](https://seungwook0417.github.io/switch2-remote/ko/api/#example)처럼 페이지와 서버를 리버스 프록시 하나 뒤에 두세요.\n- `Origin` 헤더를 보내지 않는 **앱과 스크립트**는 바로 접속할 수 있습니다.\n- 브라우저는 HTTPS 페이지와 `localhost`에서만 게임패드와 움직임 센서를 쓰게 해 줍니다.\n\n### 로그인\n\n로그인 요청은 따로 없습니다. 서버에 `TOKEN`이 있으면 `/ws`, `/whep`, `/ice`, `/diag`, `/diag/bundle` 주소에 `?k=<토큰>`을 붙입니다. `TOKEN`이 없으면 서버에 닿는 모두가 관리자입니다.\n\n| 토큰 | `role` | 할 수 있는 것 |\n|---|---|---|\n| 서버의 `TOKEN` | `admin` | 전부 |\n| 자리 링크 | `seat` | 영상과 소리, 자리 하나 조작(HOME과 캡처 버튼 제외) |\n| 관전 링크 | `watch` | 영상과 소리 |\n\n### WebSocket 메시지\n\n조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 보여 줍니다. `SEND /ws#pair`는 보내는 메시지이고 `RECEIVE /ws#status`는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws`입니다.\n\n- 명령은 메시지 하나에 하나씩 보냅니다. 여러 개를 함께 넣으면 그중 하나만 실행됩니다.\n- 메시지는 4,096자까지입니다. `dc_offer`만 더 길어도 됩니다.\n- 자리는 0부터 셉니다. `\"s\": 0`이 1P, `\"s\": 3`이 4P입니다. `s`가 없으면 1P입니다.\n\n### 오류\n\n| 어디서 | 받는 것 |\n|---|---|\n| HTTP | 상태 코드와 짧은 글. 주소마다 적어 두었습니다 |\n| WebSocket, 토큰이 틀림 | 연결된 뒤 `{\"denied\": true}`를 받고 끊깁니다 |\n| WebSocket, 메시지가 틀림 | 아무것도 오지 않습니다. 서버는 그 메시지를 무시하고 연결은 그대로 둡니다 |\n| WebSocket, 65,536바이트가 넘는 메시지 | 코드 1009로 연결이 끊깁니다 |\n\n<details><summary>내부용: 밖에서 쓰지 않는 통로</summary>\n\n서버 안에서 프로그램끼리 쓰는 통로입니다. 밖에서 쓰는 용도가 아니며 버전마다 바뀔 수 있습니다.\n\n| 내부 통로 | 쓰임 | 대신 쓸 것 |\n|---|---|---|\n| `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx의 WHEP, RTSP, 자체 API | `/whep`, `/diag` |\n| `127.0.0.1:8990/udp` | 인코더 진행 상황 | `/diag` |\n| `/config/quality`, `/config/quality-user`, `/config/autoq`, `/config/lowlat`, `/config/links` | 설정을 저장한 파일 | `/ws#quality`, `/ws#autoq`, `/ws#lowlat`, `/ws#link_add` |\n| `/run/wolf/wolf.sock` | Moonlight 호스트인 Wolf의 페어링 API | `/ws#ml` |\n| `moonlight-bridge` | Moonlight의 패드 입력을 `/ws`로 넘김. 여는 포트는 없음 | |\n\n</details>\n"
+  "description": "이 파일에는 WebSocket 메시지가 스키마로만 들어 있고(`SEND /ws#pair`는 `PairMessage`), 사용 방법은 [API 문서 페이지](https://seungwook0417.github.io/switch2-remote/ko/api/)에 있습니다.\n\nswitch2-remote로 자기 웹 화면이나 앱을 만들 때 필요한 것입니다. 영상을 보고, 조작하고, 설정을 바꾸는 방법을 이 버전의 서버 코드에서 그대로 옮겼습니다.\n\n### 접속 주소\n\n| 어디서 | 주소 |\n|---|---|\n| 같은 네트워크 | `http://<server-ip>:8080` (포트는 `.env`의 `PORT`) |\n| HTTPS | 서버는 HTTP만 씁니다. 앞에 Tailscale Serve나 리버스 프록시를 두고 그 주소로 접속합니다 |\n| WebSocket | 같은 주소에 `ws://`(HTTPS면 `wss://`), 경로는 `/ws` |\n\n- **웹 페이지**는 서버와 같은 주소에서 열려야 합니다. 서버는 `Origin` 헤더를 `Host`, `X-Forwarded-Host`와 비교해 둘 다 다르면 403으로 거절하고, CORS 헤더도 보내지 않습니다. [예제](https://seungwook0417.github.io/switch2-remote/ko/api/#example)처럼 페이지와 서버를 리버스 프록시 하나 뒤에 두세요.\n- `Origin` 헤더를 보내지 않는 **앱과 스크립트**는 바로 접속할 수 있습니다.\n- 브라우저는 HTTPS 페이지와 `localhost`에서만 게임패드와 움직임 센서를 쓰게 해 줍니다.\n\n### 로그인\n\n로그인 요청은 따로 없습니다. 서버에 `TOKEN`이 있으면 `/ws`, `/whep`, `/ice`, `/diag`, `/diag/bundle` 주소에 `?k=<토큰>`을 붙입니다. `TOKEN`이 없으면 서버에 닿는 모두가 관리자입니다.\n\n| 토큰 | `role` | 할 수 있는 것 |\n|---|---|---|\n| 서버의 `TOKEN` | `admin` | 전부 |\n| 자리 링크 | `seat` | 영상과 소리, 자리 하나 조작(HOME과 캡처 버튼 제외) |\n| 관전 링크 | `watch` | 영상과 소리 |\n\n### WebSocket 메시지\n\n조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 적습니다. `SEND /ws#pair`는 보내는 메시지이고 `RECEIVE /ws#status`는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws`입니다.\n\n- 명령은 메시지 하나에 하나씩 보냅니다. 여러 개를 함께 넣으면 그중 하나만 실행됩니다.\n- 메시지는 4,096자까지입니다. `dc_offer`만 더 길어도 됩니다.\n- 문서에 없는 키를 넣지 마세요. 링크의 토큰이면 모르는 키가 하나만 있어도 메시지 전체를 무시하고, 관리자면 그 키만 건너뜁니다.\n- 자리는 0부터 셉니다. `\"s\": 0`이 1P, `\"s\": 3`이 4P입니다. `s`가 없으면 1P입니다.\n\n### 오류\n\n| 어디서 | 받는 것 |\n|---|---|\n| HTTP | 상태 코드와 짧은 글. 주소마다 적어 두었습니다 |\n| WebSocket, 토큰이 틀림 | 연결된 뒤 `{\"denied\": true}`를 받고 끊깁니다 |\n| WebSocket, 메시지가 틀림 | 아무것도 오지 않습니다. 서버는 그 메시지를 무시하고 연결은 그대로 둡니다 |\n| WebSocket, 65,536바이트가 넘는 메시지 | 코드 1009로 연결이 끊깁니다 |\n\n**내부용:** 서버의 각 부분은 로컬 포트와 파일로도 서로 주고받습니다. 버전마다 바뀔 수 있으니 쓰지 마세요. [아키텍처](https://github.com/seungwook0417/switch2-remote/blob/main/docs/architecture.ko.md) 문서에 있습니다.\n"
  },
  "servers": [
   {
-   "url": "http://{host}:{port}",
-   "description": "내 서버",
-   "variables": {
-    "host": {
-     "default": "switch2.example.com",
-     "description": "서버의 IP 주소나 이름"
-    },
-    "port": {
-     "default": "8080",
-     "description": ".env의 PORT"
-    }
-   }
+   "url": "http://switch2.example.com:8080",
+   "description": "내 서버"
   }
  ],
  "security": [],
@@ -92,654 +82,6 @@
      },
      "403": {
       "$ref": "#/components/responses/CrossOrigin"
-     }
-    }
-   }
-  },
-  "/ws#denied": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "denied",
-     "tags": [
-      "접속과 로그인"
-     ],
-     "summary": "토큰 거절",
-     "description": "토큰이 없거나 틀렸거나, 링크가 지워졌거나 만료됐습니다. 서버는 이 메시지를 보내고 바로 연결을 끊습니다. 다시 접속하지 말고 새 토큰을 받으세요.",
-     "responses": {
-      "default": {
-       "description": "받는 메시지",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "denied"
-          ],
-          "properties": {
-           "denied": {
-            "const": true
-           }
-          }
-         },
-         "example": {
-          "denied": true
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#link_add": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "link_add",
-     "tags": [
-      "접속과 로그인"
-     ],
-     "summary": "친구에게 줄 링크 만들기",
-     "description": "관전용이나 자리 하나용으로 권한을 줄인 토큰을 만듭니다. 친구는 내 페이지 주소에 `?k=<k>`를 붙여 엽니다.\n\n관리자만 보낼 수 있고, 서버에 `TOKEN`이 있을 때만 됩니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "link_add"
-         ],
-         "properties": {
-          "link_add": {
-           "description": "`\"watch\"`(관전) 또는 자리 번호(0이 1P)",
-           "oneOf": [
-            {
-             "const": "watch"
-            },
-            {
-             "type": "integer",
-             "minimum": 0
-            }
-           ]
-          },
-          "ttl": {
-           "type": "integer",
-           "enum": [
-            3600,
-            86400,
-            604800
-           ],
-           "description": "만료까지의 시간(초). 없으면 만료되지 않습니다."
-          }
-         }
-        },
-        "examples": {
-         "watch": {
-          "summary": "24시간 동안 관전",
-          "value": {
-           "link_add": "watch",
-           "ttl": 86400
-          }
-         },
-         "seat": {
-          "summary": "2P 조작, 만료 없음",
-          "value": {
-           "link_add": 1
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "새 링크가 `links`에 든 `/ws#status`가 옵니다. 링크가 이미 32개이거나 값이 틀리면 답이 없습니다."
-      }
-     }
-    }
-   }
-  },
-  "/ws#link_del": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "link_del",
-     "tags": [
-      "접속과 로그인"
-     ],
-     "summary": "링크 지우기",
-     "description": "이 링크로 들어온 사람은 모두 `/ws#denied`를 받고 끊기며, 영상도 멈춥니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "link_del"
-         ],
-         "properties": {
-          "link_del": {
-           "type": "string",
-           "description": "링크의 `k`. `/ws#status`의 `links`에 있습니다"
-          }
-         }
-        },
-        "example": {
-         "link_del": "example-link-token"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "그 링크가 빠진 `/ws#status`가 옵니다. 없는 링크면 답이 없습니다."
-      }
-     }
-    }
-   }
-  },
-  "/ws#status": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "status",
-     "tags": [
-      "스위치 2"
-     ],
-     "summary": "자리와 설정의 상태",
-     "description": "WebSocket이 열릴 때, 그 뒤로 1초마다, 그리고 몇몇 명령 바로 뒤에 옵니다. 메시지마다 전체 상태가 들어 있으니 가장 최근 것만 보면 됩니다.\n\n모두에게 옵니다. \"관리자만\"이라고 적은 항목은 링크로 들어온 사람에게는 없습니다.\n",
-     "responses": {
-      "default": {
-       "description": "받는 메시지",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/Status"
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#input": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "input",
-     "tags": [
-      "스위치 2",
-      "패드 · 휴대폰 · 태블릿 · PC"
-     ],
-     "summary": "버튼 누르기, 스틱 움직이기",
-     "description": "컨트롤러 하나의 전체 상태입니다. 지금 누르고 있는 버튼 전부와 두 스틱의 위치를 보냅니다. 바뀔 때 보내고, 무엇이든 누르고 있는 동안에는 100ms마다 다시 보내세요. 0.3초 동안 메시지가 없으면 서버가 모두 뗍니다.\n\n- `b`, `l`, `r`은 언제나 함께 보냅니다. 모르는 버튼 이름이 하나라도 있으면 메시지 전체를 무시합니다.\n- 스틱은 -100부터 100까지이고, 오른쪽과 위가 양수입니다.\n- 여러 기기가 한 자리를 함께 조작할 수 있습니다. 버튼은 합쳐지고, 스틱은 축마다 더 크게 움직인 쪽을 씁니다.\n- 스위치와 끊긴 자리에서 버튼을 새로 누르면 서버가 그 자리를 다시 연결합니다.\n- 조이콘 하나(`mode`가 `joycon_l`, `joycon_r`)는 옆으로 잡은 것으로 봅니다. 플레이어가 뜻한 대로 보내면 서버가 돌려서 넣습니다. L과 ZL은 SL, R과 ZR은 SR이 되고, 방향 버튼은 스틱을 움직입니다.\n\n관리자는 모든 자리를, 자리 링크는 자기 자리만 HOME과 캡처 버튼 없이 조작합니다. 관전 링크는 조작할 수 없습니다.\n\n<details><summary>브라우저에 연결한 게임패드</summary>\n\nGamepad API에서 `mapping`이 `\"standard\"`인 패드입니다. 기본 웹 페이지처럼 버튼의 위치를 기준으로 맞춥니다.\n\n| `buttons` | PlayStation | Xbox | 보낼 값 |\n|---|---|---|---|\n| 0 | × | A | `B` |\n| 1 | ○ | B | `A` |\n| 2 | □ | X | `Y` |\n| 3 | △ | Y | `X` |\n| 4, 5 | L1, R1 | LB, RB | `L`, `R` |\n| 6, 7 | L2, R2 | LT, RT | `ZL`, `ZR` |\n| 8 | Create | 보기 | `MINUS` |\n| 9 | Options | 메뉴 | `PLUS` |\n| 10, 11 | L3, R3 | LS, RS | `LS`, `RS` |\n| 12, 13, 14, 15 | 방향 버튼 위, 아래, 왼쪽, 오른쪽 | 같음 | `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT` |\n| 16 | PS | Xbox | `HOME` |\n\n스틱은 `l`이 `[axes[0] * 100, -axes[1] * 100]`, `r`이 `[axes[2] * 100, -axes[3] * 100]`입니다. Gamepad API는 아래쪽이 양수라 세로 축은 부호를 바꿉니다. 기본 웹 페이지는 처음 8%의 움직임을 무시하고, 안드로이드가 PS 버튼을 가로채므로 Create + Options도 `HOME`으로 보냅니다.\n\n</details>\n\n<details><summary>키보드</summary>\n\n기본 웹 페이지의 키입니다. 서버는 키를 모르므로 페이지마다 다르게 정해도 됩니다.\n\n| 키 | 보낼 값 |\n|---|---|\n| W A S D | `l`: 100, 대각선이면 두 축 모두 71 |\n| 화살표 키 | `r`: 같은 방식 |\n| T, F, G, H | `DPAD_UP`, `DPAD_LEFT`, `DPAD_DOWN`, `DPAD_RIGHT` |\n| Enter 또는 L, Backspace 또는 K | `A`, `B` |\n| I, J | `X`, `Y` |\n| Q, E, 1, 3 | `L`, `R`, `ZL`, `ZR` |\n| C, V | `LS`, `RS` |\n| =, - | `PLUS`, `MINUS` |\n| Home, End | `HOME`, `CAPTURE` |\n| M | `\"shake\": true` |\n\n</details>\n\n<details><summary>휴대폰 · 태블릿 · Moonlight</summary>\n\n- **휴대폰과 태블릿:** 화면 버튼은 `b`에, 터치 스틱은 `l`과 `r`에 넣습니다. 기기를 기울이는 조작은 `/ws#motion`입니다.\n- **Moonlight:** Moonlight 앱에 연결한 패드는 이 API를 쓰지 않습니다. 서버가 알아서 같은 메시지로 바꾸고, 버튼 배치는 `/ws#mlmap`으로 바꿉니다.\n\n</details>\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Input"
-        },
-        "examples": {
-         "hold": {
-          "summary": "1P에서 A 누르고 있기",
-          "value": {
-           "b": [
-            "A"
-           ],
-           "l": [
-            0,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 0
-          }
-         },
-         "release": {
-          "summary": "모두 떼기",
-          "value": {
-           "b": [],
-           "l": [
-            0,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 0
-          }
-         },
-         "run": {
-          "summary": "2P에서 오른쪽으로 달리며 B 누르기, 순번 포함",
-          "value": {
-           "b": [
-            "B"
-           ],
-           "l": [
-            100,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 1,
-           "seq": 42
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#motion": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "motion",
-     "tags": [
-      "스위치 2",
-      "패드 · 휴대폰 · 태블릿 · PC"
-     ],
-     "summary": "컨트롤러 기울이기, 돌리기, 흔들기",
-     "description": "움직임으로 조작하는 게임용입니다. `m`을 1초에 60번쯤 보냅니다(WebSocket으로는 30번이면 됩니다). 0.3초 동안 새 값이 없으면 컨트롤러를 가만히 둔 것으로 봅니다.\n\n- `m`은 가속도(G)와 회전 속도(초당 각도)입니다: `[ax, ay, az, gx, gy, gz]`. 축은 탁자에 놓은 Pro 컨트롤러 기준으로 x가 앞, y가 왼쪽, z가 위입니다. 가만히 두면 `[0, 0, 1, 0, 0, 0]`입니다.\n- `\"shake\": true`를 보내면 서버가 알아서 컨트롤러를 흔듭니다. 흔드는 동안 계속 다시 보내세요.\n- 둘 다 `/ws#input` 메시지에 함께 넣어도 됩니다. `\"shake\": true`가 없는 `/ws#input`을 보내면 흔들기가 끝납니다.\n\n보낼 수 있는 사람은 `/ws#input`과 같습니다(관리자와 자리 링크).\n\n<details><summary>기기마다 센서 값을 `m`으로 바꾸는 법</summary>\n\n| 기기 | 읽는 값 | `m` |\n|---|---|---|\n| 휴대폰, 태블릿 | `accelerationIncludingGravity` / 9.80665를 `a`(iOS는 부호를 바꿈), `rotationRate`의 `beta, gamma, alpha`를 `g`로 하고, 둘 다 화면이 돌아간 각도만큼 돌린 값 | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |\n| DualSense, DualShock 4 | WebHID. x가 오른쪽, y가 위, z가 플레이어 쪽 | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |\n| Switch Pro 컨트롤러 | WebHID | 그대로 |\n\n브라우저는 HTTPS에서만 이 센서들을 내줍니다.\n\n</details>\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Motion"
-        },
-        "examples": {
-         "tilt": {
-          "summary": "1P를 왼쪽으로 돌리기",
-          "value": {
-           "m": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            90
-           ],
-           "s": 0
-          }
-         },
-         "shake": {
-          "summary": "1P 흔들기",
-          "value": {
-           "shake": true,
-           "s": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#rumble": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "rumble",
-     "tags": [
-      "스위치 2",
-      "패드 · 휴대폰 · 태블릿 · PC"
-     ],
-     "summary": "게임이 보낸 진동",
-     "description": "세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms마다 다시 옵니다. 모두 0이면 멈추라는 뜻입니다. 메시지 하나에 100ms쯤 떨면 하나를 놓쳐도 끊기지 않습니다.\n\n- DataChannel(`/ws#dc_offer`)이 열려 있으면 그쪽으로 옵니다. 멈춤은 양쪽으로 모두 옵니다.\n- `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요.\n\n관리자와 관전 링크는 모든 자리의 진동을, 자리 링크는 자기 자리의 진동만 받습니다.\n\n| 기기 | 기본 웹 페이지가 떠는 방법 |\n|---|---|\n| 게임패드 | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |\n| 휴대폰 | `lh` 두 값 중 큰 쪽이 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)`, 그 아래면 `vibrate(0)` |\n",
-     "responses": {
-      "default": {
-       "description": "받는 메시지",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/Rumble"
-         },
-         "example": {
-          "rumble": [
-           0.42,
-           0.42
-          ],
-          "lh": [
-           0.42,
-           0.1
-          ],
-          "s": 0,
-          "rseq": 107
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#seat": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "seat",
-     "tags": [
-      "스위치 2"
-     ],
-     "summary": "내가 쓰는 자리 알리기",
-     "description": "이 연결이 쓰는 자리 전체입니다. 앞서 보낸 목록을 대신하고, `[]`를 보내면 모두 비웁니다. 다른 사람에게는 `/ws#status`의 `claimed`로 보입니다. 자리를 잠그지는 않으며, 보내지 않아도 `/ws#input`은 됩니다.\n\n관리자와, 자기 자리에 한해 자리 링크가 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "seat"
-         ],
-         "properties": {
-          "seat": {
-           "type": "array",
-           "maxItems": 16,
-           "items": {
-            "type": "integer",
-            "minimum": 0
-           },
-           "description": "0부터 센 자리 번호. 없는 자리가 하나라도 있으면 메시지를 무시함"
-          }
-         }
-        },
-        "example": {
-         "seat": [
-          0,
-          1
-         ]
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "이 연결이 앞서 보낸 목록과 같지 않으면 모두에게 새 `/ws#status`가 갑니다."
-      }
-     }
-    }
-   }
-  },
-  "/ws#pair": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "pair",
-     "tags": [
-      "스위치 2",
-      "블루투스 어댑터"
-     ],
-     "summary": "자리를 스위치에 등록(페어링)",
-     "description": "먼저 스위치에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경**을 연 뒤 `true`를 보냅니다. 그 자리가 새 컨트롤러로 기다리고, 스위치가 받을 때까지 `/ws#status`의 `pairing`이 `true`입니다.\n\n`false`를 보내면 기다리기를 그만두고 전에 등록했던 스위치에 다시 연결합니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "pair"
-         ],
-         "properties": {
-          "pair": {
-           "type": "boolean",
-           "description": "`true`는 등록, `false`는 취소"
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "examples": {
-         "start": {
-          "summary": "1P 등록",
-          "value": {
-           "pair": true,
-           "s": 0
-          }
-         },
-         "cancel": {
-          "summary": "취소",
-          "value": {
-           "pair": false,
-           "s": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#reconnect": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "reconnect",
-     "tags": [
-      "스위치 2",
-      "블루투스 어댑터"
-     ],
-     "summary": "자리를 지금 다시 연결",
-     "description": "서버는 끊긴 자리를 알아서 다시 연결하지만, 실패할수록 더 오래 기다립니다. 이 메시지는 그 기다림을 건너뜁니다. `/ws#pair`를 받고 기다리는 자리는 그대로 둡니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "reconnect"
-         ],
-         "properties": {
-          "reconnect": {
-           "const": true
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "example": {
-         "reconnect": true,
-         "s": 0
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#mode": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "mode",
-     "tags": [
-      "스위치 2",
-      "블루투스 어댑터"
-     ],
-     "summary": "자리의 컨트롤러 종류 바꾸기",
-     "description": "조이콘 하나를 요구하는 게임에 씁니다. 스위치에는 다른 컨트롤러가 되므로 `/ws#pair`를 보낸 것처럼 그 자리를 다시 등록해야 합니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "mode"
-         ],
-         "properties": {
-          "mode": {
-           "$ref": "#/components/schemas/ControllerType"
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "example": {
-         "mode": "joycon_r",
-         "s": 1
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#wake": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "wake",
-     "tags": [
-      "스위치 2"
-     ],
-     "summary": "스위치 깨우기",
-     "description": "등록해 둔 깨우기 신호를 2초 동안 보낸 뒤 자리들을 다시 연결합니다. 먼저 `/ws#wake_reg`를 한 번 해 두어야 합니다. 등록했는지, 스위치가 절전으로 보이는지는 `/ws#status`의 `wake`에 있습니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "wake"
-         ],
-         "properties": {
-          "wake": {
-           "const": true
-          }
-         }
-        },
-        "example": {
-         "wake": true
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "결과. 이어서 새 `/ws#status`가 옵니다",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "wake"
-          ],
-          "properties": {
-           "wake": {
-            "enum": [
-             "sent",
-             "unregistered",
-             "busy",
-             "failed"
-            ],
-            "description": "`sent`: 신호를 보냈습니다. `unregistered`: 먼저 `/ws#wake_reg`가 필요합니다. `busy`: 보낸 지 10초가 안 됐거나 등록하는 중입니다. `failed`: 블루투스 어댑터가 보내지 못했습니다."
-           }
-          }
-         },
-         "example": {
-          "wake": "sent"
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#wake_reg": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "wake_reg",
-     "tags": [
-      "스위치 2",
-      "블루투스 어댑터"
-     ],
-     "summary": "깨우기 신호 등록",
-     "description": "진짜 Switch 2 컨트롤러가 본체를 깨울 때 보내는 신호를 기록합니다. 한 번이면 되고 서버가 저장해 둡니다.\n\n1. Switch 2를 절전으로 둡니다.\n2. 이 메시지를 보냅니다.\n3. 30초 안에, 그 본체에 등록된 Switch 2 컨트롤러의 HOME 버튼을 누릅니다.\n\n블루투스 5.0 확장 광고를 지원하는 어댑터가 하나 있어야 합니다. 관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "wake_reg"
-         ],
-         "properties": {
-          "wake_reg": {
-           "const": true
-          }
-         }
-        },
-        "example": {
-         "wake_reg": true
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "결과. 길면 30초 뒤에 오고, 이어서 새 `/ws#status`가 옵니다",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "wake_reg"
-          ],
-          "properties": {
-           "wake_reg": {
-            "enum": [
-             "ok",
-             "timeout",
-             "busy",
-             "failed"
-            ],
-            "description": "`ok`: 등록했습니다. `timeout`: 30초 안에 신호가 없었습니다. `busy`: 다른 등록이 진행 중입니다. `failed`: 블루투스 어댑터가 신호를 받지 못합니다."
-           }
-          }
-         },
-         "example": {
-          "wake_reg": "ok"
-         }
-        }
-       }
-      }
      }
     }
    }
@@ -822,7 +164,7 @@
      "캡처 카드 · 영상 · 소리"
     ],
     "summary": "영상과 소리 받기",
-    "description": "WHEP 방식입니다. WebRTC offer를 보내고 answer를 받으면 영상(H.264)과 소리(Opus)가 시작됩니다.\n\n1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, `video`와 `audio`에 `recvonly` 트랜시버를 하나씩 더합니다.\n2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 2초 기다립니다.\n3. offer를 여기로 보내고, 받은 answer를 상대 쪽 설명(remote description)으로 넣습니다.\n\n그만 보려면 연결을 닫습니다. 영상은 서버의 8189 포트에서 UDP로 오므로 이 포트에도 닿아야 합니다.\n\n토큰이 있으면 누구나, 관전 링크로도 받을 수 있습니다. 링크 하나로 영상 16개까지 열 수 있고, 더 열면 가장 오래된 것이 끊깁니다.\n",
+    "description": "WHEP 방식입니다. WebRTC offer를 보내고 answer를 받으면 영상(H.264)과 소리(Opus)가 시작됩니다.\n\n1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, `video`와 `audio`에 `recvonly` 트랜시버를 하나씩 더합니다.\n2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 2초 기다립니다.\n3. offer를 여기로 보내고, 받은 answer를 상대 쪽 설명(remote description)으로 넣습니다.\n\n그만 보려면 연결을 닫습니다. 답에 `Location` 헤더가 없어서, WHEP 표준에 있는 DELETE를 보낼 주소는 없습니다. 영상은 서버의 8189 포트에서 UDP로 오므로 이 포트에도 닿아야 합니다.\n\n토큰이 있으면 누구나, 관전 링크로도 받을 수 있습니다. 링크 하나로 영상 16개까지 열 수 있고, 더 열면 가장 오래된 것이 끊깁니다.\n",
     "security": [
      {
       "token": []
@@ -911,581 +253,6 @@
     }
    }
   },
-  "/ws#quality": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "quality",
-     "tags": [
-      "캡처 카드 · 영상 · 소리"
-     ],
-     "summary": "화질 고르기",
-     "description": "보고 있는 모두에게 적용됩니다. 자동 화질 조절은 여기서부터 다시 시작합니다.\n\n| 값 | 화면 | 영상 비트레이트 |\n|---|---|---|\n| `1080p60` | 1920×1080, 60fps | 10 Mbps |\n| `1080p60-low` | 1920×1080, 60fps | 6 Mbps |\n| `720p60` | 1280×720, 60fps | 5 Mbps |\n| `720p30` | 1280×720, 30fps | 2.5 Mbps |\n| `540p30` | 960×540, 30fps | 1.2 Mbps |\n\n그다음 화면마다 새 영상을 받아야 합니다. 방법은 `/ws#status`의 `ladder`에 따라 다릅니다.\n\n- `true`: 보던 영상은 계속 나옵니다. `/whep?q=<qualityNow>`를 새로 열고, 새 영상이 나오면 예전 연결을 닫습니다.\n- `false`: 인코더가 다시 시작하고 예전 연결은 끊깁니다. `/whep`를 다시 엽니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "quality"
-         ],
-         "properties": {
-          "quality": {
-           "$ref": "#/components/schemas/Quality"
-          }
-         }
-        },
-        "example": {
-         "quality": "720p60"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#autoq": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "autoq",
-     "tags": [
-      "캡처 카드 · 영상 · 소리"
-     ],
-     "summary": "자동 화질 조절 켜고 끄기",
-     "description": "켜 두면 연결이 나쁜 상태가 15초 이어질 때 화질을 한 단계 낮추고, 좋은 상태가 60초 이상 이어지면 다시 올립니다. 고른 화질보다 높아지지는 않습니다. 판단은 `/ws#net` 보고로 합니다. 끄면 바로 고른 화질로 돌아갑니다.\n\n지금 받을 화질은 `/ws#status`의 `qualityNow`입니다. 이 값이 바뀌면 `/ws#quality` 뒤에 하는 것과 똑같이 합니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "autoq"
-         ],
-         "properties": {
-          "autoq": {
-           "$ref": "#/components/schemas/OnOff"
-          }
-         }
-        },
-        "example": {
-         "autoq": "on"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#lowlat": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "lowlat",
-     "tags": [
-      "캡처 카드 · 영상 · 소리"
-     ],
-     "summary": "저지연 인코딩 켜고 끄기",
-     "description": "비트레이트를 일정하게 하고 버퍼를 줄여 화면이 인코더에서 더 빨리 나오게 합니다. 기본은 켜짐입니다. 바꾸면 인코더가 다시 시작하므로 `/whep`를 다시 엽니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "lowlat"
-         ],
-         "properties": {
-          "lowlat": {
-           "$ref": "#/components/schemas/OnOff"
-          }
-         }
-        },
-        "example": {
-         "lowlat": "on"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#net": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "net",
-     "tags": [
-      "캡처 카드 · 영상 · 소리"
-     ],
-     "summary": "영상이 잘 오는지 알리기",
-     "description": "영상을 보는 동안 5초마다, 영상 연결의 `getStats()`에서 잰 값을 보냅니다. 자동 화질 조절에만 쓰이고, 보고 하나는 12초 동안 유효합니다. 손실이 0.02 이상이거나 왕복 시간이 150ms 이상이면 나쁜 연결로 봅니다. 왕복 시간만 길 때는 한 단계까지만 낮춥니다.\n\n- `ladder`가 `true`: 기기마다 자기 보고로 따로 조절합니다. WebSocket 주소에 `d`가 있어야 합니다.\n- `ladder`가 `false`: 모든 기기가 한 화질을 함께 쓰고, 연결이 가장 나쁜 기기를 기준으로 합니다. 관전 링크의 보고는 세지 않습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "net"
-         ],
-         "properties": {
-          "net": {
-           "type": "object",
-           "required": [
-            "loss"
-           ],
-           "properties": {
-            "loss": {
-             "type": "number",
-             "minimum": 0,
-             "maximum": 1,
-             "description": "최근 10초 동안 잃은 영상 패킷의 비율"
-            },
-            "rtt": {
-             "type": [
-              "number",
-              "null"
-             ],
-             "minimum": 0,
-             "description": "영상 연결의 왕복 시간(ms). 모르면 `null`"
-            }
-           }
-          }
-         }
-        },
-        "example": {
-         "net": {
-          "loss": 0.01,
-          "rtt": 35
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#ml": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "ml",
-     "tags": [
-      "Moonlight"
-     ],
-     "summary": "Moonlight 기기 페어링",
-     "description": "`/ws#status`의 `moonlight`가 `true`일 때 됩니다.\n\n| `ml` | 하는 일 |\n|---|---|\n| `\"list\"` | 목록만 받습니다 |\n| `\"pair\"` | 기다리는 기기를 받아들입니다. `pending`에 있는 그 기기의 `secret`과 Moonlight 화면에 나온 네 자리 `pin`을 함께 보냅니다 |\n| `\"unpair\"` | 기기를 지웁니다. `clients`에 있는 그 기기의 `id`를 함께 보냅니다 |\n\nMoonlight 앱으로 플레이할 때는 이 API를 쓰지 않습니다. 앱은 Moonlight의 포트(47984, 47989, 48010/tcp와 47999, 48100, 48200/udp)에 직접 접속합니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "oneOf": [
-          {
-           "title": "list",
-           "type": "object",
-           "required": [
-            "ml"
-           ],
-           "properties": {
-            "ml": {
-             "const": "list"
-            }
-           }
-          },
-          {
-           "title": "pair",
-           "type": "object",
-           "required": [
-            "ml",
-            "secret",
-            "pin"
-           ],
-           "properties": {
-            "ml": {
-             "const": "pair"
-            },
-            "secret": {
-             "type": "string",
-             "pattern": "^[0-9A-Za-z]{1,64}$"
-            },
-            "pin": {
-             "type": "string",
-             "pattern": "^[0-9]{4}$"
-            }
-           }
-          },
-          {
-           "title": "unpair",
-           "type": "object",
-           "required": [
-            "ml",
-            "id"
-           ],
-           "properties": {
-            "ml": {
-             "const": "unpair"
-            },
-            "id": {
-             "type": "string",
-             "pattern": "^[0-9]{1,32}$"
-            }
-           }
-          }
-         ]
-        },
-        "examples": {
-         "list": {
-          "summary": "목록 받기",
-          "value": {
-           "ml": "list"
-          }
-         },
-         "pair": {
-          "summary": "기기 받아들이기",
-          "value": {
-           "ml": "pair",
-           "secret": "EXAMPLE1",
-           "pin": "1234"
-          }
-         },
-         "unpair": {
-          "summary": "기기 지우기",
-          "value": {
-           "ml": "unpair",
-           "id": "1000000000000000001"
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "셋 모두 지금의 목록이 옵니다. 값의 모양이 틀리면 답이 없습니다.",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/MoonlightDevices"
-         },
-         "example": {
-          "ml": {
-           "ok": true,
-           "pending": [
-            {
-             "secret": "EXAMPLE1",
-             "ip": "192.0.2.10"
-            }
-           ],
-           "clients": [
-            {
-             "id": "1000000000000000001",
-             "ip": null
-            }
-           ]
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#mlmap": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "mlmap",
-     "tags": [
-      "Moonlight"
-     ],
-     "summary": "Moonlight 패드의 버튼 바꾸기",
-     "description": "목록에는 패드의 버튼마다 자리가 하나씩 있고, 순서는 늘 아래와 같습니다(이름은 `/ws#input`과 같음). 자리마다 스위치에 보낼 버튼을 적습니다.\n\n`B`, `A`, `Y`, `X`, `L`, `R`, `ZL`, `ZR`, `MINUS`, `PLUS`, `LS`, `RS`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `HOME`, `CAPTURE`\n\n이름 18개가 한 번씩 모두 있어야 하므로 두 개를 서로 바꾸는 식으로 고칩니다. `null`이면 위의 순서로 돌아갑니다.\n\n관리자만 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "mlmap",
-          "n"
-         ],
-         "properties": {
-          "mlmap": {
-           "type": [
-            "array",
-            "null"
-           ],
-           "minItems": 18,
-           "maxItems": 18,
-           "uniqueItems": true,
-           "items": {
-            "$ref": "#/components/schemas/Button"
-           },
-           "description": "버튼 이름 18개. 기본값으로 돌리려면 `null`"
-          },
-          "n": {
-           "type": "integer",
-           "minimum": 0,
-           "maximum": 3,
-           "description": "Moonlight의 컨트롤러 번호. 0부터 셉니다"
-          }
-         }
-        },
-        "examples": {
-         "swap": {
-          "summary": "첫 번째 패드에서 A와 B 바꾸기",
-          "value": {
-           "mlmap": [
-            "A",
-            "B",
-            "Y",
-            "X",
-            "L",
-            "R",
-            "ZL",
-            "ZR",
-            "MINUS",
-            "PLUS",
-            "LS",
-            "RS",
-            "DPAD_UP",
-            "DPAD_DOWN",
-            "DPAD_LEFT",
-            "DPAD_RIGHT",
-            "HOME",
-            "CAPTURE"
-           ],
-           "n": 0
-          }
-         },
-         "reset": {
-          "summary": "기본값으로",
-          "value": {
-           "mlmap": null,
-           "n": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#dc_offer": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "dc_offer",
-     "tags": [
-      "패드 · 휴대폰 · 태블릿 · PC"
-     ],
-     "summary": "더 빠른 입력 통로 열기",
-     "description": "UDP로 가는 WebRTC DataChannel입니다. 패킷 하나를 잃어도 뒤의 것이 기다리지 않습니다. 꼭 필요하지는 않으며, WebSocket만으로도 모두 됩니다.\n\n1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, 이름이 `input`이고 옵션이 `{ordered: false, maxRetransmits: 0}`인 DataChannel을 만듭니다.\n2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 1.5초 기다립니다.\n3. offer를 이 메시지로 보내고, 받은 answer를 넣습니다.\n\n열리면 `/ws#input`, `/ws#motion`, `/ws#ping`을 같은 JSON 글자로 보낼 수 있고, `/ws#rumble`도 이쪽으로 옵니다. WebSocket이 끊기면 이 통로도 끝나므로 WebSocket은 계속 열어 두세요.\n\nUDP는 버튼을 누르거나 떼는 메시지를 잃을 수 있습니다. 그래서 기본 웹 페이지는 버튼이 바뀔 때마다 같은 `seq`로 양쪽에 모두 보내고, WebSocket으로 100ms마다 상태를 다시 보냅니다.\n\n관리자와 자리 링크가 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "dc_offer"
-         ],
-         "properties": {
-          "dc_offer": {
-           "type": "object",
-           "required": [
-            "type",
-            "sdp"
-           ],
-           "properties": {
-            "type": {
-             "const": "offer"
-            },
-            "sdp": {
-             "type": "string"
-            }
-           }
-          }
-         }
-        },
-        "example": {
-         "dc_offer": {
-          "type": "offer",
-          "sdp": "v=0\r\n(...)"
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "세 가지 답 중 하나. offer의 모양이 틀리면 답이 없거나 `dc_unavailable`이 옵니다.",
-       "content": {
-        "application/json": {
-         "schema": {
-          "oneOf": [
-           {
-            "title": "dc_answer",
-            "type": "object",
-            "required": [
-             "dc_answer"
-            ],
-            "properties": {
-             "dc_answer": {
-              "type": "object",
-              "required": [
-               "type",
-               "sdp"
-              ],
-              "properties": {
-               "type": {
-                "const": "answer"
-               },
-               "sdp": {
-                "type": "string"
-               }
-              }
-             }
-            }
-           },
-           {
-            "title": "dc_unavailable",
-            "type": "object",
-            "required": [
-             "dc_unavailable"
-            ],
-            "properties": {
-             "dc_unavailable": {
-              "const": true
-             }
-            }
-           },
-           {
-            "title": "dc_error",
-            "type": "object",
-            "required": [
-             "dc_error"
-            ],
-            "properties": {
-             "dc_error": {
-              "const": true
-             }
-            }
-           }
-          ]
-         },
-         "examples": {
-          "answer": {
-           "summary": "answer",
-           "value": {
-            "dc_answer": {
-             "type": "answer",
-             "sdp": "v=0\r\n(...)"
-            }
-           }
-          },
-          "unavailable": {
-           "summary": "이 서버나 이 링크로는 안 됨, 다시 시도하지 않기",
-           "value": {
-            "dc_unavailable": true
-           }
-          },
-          "error": {
-           "summary": "offer를 쓸 수 없음, WebSocket으로 계속하기",
-           "value": {
-            "dc_error": true
-           }
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#ping": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "ping",
-     "tags": [
-      "패드 · 휴대폰 · 태블릿 · PC"
-     ],
-     "summary": "서버까지의 지연 재기",
-     "description": "서버가 같은 숫자를 같은 통로(WebSocket이나 DataChannel)로 돌려줍니다. `performance.now()`를 보내면, 돌아왔을 때의 차이가 왕복 시간(ms)입니다.\n\n누구나 보낼 수 있습니다.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "ping"
-         ],
-         "properties": {
-          "ping": {
-           "type": "number"
-          }
-         }
-        },
-        "example": {
-         "ping": 1234.5
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "보낸 숫자 그대로",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "pong"
-          ],
-          "properties": {
-           "pong": {
-            "type": "number"
-           }
-          }
-         },
-         "example": {
-          "pong": 1234.5
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/diag": {
    "get": {
     "operationId": "diag",
@@ -1509,6 +276,59 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/Diagnostics"
+        },
+        "example": {
+         "version": "0.8.1",
+         "capture": {
+          "devices": [
+           "Example Capture"
+          ],
+          "format": "nv12"
+         },
+         "bluetooth": {
+          "adapters": 1,
+          "blocked": false
+         },
+         "slots": [
+          {
+           "state": "connected",
+           "mode": "pro",
+           "pairing": false,
+           "fail": null
+          }
+         ],
+         "encoder": {
+          "running": true,
+          "fps": 60,
+          "preset": "1080p60",
+          "lowlat": "on",
+          "backend": "vaapi(iHD)"
+         },
+         "stream": {
+          "api": true,
+          "ready": true,
+          "codecs": [
+           "H264",
+           "Opus"
+          ],
+          "kbps": 10120,
+          "viewers": 1
+         },
+         "input": {
+          "udp": true,
+          "dc": 1,
+          "clients": 1
+         },
+         "token": true,
+         "autoq": {
+          "on": true,
+          "quality": "1080p60",
+          "picked": "1080p60",
+          "levels": {
+           "1080p60": 1
+          }
+         },
+         "ice": null
         }
        }
       }
@@ -1623,15 +443,6 @@
    }
   },
   "responses": {
-   "NoReply": {
-    "description": "답이 없습니다. 값이 틀리면 서버는 메시지를 무시합니다."
-   },
-   "StatusReply": {
-    "description": "새 `/ws#status`가 옵니다. 값이 틀리면 답이 없습니다."
-   },
-   "WatchStatus": {
-    "description": "따로 답은 없습니다. 이어서 오는 `/ws#status`의 `slots`를 보세요."
-   },
    "NoToken": {
     "description": "토큰이 없거나 틀렸거나, 링크가 만료됐습니다.",
     "content": {
@@ -1667,176 +478,6 @@
    }
   },
   "schemas": {
-   "Status": {
-    "type": "object",
-    "required": [
-     "slots",
-     "state",
-     "mode",
-     "quality",
-     "qualityNow",
-     "ladder",
-     "autoq",
-     "lowlat",
-     "wake",
-     "you",
-     "role"
-    ],
-    "properties": {
-     "slots": {
-      "type": "array",
-      "description": "자리마다 하나씩, 1P부터",
-      "items": {
-       "$ref": "#/components/schemas/Seat"
-      }
-     },
-     "state": {
-      "type": "string",
-      "description": "`slots[0].state`와 같음. 예전 클라이언트용"
-     },
-     "mode": {
-      "type": "string",
-      "description": "`slots[0].mode`와 같음. 예전 클라이언트용"
-     },
-     "quality": {
-      "$ref": "#/components/schemas/Quality",
-      "description": "고른 화질"
-     },
-     "qualityNow": {
-      "$ref": "#/components/schemas/Quality",
-      "description": "이 연결이 지금 받을 화질. 자동 화질 조절이 낮춰 둔 동안은 `quality`보다 낮음"
-     },
-     "ladder": {
-      "type": "boolean",
-      "description": "`true`: 인코더가 모든 화질을 함께 만들어 기기마다 다른 화질을 받을 수 있음. `false`: 모두 같은 화질"
-     },
-     "autoq": {
-      "$ref": "#/components/schemas/OnOff",
-      "description": "자동 화질 조절"
-     },
-     "lowlat": {
-      "$ref": "#/components/schemas/OnOff",
-      "description": "저지연 인코딩"
-     },
-     "wake": {
-      "type": "object",
-      "required": [
-       "reg",
-       "scan",
-       "asleep"
-      ],
-      "properties": {
-       "reg": {
-        "type": "boolean",
-        "description": "깨우기 신호가 등록됨"
-       },
-       "scan": {
-        "type": "boolean",
-        "description": "지금 등록하는 중"
-       },
-       "asleep": {
-        "type": "boolean",
-        "description": "등록된 자리가 하나라도 연결되지 않음. 스위치가 절전이거나 꺼졌을 수 있음. 기본 웹 페이지는 이때 깨우기 버튼을 보임"
-       }
-      }
-     },
-     "you": {
-      "type": "integer",
-      "description": "이 연결의 번호"
-     },
-     "role": {
-      "enum": [
-       "admin",
-       "seat",
-       "watch"
-      ],
-      "description": "내 토큰의 권한"
-     },
-     "own": {
-      "type": "integer",
-      "description": "자리 링크의 자리. 0부터 셈. 자리 링크에만 있음"
-     },
-     "links": {
-      "type": "array",
-      "description": "친구에게 준 링크. 관리자만, 서버에 `TOKEN`이 있을 때만",
-      "items": {
-       "$ref": "#/components/schemas/Link"
-      }
-     },
-     "moonlight": {
-      "const": true,
-      "description": "Moonlight가 켜져 있음. 관리자만, 아니면 없음"
-     },
-     "mlmap": {
-      "type": "object",
-      "description": "`/ws#mlmap`으로 정한 버튼 목록. 키는 컨트롤러 번호. 관리자만, 정한 것이 없으면 없음",
-      "additionalProperties": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/Button"
-       }
-      }
-     }
-    },
-    "example": {
-     "slots": [
-      {
-       "state": "connected",
-       "mode": "pro",
-       "users": 1,
-       "pairing": false,
-       "claimed": {
-        "claimers": 1,
-        "you": true
-       },
-       "fail": null,
-       "player": 1
-      },
-      {
-       "state": "connecting",
-       "mode": "pro",
-       "users": 0,
-       "pairing": false,
-       "claimed": {
-        "claimers": 0,
-        "you": false
-       },
-       "fail": {
-        "why": "silent",
-        "errno": "EHOSTDOWN"
-       }
-      }
-     ],
-     "state": "connected",
-     "mode": "pro",
-     "quality": "1080p60",
-     "qualityNow": "1080p60",
-     "ladder": true,
-     "autoq": "on",
-     "lowlat": "on",
-     "wake": {
-      "reg": true,
-      "scan": false,
-      "asleep": true
-     },
-     "you": 3,
-     "role": "admin",
-     "links": [
-      {
-       "k": "example-watch-token",
-       "role": "watch",
-       "exp": 1798761600,
-       "left": 3412
-      },
-      {
-       "k": "example-seat-token",
-       "role": "seat",
-       "slot": 1
-      }
-     ],
-     "moonlight": true
-    }
-   },
    "Seat": {
     "type": "object",
     "required": [
@@ -1948,194 +589,6 @@
      "left": {
       "type": "integer",
       "description": "만료까지 남은 시간(초). 서버 시계 기준"
-     }
-    }
-   },
-   "Input": {
-    "type": "object",
-    "required": [
-     "b",
-     "l",
-     "r"
-    ],
-    "properties": {
-     "b": {
-      "type": "array",
-      "maxItems": 32,
-      "items": {
-       "$ref": "#/components/schemas/Button"
-      },
-      "description": "지금 누르고 있는 버튼 전부"
-     },
-     "l": {
-      "$ref": "#/components/schemas/Stick",
-      "description": "왼쪽 스틱"
-     },
-     "r": {
-      "$ref": "#/components/schemas/Stick",
-      "description": "오른쪽 스틱"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     },
-     "seq": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "이 연결에서 메시지마다 커지는 번호. 같은 자리에서 마지막 번호보다 크지 않은 메시지는 서버가 무시함. WebSocket과 DataChannel로 함께 보낼 때 필요함"
-     },
-     "held": {
-      "type": "boolean",
-      "description": "다른 자리에서 누른 채 옮겨 온 버튼이면 `true`. 이때는 끊긴 자리를 다시 연결하지 않음"
-     },
-     "m": {
-      "type": "array",
-      "minItems": 6,
-      "maxItems": 6,
-      "items": {
-       "type": "number"
-      },
-      "description": "움직임. `/ws#motion`과 같음"
-     },
-     "shake": {
-      "type": "boolean",
-      "description": "흔들기. `/ws#motion`과 같음"
-     }
-    }
-   },
-   "Motion": {
-    "type": "object",
-    "anyOf": [
-     {
-      "required": [
-       "m"
-      ]
-     },
-     {
-      "required": [
-       "shake"
-      ]
-     }
-    ],
-    "properties": {
-     "m": {
-      "type": "array",
-      "minItems": 6,
-      "maxItems": 6,
-      "items": {
-       "type": "number"
-      },
-      "description": "`[ax, ay, az, gx, gy, gz]`. 서버가 앞의 셋은 ±8G, 뒤의 셋은 초당 ±2000도 안으로 자름"
-     },
-     "shake": {
-      "type": "boolean",
-      "description": "`true`는 흔들기, `false`는 멈춤"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     }
-    }
-   },
-   "Rumble": {
-    "type": "object",
-    "required": [
-     "rumble",
-     "lh",
-     "s",
-     "rseq"
-    ],
-    "properties": {
-     "rumble": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": {
-       "type": "number",
-       "minimum": 0,
-       "maximum": 1
-      },
-      "description": "왼쪽과 오른쪽의 세기"
-     },
-     "lh": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": {
-       "type": "number",
-       "minimum": 0,
-       "maximum": 1
-      },
-      "description": "낮은 진동수와 높은 진동수의 세기. 패드의 강한 모터와 약한 모터에 맞음"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     },
-     "rseq": {
-      "type": "integer",
-      "description": "이 자리의 진동 메시지마다 커지는 번호"
-     }
-    }
-   },
-   "MoonlightDevices": {
-    "type": "object",
-    "required": [
-     "ml"
-    ],
-    "properties": {
-     "ml": {
-      "type": "object",
-      "required": [
-       "ok",
-       "pending",
-       "clients"
-      ],
-      "properties": {
-       "ok": {
-        "type": "boolean",
-        "description": "Moonlight 호스트가 답하지 않거나 거절하면(PIN이 틀린 경우 등) `false`"
-       },
-       "pending": {
-        "type": "array",
-        "description": "PIN을 기다리는 기기",
-        "items": {
-         "type": "object",
-         "required": [
-          "secret",
-          "ip"
-         ],
-         "properties": {
-          "secret": {
-           "type": "string"
-          },
-          "ip": {
-           "type": "string"
-          }
-         }
-        }
-       },
-       "clients": {
-        "type": "array",
-        "description": "페어링된 기기",
-        "items": {
-         "type": "object",
-         "required": [
-          "id",
-          "ip"
-         ],
-         "properties": {
-          "id": {
-           "type": "string"
-          },
-          "ip": {
-           "type": [
-            "string",
-            "null"
-           ],
-           "description": "스트리밍 중인 기기의 주소. 아니면 `null`"
-          }
-         }
-        }
-       }
-      }
      }
     }
    },
@@ -2321,59 +774,6 @@
       ],
       "description": "`/ice`에 있는 서버의 종류. 없으면 `null`"
      }
-    },
-    "example": {
-     "version": "0.8.1",
-     "capture": {
-      "devices": [
-       "Example Capture"
-      ],
-      "format": "nv12"
-     },
-     "bluetooth": {
-      "adapters": 1,
-      "blocked": false
-     },
-     "slots": [
-      {
-       "state": "connected",
-       "mode": "pro",
-       "pairing": false,
-       "fail": null
-      }
-     ],
-     "encoder": {
-      "running": true,
-      "fps": 60,
-      "preset": "1080p60",
-      "lowlat": "on",
-      "backend": "vaapi(iHD)"
-     },
-     "stream": {
-      "api": true,
-      "ready": true,
-      "codecs": [
-       "H264",
-       "Opus"
-      ],
-      "kbps": 10120,
-      "viewers": 1
-     },
-     "input": {
-      "udp": true,
-      "dc": 1,
-      "clients": 1
-     },
-     "token": true,
-     "autoq": {
-      "on": true,
-      "quality": "1080p60",
-      "picked": "1080p60",
-      "levels": {
-       "1080p60": 1
-      }
-     },
-     "ice": null
     }
    },
    "VideoError": {
@@ -2454,6 +854,1063 @@
     "enum": [
      "on",
      "off"
+    ]
+   },
+   "DeniedMessage": {
+    "description": "`RECEIVE /ws#denied`: 토큰 거절",
+    "type": "object",
+    "required": [
+     "denied"
+    ],
+    "properties": {
+     "denied": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "denied": true
+     }
+    ]
+   },
+   "LinkAddMessage": {
+    "description": "`SEND /ws#link_add`: 친구에게 줄 링크 만들기",
+    "type": "object",
+    "required": [
+     "link_add"
+    ],
+    "properties": {
+     "link_add": {
+      "description": "`\"watch\"`(관전) 또는 자리 번호(0이 1P)",
+      "oneOf": [
+       {
+        "const": "watch"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     },
+     "ttl": {
+      "type": "integer",
+      "enum": [
+       3600,
+       86400,
+       604800
+      ],
+      "description": "만료까지의 시간(초). 없으면 만료되지 않습니다."
+     }
+    },
+    "examples": [
+     {
+      "link_add": "watch",
+      "ttl": 86400
+     },
+     {
+      "link_add": 1
+     }
+    ]
+   },
+   "LinkDelMessage": {
+    "description": "`SEND /ws#link_del`: 링크 지우기",
+    "type": "object",
+    "required": [
+     "link_del"
+    ],
+    "properties": {
+     "link_del": {
+      "type": "string",
+      "description": "링크의 `k`. `/ws#status`의 `links`에 있습니다"
+     }
+    },
+    "examples": [
+     {
+      "link_del": "example-link-token"
+     }
+    ]
+   },
+   "StatusMessage": {
+    "description": "`RECEIVE /ws#status`: 자리와 설정의 상태",
+    "type": "object",
+    "required": [
+     "slots",
+     "state",
+     "mode",
+     "quality",
+     "qualityNow",
+     "ladder",
+     "autoq",
+     "lowlat",
+     "wake",
+     "you",
+     "role"
+    ],
+    "properties": {
+     "slots": {
+      "type": "array",
+      "description": "자리마다 하나씩, 1P부터",
+      "items": {
+       "$ref": "#/components/schemas/Seat"
+      }
+     },
+     "state": {
+      "type": "string",
+      "description": "`slots[0].state`와 같음. 예전 클라이언트용"
+     },
+     "mode": {
+      "type": "string",
+      "description": "`slots[0].mode`와 같음. 예전 클라이언트용"
+     },
+     "quality": {
+      "$ref": "#/components/schemas/Quality",
+      "description": "고른 화질"
+     },
+     "qualityNow": {
+      "$ref": "#/components/schemas/Quality",
+      "description": "이 연결이 지금 받을 화질. 자동 화질 조절이 낮춰 둔 동안은 `quality`보다 낮음"
+     },
+     "ladder": {
+      "type": "boolean",
+      "description": "`true`: 인코더가 모든 화질을 함께 만들어 기기마다 다른 화질을 받을 수 있음. `false`: 모두 같은 화질"
+     },
+     "autoq": {
+      "$ref": "#/components/schemas/OnOff",
+      "description": "자동 화질 조절"
+     },
+     "lowlat": {
+      "$ref": "#/components/schemas/OnOff",
+      "description": "저지연 인코딩"
+     },
+     "wake": {
+      "type": "object",
+      "required": [
+       "reg",
+       "scan",
+       "asleep"
+      ],
+      "properties": {
+       "reg": {
+        "type": "boolean",
+        "description": "깨우기 신호가 등록됨"
+       },
+       "scan": {
+        "type": "boolean",
+        "description": "지금 등록하는 중"
+       },
+       "asleep": {
+        "type": "boolean",
+        "description": "등록된 자리가 하나라도 연결되지 않음. 스위치가 절전이거나 꺼졌을 수 있음. 기본 웹 페이지는 이때 깨우기 버튼을 보임. `fail`이 `refused`나 `kicked`인 자리, `/ws#pair` 뒤에 기다리는 자리, 어댑터가 빠진 자리는 세지 않음"
+       }
+      }
+     },
+     "you": {
+      "type": "integer",
+      "description": "이 연결의 번호"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "seat",
+       "watch"
+      ],
+      "description": "내 토큰의 권한"
+     },
+     "own": {
+      "type": "integer",
+      "description": "자리 링크의 자리. 0부터 셈. 자리 링크에만 있음"
+     },
+     "links": {
+      "type": "array",
+      "description": "친구에게 준 링크. 관리자만, 서버에 `TOKEN`이 있을 때만",
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      }
+     },
+     "moonlight": {
+      "const": true,
+      "description": "Moonlight가 켜져 있음. 관리자만, 아니면 없음"
+     },
+     "mlmap": {
+      "type": "object",
+      "description": "`/ws#mlmap`으로 정한 버튼 목록. 키는 컨트롤러 번호. 관리자만, 정한 것이 없으면 없음",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Button"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "slots": [
+       {
+        "state": "connected",
+        "mode": "pro",
+        "users": 1,
+        "pairing": false,
+        "claimed": {
+         "claimers": 1,
+         "you": true
+        },
+        "fail": null,
+        "player": 1
+       },
+       {
+        "state": "connecting",
+        "mode": "pro",
+        "users": 0,
+        "pairing": false,
+        "claimed": {
+         "claimers": 0,
+         "you": false
+        },
+        "fail": {
+         "why": "silent",
+         "errno": "EHOSTDOWN"
+        }
+       }
+      ],
+      "state": "connected",
+      "mode": "pro",
+      "quality": "1080p60",
+      "qualityNow": "1080p60",
+      "ladder": true,
+      "autoq": "on",
+      "lowlat": "on",
+      "wake": {
+       "reg": true,
+       "scan": false,
+       "asleep": true
+      },
+      "you": 3,
+      "role": "admin",
+      "links": [
+       {
+        "k": "example-watch-token",
+        "role": "watch",
+        "exp": 1798761600,
+        "left": 3412
+       },
+       {
+        "k": "example-seat-token",
+        "role": "seat",
+        "slot": 1
+       }
+      ],
+      "moonlight": true
+     }
+    ]
+   },
+   "InputMessage": {
+    "description": "`SEND /ws#input`: 버튼 누르기, 스틱 움직이기",
+    "type": "object",
+    "required": [
+     "b",
+     "l",
+     "r"
+    ],
+    "properties": {
+     "b": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "description": "지금 누르고 있는 버튼 전부"
+     },
+     "l": {
+      "$ref": "#/components/schemas/Stick",
+      "description": "왼쪽 스틱"
+     },
+     "r": {
+      "$ref": "#/components/schemas/Stick",
+      "description": "오른쪽 스틱"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "이 연결에서 메시지마다 커지는 번호. 같은 자리에서 마지막 번호보다 크지 않은 메시지는 서버가 무시함. WebSocket과 DataChannel로 함께 보낼 때 필요함"
+     },
+     "held": {
+      "type": "boolean",
+      "description": "다른 자리에서 누른 채 옮겨 온 버튼이면 `true`. 이때는 끊긴 자리를 다시 연결하지 않음"
+     },
+     "m": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+       "type": "number"
+      },
+      "description": "움직임. `/ws#motion`과 같음"
+     },
+     "shake": {
+      "type": "boolean",
+      "description": "흔들기. `/ws#motion`과 같음"
+     }
+    },
+    "examples": [
+     {
+      "b": [
+       "A"
+      ],
+      "l": [
+       0,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 0
+     },
+     {
+      "b": [],
+      "l": [
+       0,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 0
+     },
+     {
+      "b": [
+       "B"
+      ],
+      "l": [
+       100,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 1,
+      "seq": 42
+     }
+    ]
+   },
+   "MotionMessage": {
+    "description": "`SEND /ws#motion`: 컨트롤러 기울이기, 돌리기, 흔들기",
+    "type": "object",
+    "anyOf": [
+     {
+      "required": [
+       "m"
+      ]
+     },
+     {
+      "required": [
+       "shake"
+      ]
+     }
+    ],
+    "properties": {
+     "m": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+       "type": "number"
+      },
+      "description": "`[ax, ay, az, gx, gy, gz]`. 서버가 앞의 셋은 ±8G, 뒤의 셋은 초당 ±2000도 안으로 자름"
+     },
+     "shake": {
+      "type": "boolean",
+      "description": "`true`는 흔들기, `false`는 멈춤"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "m": [
+       0,
+       0,
+       1,
+       0,
+       0,
+       90
+      ],
+      "s": 0
+     },
+     {
+      "shake": true,
+      "s": 0
+     }
+    ]
+   },
+   "RumbleMessage": {
+    "description": "`RECEIVE /ws#rumble`: 게임이 보낸 진동",
+    "type": "object",
+    "required": [
+     "rumble",
+     "lh",
+     "s",
+     "rseq"
+    ],
+    "properties": {
+     "rumble": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "description": "왼쪽과 오른쪽의 세기"
+     },
+     "lh": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "description": "낮은 진동수와 높은 진동수의 세기. 패드의 강한 모터와 약한 모터에 맞음"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     },
+     "rseq": {
+      "type": "integer",
+      "description": "이 자리의 진동 메시지마다 커지는 번호"
+     }
+    },
+    "examples": [
+     {
+      "rumble": [
+       0.42,
+       0.42
+      ],
+      "lh": [
+       0.42,
+       0.1
+      ],
+      "s": 0,
+      "rseq": 107
+     }
+    ]
+   },
+   "SeatMessage": {
+    "description": "`SEND /ws#seat`: 내가 쓰는 자리 알리기",
+    "type": "object",
+    "required": [
+     "seat"
+    ],
+    "properties": {
+     "seat": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "0부터 센 자리 번호. 없는 자리가 하나라도 있으면 메시지를 무시함"
+     }
+    },
+    "examples": [
+     {
+      "seat": [
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "PairMessage": {
+    "description": "`SEND /ws#pair`: 자리를 스위치에 등록(페어링)",
+    "type": "object",
+    "required": [
+     "pair"
+    ],
+    "properties": {
+     "pair": {
+      "type": "boolean",
+      "description": "`true`는 등록, `false`는 취소"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "pair": true,
+      "s": 0
+     },
+     {
+      "pair": false,
+      "s": 0
+     }
+    ]
+   },
+   "ReconnectMessage": {
+    "description": "`SEND /ws#reconnect`: 자리를 지금 다시 연결",
+    "type": "object",
+    "required": [
+     "reconnect"
+    ],
+    "properties": {
+     "reconnect": {
+      "const": true
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "reconnect": true,
+      "s": 0
+     }
+    ]
+   },
+   "ModeMessage": {
+    "description": "`SEND /ws#mode`: 자리의 컨트롤러 종류 바꾸기",
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "$ref": "#/components/schemas/ControllerType"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "mode": "joycon_r",
+      "s": 1
+     }
+    ]
+   },
+   "WakeMessage": {
+    "description": "`SEND /ws#wake`: 스위치 깨우기",
+    "type": "object",
+    "required": [
+     "wake"
+    ],
+    "properties": {
+     "wake": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "wake": true
+     }
+    ]
+   },
+   "WakeReply": {
+    "description": "`SEND /ws#wake`: 결과. 이어서 새 `/ws#status`가 옵니다",
+    "type": "object",
+    "required": [
+     "wake"
+    ],
+    "properties": {
+     "wake": {
+      "enum": [
+       "sent",
+       "unregistered",
+       "busy",
+       "failed"
+      ],
+      "description": "`sent`: 신호를 보냈습니다. `unregistered`: 먼저 `/ws#wake_reg`가 필요합니다. `busy`: 보낸 지 10초가 안 됐거나 등록하는 중입니다. `failed`: 블루투스 어댑터가 보내지 못했습니다."
+     }
+    },
+    "examples": [
+     {
+      "wake": "sent"
+     }
+    ]
+   },
+   "WakeRegMessage": {
+    "description": "`SEND /ws#wake_reg`: 깨우기 신호 등록",
+    "type": "object",
+    "required": [
+     "wake_reg"
+    ],
+    "properties": {
+     "wake_reg": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "wake_reg": true
+     }
+    ]
+   },
+   "WakeRegReply": {
+    "description": "`SEND /ws#wake_reg`: 결과. 길면 30초 뒤에 오고, 이어서 새 `/ws#status`가 옵니다",
+    "type": "object",
+    "required": [
+     "wake_reg"
+    ],
+    "properties": {
+     "wake_reg": {
+      "enum": [
+       "ok",
+       "timeout",
+       "busy",
+       "failed"
+      ],
+      "description": "`ok`: 등록했습니다. `timeout`: 30초 안에 신호가 없었습니다. `busy`: 다른 등록이 진행 중입니다. `failed`: 블루투스 어댑터가 신호를 받지 못합니다."
+     }
+    },
+    "examples": [
+     {
+      "wake_reg": "ok"
+     }
+    ]
+   },
+   "QualityMessage": {
+    "description": "`SEND /ws#quality`: 화질 고르기",
+    "type": "object",
+    "required": [
+     "quality"
+    ],
+    "properties": {
+     "quality": {
+      "$ref": "#/components/schemas/Quality"
+     }
+    },
+    "examples": [
+     {
+      "quality": "720p60"
+     }
+    ]
+   },
+   "AutoqMessage": {
+    "description": "`SEND /ws#autoq`: 자동 화질 조절 켜고 끄기",
+    "type": "object",
+    "required": [
+     "autoq"
+    ],
+    "properties": {
+     "autoq": {
+      "$ref": "#/components/schemas/OnOff"
+     }
+    },
+    "examples": [
+     {
+      "autoq": "on"
+     }
+    ]
+   },
+   "LowlatMessage": {
+    "description": "`SEND /ws#lowlat`: 저지연 인코딩 켜고 끄기",
+    "type": "object",
+    "required": [
+     "lowlat"
+    ],
+    "properties": {
+     "lowlat": {
+      "$ref": "#/components/schemas/OnOff"
+     }
+    },
+    "examples": [
+     {
+      "lowlat": "on"
+     }
+    ]
+   },
+   "NetMessage": {
+    "description": "`SEND /ws#net`: 영상이 잘 오는지 알리기",
+    "type": "object",
+    "required": [
+     "net"
+    ],
+    "properties": {
+     "net": {
+      "type": "object",
+      "required": [
+       "loss"
+      ],
+      "properties": {
+       "loss": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "최근 10초 동안 잃은 영상 패킷의 비율: `lost / (lost + received)`를 0.01 단위로 반올림한 값. `getStats()`의 영상 `inbound-rtp`에서 `lost`는 그동안 `packetsLost + nackCount`가 늘어난 만큼, `received`는 `packetsReceived`가 늘어난 만큼. 다시 받은 패킷은 `packetsLost`에서 빠지므로 `nackCount`를 더함"
+       },
+       "rtt": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0,
+        "description": "영상 연결의 왕복 시간(ms). 모르면 `null`"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "net": {
+       "loss": 0.01,
+       "rtt": 35
+      }
+     }
+    ]
+   },
+   "MlMessage": {
+    "description": "`SEND /ws#ml`: Moonlight 기기 페어링",
+    "oneOf": [
+     {
+      "title": "ml list",
+      "type": "object",
+      "required": [
+       "ml"
+      ],
+      "properties": {
+       "ml": {
+        "const": "list"
+       }
+      }
+     },
+     {
+      "title": "ml pair",
+      "type": "object",
+      "required": [
+       "ml",
+       "secret",
+       "pin"
+      ],
+      "properties": {
+       "ml": {
+        "const": "pair"
+       },
+       "secret": {
+        "type": "string",
+        "pattern": "^[0-9A-Za-z]{1,64}$"
+       },
+       "pin": {
+        "type": "string",
+        "pattern": "^[0-9]{4}$"
+       }
+      }
+     },
+     {
+      "title": "ml unpair",
+      "type": "object",
+      "required": [
+       "ml",
+       "id"
+      ],
+      "properties": {
+       "ml": {
+        "const": "unpair"
+       },
+       "id": {
+        "type": "string",
+        "pattern": "^[0-9]{1,32}$"
+       }
+      }
+     }
+    ],
+    "examples": [
+     {
+      "ml": "list"
+     },
+     {
+      "ml": "pair",
+      "secret": "EXAMPLE1",
+      "pin": "1234"
+     },
+     {
+      "ml": "unpair",
+      "id": "1000000000000000001"
+     }
+    ]
+   },
+   "MlReply": {
+    "description": "`SEND /ws#ml`: 셋 모두 지금의 목록이 옵니다. 값의 모양이 틀리면 답이 없습니다.",
+    "type": "object",
+    "required": [
+     "ml"
+    ],
+    "properties": {
+     "ml": {
+      "type": "object",
+      "required": [
+       "ok",
+       "pending",
+       "clients"
+      ],
+      "properties": {
+       "ok": {
+        "type": "boolean",
+        "description": "Moonlight 호스트가 답하지 않거나 거절하면(PIN이 틀린 경우 등) `false`"
+       },
+       "pending": {
+        "type": "array",
+        "description": "PIN을 기다리는 기기",
+        "items": {
+         "type": "object",
+         "required": [
+          "secret",
+          "ip"
+         ],
+         "properties": {
+          "secret": {
+           "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "clients": {
+        "type": "array",
+        "description": "페어링된 기기",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "ip"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "ip": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "스트리밍 중인 기기의 주소. 아니면 `null`"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "ml": {
+       "ok": true,
+       "pending": [
+        {
+         "secret": "EXAMPLE1",
+         "ip": "192.0.2.10"
+        }
+       ],
+       "clients": [
+        {
+         "id": "1000000000000000001",
+         "ip": null
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "MlmapMessage": {
+    "description": "`SEND /ws#mlmap`: Moonlight 패드의 버튼 바꾸기",
+    "type": "object",
+    "required": [
+     "mlmap",
+     "n"
+    ],
+    "properties": {
+     "mlmap": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 18,
+      "maxItems": 18,
+      "uniqueItems": true,
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "description": "버튼 이름 18개. 기본값으로 돌리려면 `null`"
+     },
+     "n": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "Moonlight의 컨트롤러 번호. 0부터 셉니다"
+     }
+    },
+    "examples": [
+     {
+      "mlmap": [
+       "A",
+       "B",
+       "Y",
+       "X",
+       "L",
+       "R",
+       "ZL",
+       "ZR",
+       "MINUS",
+       "PLUS",
+       "LS",
+       "RS",
+       "DPAD_UP",
+       "DPAD_DOWN",
+       "DPAD_LEFT",
+       "DPAD_RIGHT",
+       "HOME",
+       "CAPTURE"
+      ],
+      "n": 0
+     },
+     {
+      "mlmap": null,
+      "n": 0
+     }
+    ]
+   },
+   "DcOfferMessage": {
+    "description": "`SEND /ws#dc_offer`: 더 빠른 입력 통로 열기",
+    "type": "object",
+    "required": [
+     "dc_offer"
+    ],
+    "properties": {
+     "dc_offer": {
+      "type": "object",
+      "required": [
+       "type",
+       "sdp"
+      ],
+      "properties": {
+       "type": {
+        "const": "offer"
+       },
+       "sdp": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "dc_offer": {
+       "type": "offer",
+       "sdp": "v=0\r\n(...)"
+      }
+     }
+    ]
+   },
+   "DcOfferReply": {
+    "description": "`SEND /ws#dc_offer`: 세 가지 답 중 하나. offer의 모양이 틀리면 답이 없거나 `dc_unavailable`이 옵니다.",
+    "oneOf": [
+     {
+      "title": "dc_answer",
+      "type": "object",
+      "required": [
+       "dc_answer"
+      ],
+      "properties": {
+       "dc_answer": {
+        "type": "object",
+        "required": [
+         "type",
+         "sdp"
+        ],
+        "properties": {
+         "type": {
+          "const": "answer"
+         },
+         "sdp": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     {
+      "title": "dc_unavailable",
+      "type": "object",
+      "required": [
+       "dc_unavailable"
+      ],
+      "properties": {
+       "dc_unavailable": {
+        "const": true
+       }
+      }
+     },
+     {
+      "title": "dc_error",
+      "type": "object",
+      "required": [
+       "dc_error"
+      ],
+      "properties": {
+       "dc_error": {
+        "const": true
+       }
+      }
+     }
+    ],
+    "examples": [
+     {
+      "dc_answer": {
+       "type": "answer",
+       "sdp": "v=0\r\n(...)"
+      }
+     },
+     {
+      "dc_unavailable": true
+     },
+     {
+      "dc_error": true
+     }
+    ]
+   },
+   "PingMessage": {
+    "description": "`SEND /ws#ping`: 서버까지의 지연 재기",
+    "type": "object",
+    "required": [
+     "ping"
+    ],
+    "properties": {
+     "ping": {
+      "type": "number"
+     }
+    },
+    "examples": [
+     {
+      "ping": 1234.5
+     }
+    ]
+   },
+   "PingReply": {
+    "description": "`SEND /ws#ping`: 보낸 숫자 그대로",
+    "type": "object",
+    "required": [
+     "pong"
+    ],
+    "properties": {
+     "pong": {
+      "type": "number"
+     }
+    },
+    "examples": [
+     {
+      "pong": 1234.5
+     }
     ]
    }
   }

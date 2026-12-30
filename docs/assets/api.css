@@ -17,11 +17,14 @@ html.dark-mode .swagger-ui .opblock-description-wrapper{color:#e4e6e6}
 .swagger-ui code{overflow-wrap:anywhere}
 .swagger-ui:lang(ko) :is(.renderedMarkdown *,.opblock-summary-description){word-break:keep-all}
 .swagger-ui summary{cursor:pointer;padding:12px 0;font:600 14px sans-serif}
+/* Swagger UI takes the focus ring away from these, from the first two only in dark mode */
+.swagger-ui :is(.opblock-summary-control,.models-control,.json-schema-2020-12-accordion):focus-visible{outline:2px solid var(--vid)!important}
 @media (max-width:640px){
   .swagger-ui .opblock-tag{flex-wrap:wrap}
   .swagger-ui .opblock-tag a{flex:1}
   .swagger-ui .opblock-tag small{order:1;flex:1 0 100%;padding:0}
 }
 
-/* nothing is sent from here: no place to type a token. Messages have no Accept header, and this API has no links */
-.swagger-ui .auth-container :is(label,section,.authorize),.swagger-ui :is(.response-control-media-type__accept-message,.response-col_links){display:none!important}
+/* nothing is sent from here: no place to type a token. Messages have no Accept header, and this API has no links.
+   .main .link is page.json, which other tools cannot read: the file for them is the button above */
+.swagger-ui .auth-container :is(label,section,.authorize),.swagger-ui :is(.info .main .link,.response-control-media-type__accept-message,.response-col_links){display:none!important}

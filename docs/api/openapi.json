@@ -1,5 +1,5 @@
 {
- "openapi": "3.2.0",
+ "openapi": "3.1.1",
  "info": {
   "title": "switch2-remote API",
   "version": "0.8.1",
@@ -7,22 +7,12 @@
    "name": "MIT License",
    "url": "https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE"
   },
-  "description": "What you need to build your own page or app for switch2-remote: show the picture, play, and change the settings. Everything here is taken from the server code of this version.\n\n### Address\n\n| Where | Address |\n|---|---|\n| On your network | `http://<server-ip>:8080` (the port is `PORT` in `.env`) |\n| HTTPS | The server itself only speaks HTTP. Put Tailscale Serve or a reverse proxy in front and use that address |\n| WebSocket | The same address with `ws://`, or `wss://` over HTTPS, and the path `/ws` |\n\n- **Web pages** have to come from the same address as the server. The server compares the `Origin` header with `Host` and `X-Forwarded-Host`, answers 403 if neither matches, and sends no CORS headers. So put your page and the server behind one reverse proxy, as in [the example](https://seungwook0417.github.io/switch2-remote/api/#example).\n- **Apps and scripts** that send no `Origin` header can connect directly.\n- Browsers allow gamepads and motion sensors only on HTTPS pages and on `localhost`.\n\n### Signing in\n\nThere is no login call. If the server has a `TOKEN`, add `?k=<token>` to `/ws`, `/whep`, `/ice`, `/diag` and `/diag/bundle`. Without a `TOKEN`, everyone who can reach the server is an admin.\n\n| Token | `role` | What it allows |\n|---|---|---|\n| `TOKEN` of the server | `admin` | Everything |\n| A seat link | `seat` | Picture and sound, playing on one seat without HOME and CAPTURE |\n| A watch link | `watch` | Picture and sound |\n\n### WebSocket messages\n\nPlaying and settings go through one WebSocket, as JSON text. This page shows each message like an address: `SEND /ws#pair` is a message you send, `RECEIVE /ws#status` is one you get. The part after `#` is only the name of the message here. The address to connect to is always `/ws`.\n\n- Send one command per message. If a message holds several, only one of them runs.\n- A message can have up to 4,096 characters. Only `dc_offer` can be longer.\n- Seats count from 0: `\"s\": 0` is 1P and `\"s\": 3` is 4P. Without `s` the message is for 1P.\n\n### Errors\n\n| Where | What you get |\n|---|---|\n| HTTP | A status code and a short text, listed with each address |\n| WebSocket, wrong token | It opens, sends `{\"denied\": true}` and closes |\n| WebSocket, wrong message | Nothing. The server ignores the message and the connection stays open |\n| WebSocket, message over 65,536 bytes | The connection closes with code 1009 |\n\n<details><summary>Internal only: paths you should not use</summary>\n\nThese parts talk to each other on the server. They are not for use from outside and can change in any version.\n\n| Internal path | What it is for | Use this instead |\n|---|---|---|\n| `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx: WHEP, RTSP and its own API | `/whep`, `/diag` |\n| `127.0.0.1:8990/udp` | Progress of the encoder | `/diag` |\n| `/config/quality`, `/config/quality-user`, `/config/autoq`, `/config/lowlat`, `/config/links` | Files with the settings | `/ws#quality`, `/ws#autoq`, `/ws#lowlat`, `/ws#link_add` |\n| `/run/wolf/wolf.sock` | Pairing API of Wolf, the Moonlight host | `/ws#ml` |\n| `moonlight-bridge` | Passes gamepads from Moonlight on to `/ws`. It opens no port | |\n\n</details>\n"
+  "description": "This file has the WebSocket messages only as schemas (`SEND /ws#pair` is `PairMessage`); how to use them is on the [API page](https://seungwook0417.github.io/switch2-remote/api/).\n\nWhat you need to build your own page or app for switch2-remote: show the picture, play, and change the settings. Everything here is taken from the server code of this version.\n\n### Address\n\n| Where | Address |\n|---|---|\n| On your network | `http://<server-ip>:8080` (the port is `PORT` in `.env`) |\n| HTTPS | The server itself only speaks HTTP. Put Tailscale Serve or a reverse proxy in front and use that address |\n| WebSocket | The same address with `ws://`, or `wss://` over HTTPS, and the path `/ws` |\n\n- **Web pages** have to come from the same address as the server. The server compares the `Origin` header with `Host` and `X-Forwarded-Host`, answers 403 if neither matches, and sends no CORS headers. So put your page and the server behind one reverse proxy, as in [the example](https://seungwook0417.github.io/switch2-remote/api/#example).\n- **Apps and scripts** that send no `Origin` header can connect directly.\n- Browsers allow gamepads and motion sensors only on HTTPS pages and on `localhost`.\n\n### Signing in\n\nThere is no login call. If the server has a `TOKEN`, add `?k=<token>` to `/ws`, `/whep`, `/ice`, `/diag` and `/diag/bundle`. Without a `TOKEN`, everyone who can reach the server is an admin.\n\n| Token | `role` | What it allows |\n|---|---|---|\n| `TOKEN` of the server | `admin` | Everything |\n| A seat link | `seat` | Picture and sound, playing on one seat without HOME and CAPTURE |\n| A watch link | `watch` | Picture and sound |\n\n### WebSocket messages\n\nPlaying and settings go through one WebSocket, as JSON text. Each message is written like an address: `SEND /ws#pair` is a message you send, `RECEIVE /ws#status` is one you get. The part after `#` is only the name of the message here. The address to connect to is always `/ws`.\n\n- Send one command per message. If a message holds several, only one of them runs.\n- A message can have up to 4,096 characters. Only `dc_offer` can be longer.\n- Do not add keys of your own. With the token of a link, one unknown key makes the server ignore the whole message. For an admin it only skips that key.\n- Seats count from 0: `\"s\": 0` is 1P and `\"s\": 3` is 4P. Without `s` the message is for 1P.\n\n### Errors\n\n| Where | What you get |\n|---|---|\n| HTTP | A status code and a short text, listed with each address |\n| WebSocket, wrong token | It opens, sends `{\"denied\": true}` and closes |\n| WebSocket, wrong message | Nothing. The server ignores the message and the connection stays open |\n| WebSocket, message over 65,536 bytes | The connection closes with code 1009 |\n\n**Internal only:** the parts of the server also talk to each other over local ports and files. Do not use those, they can change in any version. They are described in [Architecture](https://github.com/seungwook0417/switch2-remote/blob/main/docs/architecture.md).\n"
  },
  "servers": [
   {
-   "url": "http://{host}:{port}",
-   "description": "Your own server",
-   "variables": {
-    "host": {
-     "default": "switch2.example.com",
-     "description": "IP address or name of the server"
-    },
-    "port": {
-     "default": "8080",
-     "description": "PORT in .env"
-    }
-   }
+   "url": "http://switch2.example.com:8080",
+   "description": "Your own server"
   }
  ],
  "security": [],
@@ -92,654 +82,6 @@
      },
      "403": {
       "$ref": "#/components/responses/CrossOrigin"
-     }
-    }
-   }
-  },
-  "/ws#denied": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "denied",
-     "tags": [
-      "Connection and sign-in"
-     ],
-     "summary": "Token refused",
-     "description": "The token is missing or wrong, or the link was deleted or has expired. The server closes the connection right after this message. Ask for a new token instead of connecting again.",
-     "responses": {
-      "default": {
-       "description": "The message",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "denied"
-          ],
-          "properties": {
-           "denied": {
-            "const": true
-           }
-          }
-         },
-         "example": {
-          "denied": true
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#link_add": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "link_add",
-     "tags": [
-      "Connection and sign-in"
-     ],
-     "summary": "Make a link for a friend",
-     "description": "Makes a token with fewer rights, for watching or for one seat. Your friend opens your page with `?k=<k>`.\n\nAdmins only, and only if the server has a `TOKEN`.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "link_add"
-         ],
-         "properties": {
-          "link_add": {
-           "description": "`\"watch\"`, or the number of the seat (0 is 1P)",
-           "oneOf": [
-            {
-             "const": "watch"
-            },
-            {
-             "type": "integer",
-             "minimum": 0
-            }
-           ]
-          },
-          "ttl": {
-           "type": "integer",
-           "enum": [
-            3600,
-            86400,
-            604800
-           ],
-           "description": "Seconds until it expires. Without it the link never expires."
-          }
-         }
-        },
-        "examples": {
-         "watch": {
-          "summary": "Watch for 24 hours",
-          "value": {
-           "link_add": "watch",
-           "ttl": 86400
-          }
-         },
-         "seat": {
-          "summary": "Play on 2P, no expiry",
-          "value": {
-           "link_add": 1
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "You get `/ws#status` with the new link in `links`. No reply if there are already 32 links or a value is wrong."
-      }
-     }
-    }
-   }
-  },
-  "/ws#link_del": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "link_del",
-     "tags": [
-      "Connection and sign-in"
-     ],
-     "summary": "Delete a link",
-     "description": "Everyone who came in with this link gets `/ws#denied` and is disconnected, and their picture stops.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "link_del"
-         ],
-         "properties": {
-          "link_del": {
-           "type": "string",
-           "description": "`k` of the link, from `links` in `/ws#status`"
-          }
-         }
-        },
-        "example": {
-         "link_del": "example-link-token"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "You get `/ws#status` without that link. No reply if there is no such link."
-      }
-     }
-    }
-   }
-  },
-  "/ws#status": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "status",
-     "tags": [
-      "Switch 2"
-     ],
-     "summary": "State of the seats and settings",
-     "description": "Comes when the WebSocket opens, then every second, and right after some commands. Each message holds the full state, so only the newest one matters.\n\nEveryone gets it. Fields marked \"admins only\" are missing for links.\n",
-     "responses": {
-      "default": {
-       "description": "The message",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/Status"
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#input": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "input",
-     "tags": [
-      "Switch 2",
-      "Gamepads, phones, tablets and PCs"
-     ],
-     "summary": "Press buttons and move sticks",
-     "description": "The full state of one controller: every button that is held now, and where both sticks are. Send it when something changes, and repeat it every 100 ms while anything is held. If 0.3 seconds pass without a message, the server lets go of everything.\n\n- `b`, `l` and `r` always go together. One unknown button name makes the server ignore the whole message.\n- Sticks go from -100 to 100. Right and up are positive.\n- Several devices can play on one seat. Their buttons add up, and for each stick axis the larger movement wins.\n- A newly pressed button on a seat that lost the Switch makes the server connect it again.\n- A single Joy-Con (`mode` is `joycon_l` or `joycon_r`) is held sideways. Send what the player means and the server turns it: L and ZL press SL, R and ZR press SR, the D-pad moves the stick.\n\nAdmins can play on every seat, a seat link only on its own and without HOME and CAPTURE. Watch links cannot play.\n\n<details><summary>Gamepad in a browser</summary>\n\nBy position, as the built-in page does it, for gamepads with `mapping` `\"standard\"` in the Gamepad API.\n\n| `buttons` | PlayStation | Xbox | Send |\n|---|---|---|---|\n| 0 | × | A | `B` |\n| 1 | ○ | B | `A` |\n| 2 | □ | X | `Y` |\n| 3 | △ | Y | `X` |\n| 4, 5 | L1, R1 | LB, RB | `L`, `R` |\n| 6, 7 | L2, R2 | LT, RT | `ZL`, `ZR` |\n| 8 | Create | View | `MINUS` |\n| 9 | Options | Menu | `PLUS` |\n| 10, 11 | L3, R3 | LS, RS | `LS`, `RS` |\n| 12, 13, 14, 15 | D-pad up, down, left, right | the same | `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT` |\n| 16 | PS | Xbox | `HOME` |\n\nSticks: `l` is `[axes[0] * 100, -axes[1] * 100]` and `r` is `[axes[2] * 100, -axes[3] * 100]`. The Gamepad API counts down as positive, so the vertical axes change sign. The built-in page ignores the first 8% of movement, and sends `HOME` for Create + Options, because Android keeps the PS button for itself.\n\n</details>\n\n<details><summary>Keyboard</summary>\n\nThe keys of the built-in page. The server knows nothing about keys, so your page can choose others.\n\n| Key | Send |\n|---|---|\n| W A S D | `l`: 100, or 71 on both axes for a diagonal |\n| Arrow keys | `r`: the same |\n| T, F, G, H | `DPAD_UP`, `DPAD_LEFT`, `DPAD_DOWN`, `DPAD_RIGHT` |\n| Enter or L, Backspace or K | `A`, `B` |\n| I, J | `X`, `Y` |\n| Q, E, 1, 3 | `L`, `R`, `ZL`, `ZR` |\n| C, V | `LS`, `RS` |\n| =, - | `PLUS`, `MINUS` |\n| Home, End | `HOME`, `CAPTURE` |\n| M | `\"shake\": true` |\n\n</details>\n\n<details><summary>Phone, tablet and Moonlight</summary>\n\n- **Phone and tablet:** buttons on the screen go into `b`, touch sticks into `l` and `r`. Tilting the device is `/ws#motion`.\n- **Moonlight:** gamepads in the Moonlight app do not use this API. The server turns them into the same message by itself, and `/ws#mlmap` can rearrange their buttons.\n\n</details>\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Input"
-        },
-        "examples": {
-         "hold": {
-          "summary": "Hold A on 1P",
-          "value": {
-           "b": [
-            "A"
-           ],
-           "l": [
-            0,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 0
-          }
-         },
-         "release": {
-          "summary": "Let go of everything",
-          "value": {
-           "b": [],
-           "l": [
-            0,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 0
-          }
-         },
-         "run": {
-          "summary": "Run right and press B on 2P, with a sequence number",
-          "value": {
-           "b": [
-            "B"
-           ],
-           "l": [
-            100,
-            0
-           ],
-           "r": [
-            0,
-            0
-           ],
-           "s": 1,
-           "seq": 42
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#motion": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "motion",
-     "tags": [
-      "Switch 2",
-      "Gamepads, phones, tablets and PCs"
-     ],
-     "summary": "Tilt, turn or shake the controller",
-     "description": "For games with motion controls. Send `m` about 60 times a second (30 is enough over the WebSocket). If 0.3 seconds pass without a new one, the controller lies still again.\n\n- `m` holds the acceleration in G and the turning speed in degrees per second: `[ax, ay, az, gx, gy, gz]`. The axes are those of a Pro Controller lying on a table: x forward, y left, z up. At rest it is `[0, 0, 1, 0, 0, 0]`.\n- `\"shake\": true` makes the server shake the controller by itself. Repeat it as long as the shaking should last.\n- Both can also be part of a `/ws#input` message. A `/ws#input` message without `\"shake\": true` ends the shaking.\n\nAdmins and seat links, like `/ws#input`.\n\n<details><summary>From the sensors of each device to `m`</summary>\n\n| Device | Read | `m` |\n|---|---|---|\n| Phone, tablet | `accelerationIncludingGravity` / 9.80665 as `a` (change its sign on iOS), `rotationRate` as `g` = `beta, gamma, alpha`, both turned by the angle of the screen | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |\n| DualSense, DualShock 4 | WebHID, where x is right, y is up and z points to the player | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |\n| Switch Pro Controller | WebHID | As it is |\n\nBrowsers give out these sensors only over HTTPS.\n\n</details>\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Motion"
-        },
-        "examples": {
-         "tilt": {
-          "summary": "Turn left on 1P",
-          "value": {
-           "m": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            90
-           ],
-           "s": 0
-          }
-         },
-         "shake": {
-          "summary": "Shake 1P",
-          "value": {
-           "shake": true,
-           "s": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#rumble": {
-   "additionalOperations": {
-    "RECEIVE": {
-     "operationId": "rumble",
-     "tags": [
-      "Switch 2",
-      "Gamepads, phones, tablets and PCs"
-     ],
-     "summary": "The game shakes the controller",
-     "description": "Comes when the strength changes, and again every 60 ms while the rumble lasts. All zeros mean stop. Play about 100 ms for each message, so that a lost one does not leave a gap.\n\n- With an open DataChannel (`/ws#dc_offer`) it comes there instead. The stop comes on both.\n- Ignore a message whose `rseq` is not higher than the last one of that seat.\n\nAdmins and watch links get every seat, a seat link only its own.\n\n| Device | How the built-in page plays it |\n|---|---|\n| Gamepad | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, and `reset()` when both are 0. For Xbox gamepads it raises weak values first: `(v + v ** 0.35) / 2` |\n| Phone | By the larger of the two `lh` values: `navigator.vibrate(100)` from 0.5, `vibrate(20)` from 0.15, `vibrate(0)` below |\n",
-     "responses": {
-      "default": {
-       "description": "The message",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/Rumble"
-         },
-         "example": {
-          "rumble": [
-           0.42,
-           0.42
-          ],
-          "lh": [
-           0.42,
-           0.1
-          ],
-          "s": 0,
-          "rseq": 107
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#seat": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "seat",
-     "tags": [
-      "Switch 2"
-     ],
-     "summary": "Tell the others which seats you use",
-     "description": "The full list of seats this connection uses. It replaces the list before, and `[]` gives up every seat. Others see it as `claimed` in `/ws#status`. It does not lock a seat, and `/ws#input` works without it.\n\nAdmins, and seat links for their own seat.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "seat"
-         ],
-         "properties": {
-          "seat": {
-           "type": "array",
-           "maxItems": 16,
-           "items": {
-            "type": "integer",
-            "minimum": 0
-           },
-           "description": "Seats, counted from 0. If one of them does not exist, the server ignores the message"
-          }
-         }
-        },
-        "example": {
-         "seat": [
-          0,
-          1
-         ]
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "Everyone gets a new `/ws#status`, unless the list is the same as the last one of this connection."
-      }
-     }
-    }
-   }
-  },
-  "/ws#pair": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "pair",
-     "tags": [
-      "Switch 2",
-      "Bluetooth adapters"
-     ],
-     "summary": "Register a seat on the Switch",
-     "description": "On the Switch, open **System Settings → Controllers and Accessories → Change Grip/Order** first, then send `true`. The seat waits there as a new controller, and `pairing` in `/ws#status` is `true` until the Switch takes it.\n\n`false` stops waiting and connects to the Switch the seat was registered on before.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "pair"
-         ],
-         "properties": {
-          "pair": {
-           "type": "boolean",
-           "description": "`true` registers, `false` cancels"
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "examples": {
-         "start": {
-          "summary": "Register 1P",
-          "value": {
-           "pair": true,
-           "s": 0
-          }
-         },
-         "cancel": {
-          "summary": "Cancel",
-          "value": {
-           "pair": false,
-           "s": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#reconnect": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "reconnect",
-     "tags": [
-      "Switch 2",
-      "Bluetooth adapters"
-     ],
-     "summary": "Connect a seat again now",
-     "description": "The server connects lost seats again by itself, but waits longer after each failure. This skips the wait. A seat that waits after `/ws#pair` stays as it is.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "reconnect"
-         ],
-         "properties": {
-          "reconnect": {
-           "const": true
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "example": {
-         "reconnect": true,
-         "s": 0
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#mode": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "mode",
-     "tags": [
-      "Switch 2",
-      "Bluetooth adapters"
-     ],
-     "summary": "Change the controller type of a seat",
-     "description": "For games that want a single Joy-Con. The Switch sees a different controller afterwards, so the seat has to be registered again, just like after `/ws#pair`.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "mode"
-         ],
-         "properties": {
-          "mode": {
-           "$ref": "#/components/schemas/ControllerType"
-          },
-          "s": {
-           "$ref": "#/components/schemas/SeatNumber"
-          }
-         }
-        },
-        "example": {
-         "mode": "joycon_r",
-         "s": 1
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/WatchStatus"
-      }
-     }
-    }
-   }
-  },
-  "/ws#wake": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "wake",
-     "tags": [
-      "Switch 2"
-     ],
-     "summary": "Wake the Switch",
-     "description": "Sends the registered wake signal for 2 seconds and then connects the seats again. It needs `/ws#wake_reg` once before. `wake` in `/ws#status` tells you whether the signal is registered and whether the Switch seems to be asleep.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "wake"
-         ],
-         "properties": {
-          "wake": {
-           "const": true
-          }
-         }
-        },
-        "example": {
-         "wake": true
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "The result, followed by a new `/ws#status`",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "wake"
-          ],
-          "properties": {
-           "wake": {
-            "enum": [
-             "sent",
-             "unregistered",
-             "busy",
-             "failed"
-            ],
-            "description": "`sent`: the signal went out. `unregistered`: use `/ws#wake_reg` first. `busy`: the last try was less than 10 seconds ago, or a registration is running. `failed`: the Bluetooth adapter could not send it."
-           }
-          }
-         },
-         "example": {
-          "wake": "sent"
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#wake_reg": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "wake_reg",
-     "tags": [
-      "Switch 2",
-      "Bluetooth adapters"
-     ],
-     "summary": "Register the wake signal",
-     "description": "Records the signal that a real Switch 2 controller sends to wake the console. Once is enough, and the server keeps it.\n\n1. Put the Switch 2 to sleep.\n2. Send this message.\n3. Within 30 seconds, press HOME on a Switch 2 controller that is registered on that console.\n\nOne of the adapters has to support Bluetooth 5.0 extended advertising. Admins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "wake_reg"
-         ],
-         "properties": {
-          "wake_reg": {
-           "const": true
-          }
-         }
-        },
-        "example": {
-         "wake_reg": true
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "The result, up to 30 seconds later, followed by a new `/ws#status`",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "wake_reg"
-          ],
-          "properties": {
-           "wake_reg": {
-            "enum": [
-             "ok",
-             "timeout",
-             "busy",
-             "failed"
-            ],
-            "description": "`ok`: registered. `timeout`: no signal within 30 seconds. `busy`: another registration is running. `failed`: the Bluetooth adapter could not listen."
-           }
-          }
-         },
-         "example": {
-          "wake_reg": "ok"
-         }
-        }
-       }
-      }
      }
     }
    }
@@ -822,7 +164,7 @@
      "Capture card, video and sound"
     ],
     "summary": "Receive the picture and sound",
-    "description": "WHEP: send a WebRTC offer, get the answer, and the picture (H.264) and sound (Opus) start.\n\n1. Make an `RTCPeerConnection` with the list from `/ice`, and add a `recvonly` transceiver for `video` and one for `audio`.\n2. Make the offer and wait until all ICE candidates are in it. They cannot be added later. The built-in page waits 2 seconds at most.\n3. Send the offer here and set the answer as the remote description.\n\nTo stop, close the peer connection. The picture itself comes over UDP from port 8189 of the server, so that port has to be reachable too.\n\nEveryone with a token, also with a watch link. One link can keep 16 pictures open, and one more closes the oldest.\n",
+    "description": "WHEP: send a WebRTC offer, get the answer, and the picture (H.264) and sound (Opus) start.\n\n1. Make an `RTCPeerConnection` with the list from `/ice`, and add a `recvonly` transceiver for `video` and one for `audio`.\n2. Make the offer and wait until all ICE candidates are in it. They cannot be added later. The built-in page waits 2 seconds at most.\n3. Send the offer here and set the answer as the remote description.\n\nTo stop, close the peer connection. The answer has no `Location` header, so there is no address for the DELETE of the WHEP standard. The picture itself comes over UDP from port 8189 of the server, so that port has to be reachable too.\n\nEveryone with a token, also with a watch link. One link can keep 16 pictures open, and one more closes the oldest.\n",
     "security": [
      {
       "token": []
@@ -911,581 +253,6 @@
     }
    }
   },
-  "/ws#quality": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "quality",
-     "tags": [
-      "Capture card, video and sound"
-     ],
-     "summary": "Choose the picture quality",
-     "description": "Counts for everyone who watches. Automatic quality starts again from here.\n\n| Value | Picture | Video bitrate |\n|---|---|---|\n| `1080p60` | 1920×1080, 60 fps | 10 Mbps |\n| `1080p60-low` | 1920×1080, 60 fps | 6 Mbps |\n| `720p60` | 1280×720, 60 fps | 5 Mbps |\n| `720p30` | 1280×720, 30 fps | 2.5 Mbps |\n| `540p30` | 960×540, 30 fps | 1.2 Mbps |\n\nThen every client has to receive the new picture, depending on `ladder` in `/ws#status`:\n\n- `true`: the old picture goes on. Open `/whep?q=<qualityNow>`, and close the old connection when the new one shows a picture.\n- `false`: the encoder starts again and the old connection ends. Open `/whep` again.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "quality"
-         ],
-         "properties": {
-          "quality": {
-           "$ref": "#/components/schemas/Quality"
-          }
-         }
-        },
-        "example": {
-         "quality": "720p60"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#autoq": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "autoq",
-     "tags": [
-      "Capture card, video and sound"
-     ],
-     "summary": "Turn automatic quality on or off",
-     "description": "When it is on, the server lowers the quality by one step after 15 seconds of a bad connection, and raises it again after 60 good seconds or more, never above the picked quality. It judges by the reports of `/ws#net`. Turning it off brings back the picked quality at once.\n\n`qualityNow` in `/ws#status` is the quality to receive now. When it changes, do the same as after `/ws#quality`.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "autoq"
-         ],
-         "properties": {
-          "autoq": {
-           "$ref": "#/components/schemas/OnOff"
-          }
-         }
-        },
-        "example": {
-         "autoq": "on"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#lowlat": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "lowlat",
-     "tags": [
-      "Capture card, video and sound"
-     ],
-     "summary": "Turn low-latency encoding on or off",
-     "description": "Constant bitrate with a small buffer, so that each picture leaves the encoder sooner. It is on by default. The encoder starts again when this changes, so open `/whep` again.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "lowlat"
-         ],
-         "properties": {
-          "lowlat": {
-           "$ref": "#/components/schemas/OnOff"
-          }
-         }
-        },
-        "example": {
-         "lowlat": "on"
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#net": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "net",
-     "tags": [
-      "Capture card, video and sound"
-     ],
-     "summary": "Report how well the picture arrives",
-     "description": "Send it every 5 seconds while the picture is shown, with numbers from `getStats()` of the video connection. Only automatic quality uses it, and a report counts for 12 seconds. A loss of 0.02 or more, or a round trip of 150 ms or more, is a bad connection. A long round trip alone lowers the quality by one step at most.\n\n- `ladder` is `true`: each device is judged by its own reports. The address of the WebSocket needs `d`.\n- `ladder` is `false`: all devices share one quality and the worst one decides. Reports from watch links do not count.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "net"
-         ],
-         "properties": {
-          "net": {
-           "type": "object",
-           "required": [
-            "loss"
-           ],
-           "properties": {
-            "loss": {
-             "type": "number",
-             "minimum": 0,
-             "maximum": 1,
-             "description": "Share of video packets lost in the last 10 seconds"
-            },
-            "rtt": {
-             "type": [
-              "number",
-              "null"
-             ],
-             "minimum": 0,
-             "description": "Round trip of the video connection in ms. `null` if not known"
-            }
-           }
-          }
-         }
-        },
-        "example": {
-         "net": {
-          "loss": 0.01,
-          "rtt": 35
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/NoReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#ml": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "ml",
-     "tags": [
-      "Moonlight"
-     ],
-     "summary": "Pair devices with Moonlight",
-     "description": "Works when `moonlight` in `/ws#status` is `true`.\n\n| `ml` | What it does |\n|---|---|\n| `\"list\"` | Only asks for the lists |\n| `\"pair\"` | Accepts a waiting device: its `secret` from `pending`, and the 4-digit `pin` that Moonlight shows |\n| `\"unpair\"` | Removes a device: its `id` from `clients` |\n\nPlaying in the Moonlight app does not use this API. The app connects to the ports of Moonlight (47984, 47989, 48010/tcp and 47999, 48100, 48200/udp).\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "oneOf": [
-          {
-           "title": "list",
-           "type": "object",
-           "required": [
-            "ml"
-           ],
-           "properties": {
-            "ml": {
-             "const": "list"
-            }
-           }
-          },
-          {
-           "title": "pair",
-           "type": "object",
-           "required": [
-            "ml",
-            "secret",
-            "pin"
-           ],
-           "properties": {
-            "ml": {
-             "const": "pair"
-            },
-            "secret": {
-             "type": "string",
-             "pattern": "^[0-9A-Za-z]{1,64}$"
-            },
-            "pin": {
-             "type": "string",
-             "pattern": "^[0-9]{4}$"
-            }
-           }
-          },
-          {
-           "title": "unpair",
-           "type": "object",
-           "required": [
-            "ml",
-            "id"
-           ],
-           "properties": {
-            "ml": {
-             "const": "unpair"
-            },
-            "id": {
-             "type": "string",
-             "pattern": "^[0-9]{1,32}$"
-            }
-           }
-          }
-         ]
-        },
-        "examples": {
-         "list": {
-          "summary": "Get the lists",
-          "value": {
-           "ml": "list"
-          }
-         },
-         "pair": {
-          "summary": "Accept a device",
-          "value": {
-           "ml": "pair",
-           "secret": "EXAMPLE1",
-           "pin": "1234"
-          }
-         },
-         "unpair": {
-          "summary": "Remove a device",
-          "value": {
-           "ml": "unpair",
-           "id": "1000000000000000001"
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "The lists as they are now, for all three. No reply if a value has the wrong form.",
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/MoonlightDevices"
-         },
-         "example": {
-          "ml": {
-           "ok": true,
-           "pending": [
-            {
-             "secret": "EXAMPLE1",
-             "ip": "192.0.2.10"
-            }
-           ],
-           "clients": [
-            {
-             "id": "1000000000000000001",
-             "ip": null
-            }
-           ]
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#mlmap": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "mlmap",
-     "tags": [
-      "Moonlight"
-     ],
-     "summary": "Rearrange the buttons of a Moonlight gamepad",
-     "description": "The list has one place for each button of the gamepad, always in this order (names as in `/ws#input`). Write into each place the button that the Switch should get.\n\n`B`, `A`, `Y`, `X`, `L`, `R`, `ZL`, `ZR`, `MINUS`, `PLUS`, `LS`, `RS`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `HOME`, `CAPTURE`\n\nEach of the 18 names has to appear once, so swap two of them. `null` goes back to the order above.\n\nAdmins only.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "mlmap",
-          "n"
-         ],
-         "properties": {
-          "mlmap": {
-           "type": [
-            "array",
-            "null"
-           ],
-           "minItems": 18,
-           "maxItems": 18,
-           "uniqueItems": true,
-           "items": {
-            "$ref": "#/components/schemas/Button"
-           },
-           "description": "18 button names, or `null` for the default"
-          },
-          "n": {
-           "type": "integer",
-           "minimum": 0,
-           "maximum": 3,
-           "description": "Number of the controller in Moonlight, counted from 0"
-          }
-         }
-        },
-        "examples": {
-         "swap": {
-          "summary": "Swap A and B on the first gamepad",
-          "value": {
-           "mlmap": [
-            "A",
-            "B",
-            "Y",
-            "X",
-            "L",
-            "R",
-            "ZL",
-            "ZR",
-            "MINUS",
-            "PLUS",
-            "LS",
-            "RS",
-            "DPAD_UP",
-            "DPAD_DOWN",
-            "DPAD_LEFT",
-            "DPAD_RIGHT",
-            "HOME",
-            "CAPTURE"
-           ],
-           "n": 0
-          }
-         },
-         "reset": {
-          "summary": "Back to the default",
-          "value": {
-           "mlmap": null,
-           "n": 0
-          }
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "$ref": "#/components/responses/StatusReply"
-      }
-     }
-    }
-   }
-  },
-  "/ws#dc_offer": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "dc_offer",
-     "tags": [
-      "Gamepads, phones, tablets and PCs"
-     ],
-     "summary": "Open the faster input channel",
-     "description": "A WebRTC DataChannel over UDP: a lost packet does not hold up the ones after it. You do not need it, everything also works over the WebSocket.\n\n1. Make an `RTCPeerConnection` with the list from `/ice`, and in it a DataChannel with the name `input` and `{ordered: false, maxRetransmits: 0}`.\n2. Make the offer and wait until all ICE candidates are in it. They cannot be added later. The built-in page waits 1.5 seconds at most.\n3. Send the offer with this message and set the answer.\n\nWhen the channel is open, it takes `/ws#input`, `/ws#motion` and `/ws#ping` as the same JSON text, and `/ws#rumble` arrives on it. Keep the WebSocket open, because the channel ends with it.\n\nUDP can lose the message that presses or releases a button. So the built-in page sends every button change on both paths with the same `seq`, and repeats the state every 100 ms over the WebSocket.\n\nAdmins and seat links.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "dc_offer"
-         ],
-         "properties": {
-          "dc_offer": {
-           "type": "object",
-           "required": [
-            "type",
-            "sdp"
-           ],
-           "properties": {
-            "type": {
-             "const": "offer"
-            },
-            "sdp": {
-             "type": "string"
-            }
-           }
-          }
-         }
-        },
-        "example": {
-         "dc_offer": {
-          "type": "offer",
-          "sdp": "v=0\r\n(...)"
-         }
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "One of three answers. An offer of the wrong form gets no reply, or `dc_unavailable`.",
-       "content": {
-        "application/json": {
-         "schema": {
-          "oneOf": [
-           {
-            "title": "dc_answer",
-            "type": "object",
-            "required": [
-             "dc_answer"
-            ],
-            "properties": {
-             "dc_answer": {
-              "type": "object",
-              "required": [
-               "type",
-               "sdp"
-              ],
-              "properties": {
-               "type": {
-                "const": "answer"
-               },
-               "sdp": {
-                "type": "string"
-               }
-              }
-             }
-            }
-           },
-           {
-            "title": "dc_unavailable",
-            "type": "object",
-            "required": [
-             "dc_unavailable"
-            ],
-            "properties": {
-             "dc_unavailable": {
-              "const": true
-             }
-            }
-           },
-           {
-            "title": "dc_error",
-            "type": "object",
-            "required": [
-             "dc_error"
-            ],
-            "properties": {
-             "dc_error": {
-              "const": true
-             }
-            }
-           }
-          ]
-         },
-         "examples": {
-          "answer": {
-           "summary": "The answer",
-           "value": {
-            "dc_answer": {
-             "type": "answer",
-             "sdp": "v=0\r\n(...)"
-            }
-           }
-          },
-          "unavailable": {
-           "summary": "Not for this server or this link, do not try again",
-           "value": {
-            "dc_unavailable": true
-           }
-          },
-          "error": {
-           "summary": "The offer did not work, go on over the WebSocket",
-           "value": {
-            "dc_error": true
-           }
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/ws#ping": {
-   "additionalOperations": {
-    "SEND": {
-     "operationId": "ping",
-     "tags": [
-      "Gamepads, phones, tablets and PCs"
-     ],
-     "summary": "Measure the delay to the server",
-     "description": "The server sends the same number back on the same path, WebSocket or DataChannel. Send `performance.now()`, and the difference when it comes back is the round trip in ms.\n\nEveryone.\n",
-     "requestBody": {
-      "required": true,
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "ping"
-         ],
-         "properties": {
-          "ping": {
-           "type": "number"
-          }
-         }
-        },
-        "example": {
-         "ping": 1234.5
-        }
-       }
-      }
-     },
-     "responses": {
-      "default": {
-       "description": "The same number",
-       "content": {
-        "application/json": {
-         "schema": {
-          "type": "object",
-          "required": [
-           "pong"
-          ],
-          "properties": {
-           "pong": {
-            "type": "number"
-           }
-          }
-         },
-         "example": {
-          "pong": 1234.5
-         }
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/diag": {
    "get": {
     "operationId": "diag",
@@ -1509,6 +276,59 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/Diagnostics"
+        },
+        "example": {
+         "version": "0.8.1",
+         "capture": {
+          "devices": [
+           "Example Capture"
+          ],
+          "format": "nv12"
+         },
+         "bluetooth": {
+          "adapters": 1,
+          "blocked": false
+         },
+         "slots": [
+          {
+           "state": "connected",
+           "mode": "pro",
+           "pairing": false,
+           "fail": null
+          }
+         ],
+         "encoder": {
+          "running": true,
+          "fps": 60,
+          "preset": "1080p60",
+          "lowlat": "on",
+          "backend": "vaapi(iHD)"
+         },
+         "stream": {
+          "api": true,
+          "ready": true,
+          "codecs": [
+           "H264",
+           "Opus"
+          ],
+          "kbps": 10120,
+          "viewers": 1
+         },
+         "input": {
+          "udp": true,
+          "dc": 1,
+          "clients": 1
+         },
+         "token": true,
+         "autoq": {
+          "on": true,
+          "quality": "1080p60",
+          "picked": "1080p60",
+          "levels": {
+           "1080p60": 1
+          }
+         },
+         "ice": null
         }
        }
       }
@@ -1623,15 +443,6 @@
    }
   },
   "responses": {
-   "NoReply": {
-    "description": "No reply. If a value is wrong, the server ignores the message."
-   },
-   "StatusReply": {
-    "description": "You get a new `/ws#status`. No reply if the value is wrong."
-   },
-   "WatchStatus": {
-    "description": "No reply of its own. Watch `slots` in the next `/ws#status` messages."
-   },
    "NoToken": {
     "description": "The token is missing or wrong, or the link has expired.",
     "content": {
@@ -1667,176 +478,6 @@
    }
   },
   "schemas": {
-   "Status": {
-    "type": "object",
-    "required": [
-     "slots",
-     "state",
-     "mode",
-     "quality",
-     "qualityNow",
-     "ladder",
-     "autoq",
-     "lowlat",
-     "wake",
-     "you",
-     "role"
-    ],
-    "properties": {
-     "slots": {
-      "type": "array",
-      "description": "One entry for each seat, 1P first",
-      "items": {
-       "$ref": "#/components/schemas/Seat"
-      }
-     },
-     "state": {
-      "type": "string",
-      "description": "The same as `slots[0].state`, for older clients"
-     },
-     "mode": {
-      "type": "string",
-      "description": "The same as `slots[0].mode`, for older clients"
-     },
-     "quality": {
-      "$ref": "#/components/schemas/Quality",
-      "description": "The picked quality"
-     },
-     "qualityNow": {
-      "$ref": "#/components/schemas/Quality",
-      "description": "The quality this connection should receive now. Lower than `quality` while automatic quality has stepped down"
-     },
-     "ladder": {
-      "type": "boolean",
-      "description": "`true`: the encoder makes every quality at the same time, so each device can receive its own. `false`: one quality for everyone"
-     },
-     "autoq": {
-      "$ref": "#/components/schemas/OnOff",
-      "description": "Automatic quality"
-     },
-     "lowlat": {
-      "$ref": "#/components/schemas/OnOff",
-      "description": "Low-latency encoding"
-     },
-     "wake": {
-      "type": "object",
-      "required": [
-       "reg",
-       "scan",
-       "asleep"
-      ],
-      "properties": {
-       "reg": {
-        "type": "boolean",
-        "description": "The wake signal is registered"
-       },
-       "scan": {
-        "type": "boolean",
-        "description": "A registration is running now"
-       },
-       "asleep": {
-        "type": "boolean",
-        "description": "At least one registered seat is not connected, so the Switch may be asleep or off. The built-in page shows its wake button then"
-       }
-      }
-     },
-     "you": {
-      "type": "integer",
-      "description": "Number of this connection"
-     },
-     "role": {
-      "enum": [
-       "admin",
-       "seat",
-       "watch"
-      ],
-      "description": "What your token allows"
-     },
-     "own": {
-      "type": "integer",
-      "description": "Seat of a seat link, counted from 0. Only for seat links"
-     },
-     "links": {
-      "type": "array",
-      "description": "The links for friends. Admins only, and only if the server has a `TOKEN`",
-      "items": {
-       "$ref": "#/components/schemas/Link"
-      }
-     },
-     "moonlight": {
-      "const": true,
-      "description": "Moonlight is turned on. Admins only, missing otherwise"
-     },
-     "mlmap": {
-      "type": "object",
-      "description": "Button lists from `/ws#mlmap` by controller number. Admins only, missing if there are none",
-      "additionalProperties": {
-       "type": "array",
-       "items": {
-        "$ref": "#/components/schemas/Button"
-       }
-      }
-     }
-    },
-    "example": {
-     "slots": [
-      {
-       "state": "connected",
-       "mode": "pro",
-       "users": 1,
-       "pairing": false,
-       "claimed": {
-        "claimers": 1,
-        "you": true
-       },
-       "fail": null,
-       "player": 1
-      },
-      {
-       "state": "connecting",
-       "mode": "pro",
-       "users": 0,
-       "pairing": false,
-       "claimed": {
-        "claimers": 0,
-        "you": false
-       },
-       "fail": {
-        "why": "silent",
-        "errno": "EHOSTDOWN"
-       }
-      }
-     ],
-     "state": "connected",
-     "mode": "pro",
-     "quality": "1080p60",
-     "qualityNow": "1080p60",
-     "ladder": true,
-     "autoq": "on",
-     "lowlat": "on",
-     "wake": {
-      "reg": true,
-      "scan": false,
-      "asleep": true
-     },
-     "you": 3,
-     "role": "admin",
-     "links": [
-      {
-       "k": "example-watch-token",
-       "role": "watch",
-       "exp": 1798761600,
-       "left": 3412
-      },
-      {
-       "k": "example-seat-token",
-       "role": "seat",
-       "slot": 1
-      }
-     ],
-     "moonlight": true
-    }
-   },
    "Seat": {
     "type": "object",
     "required": [
@@ -1948,194 +589,6 @@
      "left": {
       "type": "integer",
       "description": "Seconds until it expires, by the clock of the server"
-     }
-    }
-   },
-   "Input": {
-    "type": "object",
-    "required": [
-     "b",
-     "l",
-     "r"
-    ],
-    "properties": {
-     "b": {
-      "type": "array",
-      "maxItems": 32,
-      "items": {
-       "$ref": "#/components/schemas/Button"
-      },
-      "description": "Every button that is held now"
-     },
-     "l": {
-      "$ref": "#/components/schemas/Stick",
-      "description": "Left stick"
-     },
-     "r": {
-      "$ref": "#/components/schemas/Stick",
-      "description": "Right stick"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     },
-     "seq": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Number that grows with each message of this connection. The server ignores a message for the same seat whose number is not higher than the last one. Needed when you send over the WebSocket and the DataChannel at once"
-     },
-     "held": {
-      "type": "boolean",
-      "description": "`true` if the buttons were already held when the player moved here from another seat. They then do not make the server connect a lost seat again"
-     },
-     "m": {
-      "type": "array",
-      "minItems": 6,
-      "maxItems": 6,
-      "items": {
-       "type": "number"
-      },
-      "description": "Motion, as in `/ws#motion`"
-     },
-     "shake": {
-      "type": "boolean",
-      "description": "Shaking, as in `/ws#motion`"
-     }
-    }
-   },
-   "Motion": {
-    "type": "object",
-    "anyOf": [
-     {
-      "required": [
-       "m"
-      ]
-     },
-     {
-      "required": [
-       "shake"
-      ]
-     }
-    ],
-    "properties": {
-     "m": {
-      "type": "array",
-      "minItems": 6,
-      "maxItems": 6,
-      "items": {
-       "type": "number"
-      },
-      "description": "`[ax, ay, az, gx, gy, gz]`. The server limits the first three to ±8 G and the others to ±2000 degrees per second"
-     },
-     "shake": {
-      "type": "boolean",
-      "description": "`true` shakes, `false` stops"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     }
-    }
-   },
-   "Rumble": {
-    "type": "object",
-    "required": [
-     "rumble",
-     "lh",
-     "s",
-     "rseq"
-    ],
-    "properties": {
-     "rumble": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": {
-       "type": "number",
-       "minimum": 0,
-       "maximum": 1
-      },
-      "description": "Strength on the left and right side"
-     },
-     "lh": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": {
-       "type": "number",
-       "minimum": 0,
-       "maximum": 1
-      },
-      "description": "Strength of the low and the high frequencies. They fit the strong and the weak motor of a gamepad"
-     },
-     "s": {
-      "$ref": "#/components/schemas/SeatNumber"
-     },
-     "rseq": {
-      "type": "integer",
-      "description": "Number that grows with each rumble message of this seat"
-     }
-    }
-   },
-   "MoonlightDevices": {
-    "type": "object",
-    "required": [
-     "ml"
-    ],
-    "properties": {
-     "ml": {
-      "type": "object",
-      "required": [
-       "ok",
-       "pending",
-       "clients"
-      ],
-      "properties": {
-       "ok": {
-        "type": "boolean",
-        "description": "`false` if the Moonlight host did not answer or refused, for example because of a wrong PIN"
-       },
-       "pending": {
-        "type": "array",
-        "description": "Devices that wait for a PIN",
-        "items": {
-         "type": "object",
-         "required": [
-          "secret",
-          "ip"
-         ],
-         "properties": {
-          "secret": {
-           "type": "string"
-          },
-          "ip": {
-           "type": "string"
-          }
-         }
-        }
-       },
-       "clients": {
-        "type": "array",
-        "description": "Paired devices",
-        "items": {
-         "type": "object",
-         "required": [
-          "id",
-          "ip"
-         ],
-         "properties": {
-          "id": {
-           "type": "string"
-          },
-          "ip": {
-           "type": [
-            "string",
-            "null"
-           ],
-           "description": "Address of the device while it is streaming, otherwise `null`"
-          }
-         }
-        }
-       }
-      }
      }
     }
    },
@@ -2321,59 +774,6 @@
       ],
       "description": "Kind of the server in `/ice`, `null` if there is none"
      }
-    },
-    "example": {
-     "version": "0.8.1",
-     "capture": {
-      "devices": [
-       "Example Capture"
-      ],
-      "format": "nv12"
-     },
-     "bluetooth": {
-      "adapters": 1,
-      "blocked": false
-     },
-     "slots": [
-      {
-       "state": "connected",
-       "mode": "pro",
-       "pairing": false,
-       "fail": null
-      }
-     ],
-     "encoder": {
-      "running": true,
-      "fps": 60,
-      "preset": "1080p60",
-      "lowlat": "on",
-      "backend": "vaapi(iHD)"
-     },
-     "stream": {
-      "api": true,
-      "ready": true,
-      "codecs": [
-       "H264",
-       "Opus"
-      ],
-      "kbps": 10120,
-      "viewers": 1
-     },
-     "input": {
-      "udp": true,
-      "dc": 1,
-      "clients": 1
-     },
-     "token": true,
-     "autoq": {
-      "on": true,
-      "quality": "1080p60",
-      "picked": "1080p60",
-      "levels": {
-       "1080p60": 1
-      }
-     },
-     "ice": null
     }
    },
    "VideoError": {
@@ -2454,6 +854,1063 @@
     "enum": [
      "on",
      "off"
+    ]
+   },
+   "DeniedMessage": {
+    "description": "`RECEIVE /ws#denied`: Token refused",
+    "type": "object",
+    "required": [
+     "denied"
+    ],
+    "properties": {
+     "denied": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "denied": true
+     }
+    ]
+   },
+   "LinkAddMessage": {
+    "description": "`SEND /ws#link_add`: Make a link for a friend",
+    "type": "object",
+    "required": [
+     "link_add"
+    ],
+    "properties": {
+     "link_add": {
+      "description": "`\"watch\"`, or the number of the seat (0 is 1P)",
+      "oneOf": [
+       {
+        "const": "watch"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     },
+     "ttl": {
+      "type": "integer",
+      "enum": [
+       3600,
+       86400,
+       604800
+      ],
+      "description": "Seconds until it expires. Without it the link never expires."
+     }
+    },
+    "examples": [
+     {
+      "link_add": "watch",
+      "ttl": 86400
+     },
+     {
+      "link_add": 1
+     }
+    ]
+   },
+   "LinkDelMessage": {
+    "description": "`SEND /ws#link_del`: Delete a link",
+    "type": "object",
+    "required": [
+     "link_del"
+    ],
+    "properties": {
+     "link_del": {
+      "type": "string",
+      "description": "`k` of the link, from `links` in `/ws#status`"
+     }
+    },
+    "examples": [
+     {
+      "link_del": "example-link-token"
+     }
+    ]
+   },
+   "StatusMessage": {
+    "description": "`RECEIVE /ws#status`: State of the seats and settings",
+    "type": "object",
+    "required": [
+     "slots",
+     "state",
+     "mode",
+     "quality",
+     "qualityNow",
+     "ladder",
+     "autoq",
+     "lowlat",
+     "wake",
+     "you",
+     "role"
+    ],
+    "properties": {
+     "slots": {
+      "type": "array",
+      "description": "One entry for each seat, 1P first",
+      "items": {
+       "$ref": "#/components/schemas/Seat"
+      }
+     },
+     "state": {
+      "type": "string",
+      "description": "The same as `slots[0].state`, for older clients"
+     },
+     "mode": {
+      "type": "string",
+      "description": "The same as `slots[0].mode`, for older clients"
+     },
+     "quality": {
+      "$ref": "#/components/schemas/Quality",
+      "description": "The picked quality"
+     },
+     "qualityNow": {
+      "$ref": "#/components/schemas/Quality",
+      "description": "The quality this connection should receive now. Lower than `quality` while automatic quality has stepped down"
+     },
+     "ladder": {
+      "type": "boolean",
+      "description": "`true`: the encoder makes every quality at the same time, so each device can receive its own. `false`: one quality for everyone"
+     },
+     "autoq": {
+      "$ref": "#/components/schemas/OnOff",
+      "description": "Automatic quality"
+     },
+     "lowlat": {
+      "$ref": "#/components/schemas/OnOff",
+      "description": "Low-latency encoding"
+     },
+     "wake": {
+      "type": "object",
+      "required": [
+       "reg",
+       "scan",
+       "asleep"
+      ],
+      "properties": {
+       "reg": {
+        "type": "boolean",
+        "description": "The wake signal is registered"
+       },
+       "scan": {
+        "type": "boolean",
+        "description": "A registration is running now"
+       },
+       "asleep": {
+        "type": "boolean",
+        "description": "At least one registered seat is not connected, so the Switch may be asleep or off. The built-in page shows its wake button then. It does not count seats with `refused` or `kicked` in `fail`, seats that wait after `/ws#pair`, and seats whose adapter is unplugged"
+       }
+      }
+     },
+     "you": {
+      "type": "integer",
+      "description": "Number of this connection"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "seat",
+       "watch"
+      ],
+      "description": "What your token allows"
+     },
+     "own": {
+      "type": "integer",
+      "description": "Seat of a seat link, counted from 0. Only for seat links"
+     },
+     "links": {
+      "type": "array",
+      "description": "The links for friends. Admins only, and only if the server has a `TOKEN`",
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      }
+     },
+     "moonlight": {
+      "const": true,
+      "description": "Moonlight is turned on. Admins only, missing otherwise"
+     },
+     "mlmap": {
+      "type": "object",
+      "description": "Button lists from `/ws#mlmap` by controller number. Admins only, missing if there are none",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Button"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "slots": [
+       {
+        "state": "connected",
+        "mode": "pro",
+        "users": 1,
+        "pairing": false,
+        "claimed": {
+         "claimers": 1,
+         "you": true
+        },
+        "fail": null,
+        "player": 1
+       },
+       {
+        "state": "connecting",
+        "mode": "pro",
+        "users": 0,
+        "pairing": false,
+        "claimed": {
+         "claimers": 0,
+         "you": false
+        },
+        "fail": {
+         "why": "silent",
+         "errno": "EHOSTDOWN"
+        }
+       }
+      ],
+      "state": "connected",
+      "mode": "pro",
+      "quality": "1080p60",
+      "qualityNow": "1080p60",
+      "ladder": true,
+      "autoq": "on",
+      "lowlat": "on",
+      "wake": {
+       "reg": true,
+       "scan": false,
+       "asleep": true
+      },
+      "you": 3,
+      "role": "admin",
+      "links": [
+       {
+        "k": "example-watch-token",
+        "role": "watch",
+        "exp": 1798761600,
+        "left": 3412
+       },
+       {
+        "k": "example-seat-token",
+        "role": "seat",
+        "slot": 1
+       }
+      ],
+      "moonlight": true
+     }
+    ]
+   },
+   "InputMessage": {
+    "description": "`SEND /ws#input`: Press buttons and move sticks",
+    "type": "object",
+    "required": [
+     "b",
+     "l",
+     "r"
+    ],
+    "properties": {
+     "b": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "description": "Every button that is held now"
+     },
+     "l": {
+      "$ref": "#/components/schemas/Stick",
+      "description": "Left stick"
+     },
+     "r": {
+      "$ref": "#/components/schemas/Stick",
+      "description": "Right stick"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number that grows with each message of this connection. The server ignores a message for the same seat whose number is not higher than the last one. Needed when you send over the WebSocket and the DataChannel at once"
+     },
+     "held": {
+      "type": "boolean",
+      "description": "`true` if the buttons were already held when the player moved here from another seat. They then do not make the server connect a lost seat again"
+     },
+     "m": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+       "type": "number"
+      },
+      "description": "Motion, as in `/ws#motion`"
+     },
+     "shake": {
+      "type": "boolean",
+      "description": "Shaking, as in `/ws#motion`"
+     }
+    },
+    "examples": [
+     {
+      "b": [
+       "A"
+      ],
+      "l": [
+       0,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 0
+     },
+     {
+      "b": [],
+      "l": [
+       0,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 0
+     },
+     {
+      "b": [
+       "B"
+      ],
+      "l": [
+       100,
+       0
+      ],
+      "r": [
+       0,
+       0
+      ],
+      "s": 1,
+      "seq": 42
+     }
+    ]
+   },
+   "MotionMessage": {
+    "description": "`SEND /ws#motion`: Tilt, turn or shake the controller",
+    "type": "object",
+    "anyOf": [
+     {
+      "required": [
+       "m"
+      ]
+     },
+     {
+      "required": [
+       "shake"
+      ]
+     }
+    ],
+    "properties": {
+     "m": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+       "type": "number"
+      },
+      "description": "`[ax, ay, az, gx, gy, gz]`. The server limits the first three to ±8 G and the others to ±2000 degrees per second"
+     },
+     "shake": {
+      "type": "boolean",
+      "description": "`true` shakes, `false` stops"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "m": [
+       0,
+       0,
+       1,
+       0,
+       0,
+       90
+      ],
+      "s": 0
+     },
+     {
+      "shake": true,
+      "s": 0
+     }
+    ]
+   },
+   "RumbleMessage": {
+    "description": "`RECEIVE /ws#rumble`: The game shakes the controller",
+    "type": "object",
+    "required": [
+     "rumble",
+     "lh",
+     "s",
+     "rseq"
+    ],
+    "properties": {
+     "rumble": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "description": "Strength on the left and right side"
+     },
+     "lh": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "description": "Strength of the low and the high frequencies. They fit the strong and the weak motor of a gamepad"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     },
+     "rseq": {
+      "type": "integer",
+      "description": "Number that grows with each rumble message of this seat"
+     }
+    },
+    "examples": [
+     {
+      "rumble": [
+       0.42,
+       0.42
+      ],
+      "lh": [
+       0.42,
+       0.1
+      ],
+      "s": 0,
+      "rseq": 107
+     }
+    ]
+   },
+   "SeatMessage": {
+    "description": "`SEND /ws#seat`: Tell the others which seats you use",
+    "type": "object",
+    "required": [
+     "seat"
+    ],
+    "properties": {
+     "seat": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "Seats, counted from 0. If one of them does not exist, the server ignores the message"
+     }
+    },
+    "examples": [
+     {
+      "seat": [
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "PairMessage": {
+    "description": "`SEND /ws#pair`: Register a seat on the Switch",
+    "type": "object",
+    "required": [
+     "pair"
+    ],
+    "properties": {
+     "pair": {
+      "type": "boolean",
+      "description": "`true` registers, `false` cancels"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "pair": true,
+      "s": 0
+     },
+     {
+      "pair": false,
+      "s": 0
+     }
+    ]
+   },
+   "ReconnectMessage": {
+    "description": "`SEND /ws#reconnect`: Connect a seat again now",
+    "type": "object",
+    "required": [
+     "reconnect"
+    ],
+    "properties": {
+     "reconnect": {
+      "const": true
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "reconnect": true,
+      "s": 0
+     }
+    ]
+   },
+   "ModeMessage": {
+    "description": "`SEND /ws#mode`: Change the controller type of a seat",
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "$ref": "#/components/schemas/ControllerType"
+     },
+     "s": {
+      "$ref": "#/components/schemas/SeatNumber"
+     }
+    },
+    "examples": [
+     {
+      "mode": "joycon_r",
+      "s": 1
+     }
+    ]
+   },
+   "WakeMessage": {
+    "description": "`SEND /ws#wake`: Wake the Switch",
+    "type": "object",
+    "required": [
+     "wake"
+    ],
+    "properties": {
+     "wake": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "wake": true
+     }
+    ]
+   },
+   "WakeReply": {
+    "description": "`SEND /ws#wake`: The result, followed by a new `/ws#status`",
+    "type": "object",
+    "required": [
+     "wake"
+    ],
+    "properties": {
+     "wake": {
+      "enum": [
+       "sent",
+       "unregistered",
+       "busy",
+       "failed"
+      ],
+      "description": "`sent`: the signal went out. `unregistered`: use `/ws#wake_reg` first. `busy`: the last try was less than 10 seconds ago, or a registration is running. `failed`: the Bluetooth adapter could not send it."
+     }
+    },
+    "examples": [
+     {
+      "wake": "sent"
+     }
+    ]
+   },
+   "WakeRegMessage": {
+    "description": "`SEND /ws#wake_reg`: Register the wake signal",
+    "type": "object",
+    "required": [
+     "wake_reg"
+    ],
+    "properties": {
+     "wake_reg": {
+      "const": true
+     }
+    },
+    "examples": [
+     {
+      "wake_reg": true
+     }
+    ]
+   },
+   "WakeRegReply": {
+    "description": "`SEND /ws#wake_reg`: The result, up to 30 seconds later, followed by a new `/ws#status`",
+    "type": "object",
+    "required": [
+     "wake_reg"
+    ],
+    "properties": {
+     "wake_reg": {
+      "enum": [
+       "ok",
+       "timeout",
+       "busy",
+       "failed"
+      ],
+      "description": "`ok`: registered. `timeout`: no signal within 30 seconds. `busy`: another registration is running. `failed`: the Bluetooth adapter could not listen."
+     }
+    },
+    "examples": [
+     {
+      "wake_reg": "ok"
+     }
+    ]
+   },
+   "QualityMessage": {
+    "description": "`SEND /ws#quality`: Choose the picture quality",
+    "type": "object",
+    "required": [
+     "quality"
+    ],
+    "properties": {
+     "quality": {
+      "$ref": "#/components/schemas/Quality"
+     }
+    },
+    "examples": [
+     {
+      "quality": "720p60"
+     }
+    ]
+   },
+   "AutoqMessage": {
+    "description": "`SEND /ws#autoq`: Turn automatic quality on or off",
+    "type": "object",
+    "required": [
+     "autoq"
+    ],
+    "properties": {
+     "autoq": {
+      "$ref": "#/components/schemas/OnOff"
+     }
+    },
+    "examples": [
+     {
+      "autoq": "on"
+     }
+    ]
+   },
+   "LowlatMessage": {
+    "description": "`SEND /ws#lowlat`: Turn low-latency encoding on or off",
+    "type": "object",
+    "required": [
+     "lowlat"
+    ],
+    "properties": {
+     "lowlat": {
+      "$ref": "#/components/schemas/OnOff"
+     }
+    },
+    "examples": [
+     {
+      "lowlat": "on"
+     }
+    ]
+   },
+   "NetMessage": {
+    "description": "`SEND /ws#net`: Report how well the picture arrives",
+    "type": "object",
+    "required": [
+     "net"
+    ],
+    "properties": {
+     "net": {
+      "type": "object",
+      "required": [
+       "loss"
+      ],
+      "properties": {
+       "loss": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Share of video packets lost in the last 10 seconds: `lost / (lost + received)`, rounded to 0.01. In the video `inbound-rtp` of `getStats()`, `lost` is how much `packetsLost + nackCount` grew in that time, and `received` how much `packetsReceived` grew. `nackCount` is in it because a packet that was sent again no longer counts in `packetsLost`"
+       },
+       "rtt": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0,
+        "description": "Round trip of the video connection in ms. `null` if not known"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "net": {
+       "loss": 0.01,
+       "rtt": 35
+      }
+     }
+    ]
+   },
+   "MlMessage": {
+    "description": "`SEND /ws#ml`: Pair devices with Moonlight",
+    "oneOf": [
+     {
+      "title": "ml list",
+      "type": "object",
+      "required": [
+       "ml"
+      ],
+      "properties": {
+       "ml": {
+        "const": "list"
+       }
+      }
+     },
+     {
+      "title": "ml pair",
+      "type": "object",
+      "required": [
+       "ml",
+       "secret",
+       "pin"
+      ],
+      "properties": {
+       "ml": {
+        "const": "pair"
+       },
+       "secret": {
+        "type": "string",
+        "pattern": "^[0-9A-Za-z]{1,64}$"
+       },
+       "pin": {
+        "type": "string",
+        "pattern": "^[0-9]{4}$"
+       }
+      }
+     },
+     {
+      "title": "ml unpair",
+      "type": "object",
+      "required": [
+       "ml",
+       "id"
+      ],
+      "properties": {
+       "ml": {
+        "const": "unpair"
+       },
+       "id": {
+        "type": "string",
+        "pattern": "^[0-9]{1,32}$"
+       }
+      }
+     }
+    ],
+    "examples": [
+     {
+      "ml": "list"
+     },
+     {
+      "ml": "pair",
+      "secret": "EXAMPLE1",
+      "pin": "1234"
+     },
+     {
+      "ml": "unpair",
+      "id": "1000000000000000001"
+     }
+    ]
+   },
+   "MlReply": {
+    "description": "`SEND /ws#ml`: The lists as they are now, for all three. No reply if a value has the wrong form.",
+    "type": "object",
+    "required": [
+     "ml"
+    ],
+    "properties": {
+     "ml": {
+      "type": "object",
+      "required": [
+       "ok",
+       "pending",
+       "clients"
+      ],
+      "properties": {
+       "ok": {
+        "type": "boolean",
+        "description": "`false` if the Moonlight host did not answer or refused, for example because of a wrong PIN"
+       },
+       "pending": {
+        "type": "array",
+        "description": "Devices that wait for a PIN",
+        "items": {
+         "type": "object",
+         "required": [
+          "secret",
+          "ip"
+         ],
+         "properties": {
+          "secret": {
+           "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "clients": {
+        "type": "array",
+        "description": "Paired devices",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "ip"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "ip": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Address of the device while it is streaming, otherwise `null`"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "ml": {
+       "ok": true,
+       "pending": [
+        {
+         "secret": "EXAMPLE1",
+         "ip": "192.0.2.10"
+        }
+       ],
+       "clients": [
+        {
+         "id": "1000000000000000001",
+         "ip": null
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "MlmapMessage": {
+    "description": "`SEND /ws#mlmap`: Rearrange the buttons of a Moonlight gamepad",
+    "type": "object",
+    "required": [
+     "mlmap",
+     "n"
+    ],
+    "properties": {
+     "mlmap": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 18,
+      "maxItems": 18,
+      "uniqueItems": true,
+      "items": {
+       "$ref": "#/components/schemas/Button"
+      },
+      "description": "18 button names, or `null` for the default"
+     },
+     "n": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "Number of the controller in Moonlight, counted from 0"
+     }
+    },
+    "examples": [
+     {
+      "mlmap": [
+       "A",
+       "B",
+       "Y",
+       "X",
+       "L",
+       "R",
+       "ZL",
+       "ZR",
+       "MINUS",
+       "PLUS",
+       "LS",
+       "RS",
+       "DPAD_UP",
+       "DPAD_DOWN",
+       "DPAD_LEFT",
+       "DPAD_RIGHT",
+       "HOME",
+       "CAPTURE"
+      ],
+      "n": 0
+     },
+     {
+      "mlmap": null,
+      "n": 0
+     }
+    ]
+   },
+   "DcOfferMessage": {
+    "description": "`SEND /ws#dc_offer`: Open the faster input channel",
+    "type": "object",
+    "required": [
+     "dc_offer"
+    ],
+    "properties": {
+     "dc_offer": {
+      "type": "object",
+      "required": [
+       "type",
+       "sdp"
+      ],
+      "properties": {
+       "type": {
+        "const": "offer"
+       },
+       "sdp": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "dc_offer": {
+       "type": "offer",
+       "sdp": "v=0\r\n(...)"
+      }
+     }
+    ]
+   },
+   "DcOfferReply": {
+    "description": "`SEND /ws#dc_offer`: One of three answers. An offer of the wrong form gets no reply, or `dc_unavailable`.",
+    "oneOf": [
+     {
+      "title": "dc_answer",
+      "type": "object",
+      "required": [
+       "dc_answer"
+      ],
+      "properties": {
+       "dc_answer": {
+        "type": "object",
+        "required": [
+         "type",
+         "sdp"
+        ],
+        "properties": {
+         "type": {
+          "const": "answer"
+         },
+         "sdp": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     },
+     {
+      "title": "dc_unavailable",
+      "type": "object",
+      "required": [
+       "dc_unavailable"
+      ],
+      "properties": {
+       "dc_unavailable": {
+        "const": true
+       }
+      }
+     },
+     {
+      "title": "dc_error",
+      "type": "object",
+      "required": [
+       "dc_error"
+      ],
+      "properties": {
+       "dc_error": {
+        "const": true
+       }
+      }
+     }
+    ],
+    "examples": [
+     {
+      "dc_answer": {
+       "type": "answer",
+       "sdp": "v=0\r\n(...)"
+      }
+     },
+     {
+      "dc_unavailable": true
+     },
+     {
+      "dc_error": true
+     }
+    ]
+   },
+   "PingMessage": {
+    "description": "`SEND /ws#ping`: Measure the delay to the server",
+    "type": "object",
+    "required": [
+     "ping"
+    ],
+    "properties": {
+     "ping": {
+      "type": "number"
+     }
+    },
+    "examples": [
+     {
+      "ping": 1234.5
+     }
+    ]
+   },
+   "PingReply": {
+    "description": "`SEND /ws#ping`: The same number",
+    "type": "object",
+    "required": [
+     "pong"
+    ],
+    "properties": {
+     "pong": {
+      "type": "number"
+     }
+    },
+    "examples": [
+     {
+      "pong": 1234.5
+     }
     ]
    }
   }

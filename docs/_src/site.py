@@ -156,7 +156,8 @@ T = {
   api_h1="API reference",
   api_lead="Build your own page or app for the Switch 2. Here is every address and message the server takes, grouped by device.",
   api_links=("Download openapi.json", "See a working example"),
-  api_note="This page has no server behind it, so it shows the API but does not send requests.",
+  api_note="This page has no server behind it, so it shows the API but does not send requests. The file has the WebSocket messages only as schemas; how to use them is on this page.",
+  api_file=f"This file has the WebSocket messages only as schemas (`SEND /ws#pair` is `PairMessage`); how to use them is on the [API page]({SITE}api/).",
   api_nojs="This list needs JavaScript. Without it, open openapi.json.",
   ex_h="A working example",
   ex_p="This page signs in with the token in its own address, shows the picture, and presses A on 1P. Save it as <code>index.html</code>.",
@@ -250,7 +251,8 @@ T["ko"] = dict(
   api_h1="API 문서",
   api_lead="스위치2를 조작하는 웹 화면이나 앱을 직접 만들 수 있습니다. 서버가 받는 주소와 메시지를 장비별로 모두 정리했습니다.",
   api_links=("openapi.json 내려받기", "동작하는 예제 보기"),
-  api_note="이 페이지에는 연결된 서버가 없어 API를 보여 주기만 하고 요청은 보내지 않습니다.",
+  api_note="이 페이지에는 연결된 서버가 없어 API를 보여 주기만 하고 요청은 보내지 않습니다. 파일에는 WebSocket 메시지가 스키마로만 들어 있고, 사용 방법은 이 페이지에 있습니다.",
+  api_file=f"이 파일에는 WebSocket 메시지가 스키마로만 들어 있고(`SEND /ws#pair`는 `PairMessage`), 사용 방법은 [API 문서 페이지]({SITE}ko/api/)에 있습니다.",
   api_nojs="이 목록은 JavaScript가 있어야 보입니다. 없으면 openapi.json을 여세요.",
   ex_h="동작하는 예제",
   ex_p="주소에 든 토큰으로 로그인하고, 영상을 보여 주고, 1P의 A 버튼을 누르는 페이지입니다. <code>index.html</code>로 저장하세요.",
@@ -346,7 +348,7 @@ def guide(L):
 
 
 def openapi(ko):
-    """openapi.yaml in one language: x-ko-<key> replaces <key> in the Korean file and is left out of the English one."""
+    """openapi.yaml in one language, as the page shows it: x-ko-<key> replaces <key> in Korean and is left out in English."""
     src = yaml.safe_load((Path(__file__).parent / "openapi.yaml").read_text(encoding="utf-8"))
     tags = {t["name"]: t["x-ko-name"] for t in src["tags"]}
 
@@ -366,11 +368,39 @@ def openapi(ko):
 
     spec = pick(src)
     spec["info"]["version"] = VER
-    return json.dumps(spec, ensure_ascii=False, indent=1) + "\n"
+    return spec
+
+
+def download(spec, L):
+    """Changes openapi() into the file for other tools. They refuse OpenAPI 3.2 and a # in a path, so this is 3.1.1 with the HTTP
+    addresses only, and each WebSocket message is a schema: SEND /ws#ping is PingMessage, and its answer is PingReply."""
+    schemas = spec["components"]["schemas"]
+    for path in [p for p in spec["paths"] if "#" in p]:
+        for method, op in spec["paths"].pop(path)["additionalOperations"].items():
+            body, answer = op.get("requestBody"), op["responses"]["default"]  # a message you receive has no body
+            for kind, text, part in (("Message", op["summary"], body or answer), ("Reply", answer.get("description"), answer if body else {})):
+                if "content" not in part:
+                    continue
+                media = part["content"]["application/json"]
+                schema = media["schema"]
+                if "$ref" in schema:
+                    schema = schemas.pop(schema["$ref"].rpartition("/")[2])
+                examples = [e["value"] for e in media["examples"].values()] if "examples" in media else [media["example"]]
+                name = op["operationId"].title().replace("_", "") + kind
+                schemas[name] = {"description": f"`{method} {path}`: {text}", **schema, "examples": examples}
+    paths = json.dumps(spec["paths"])
+    responses = spec["components"]["responses"]
+    for name in [r for r in responses if f'/responses/{r}"' not in paths]:
+        del responses[name]
+    server = spec["servers"][0]
+    server["url"] = server["url"].format(**{k: v["default"] for k, v in server.pop("variables").items()})
+    spec["openapi"] = "3.1.1"
+    spec["info"]["description"] = L["api_file"] + "\n\n" + spec["info"]["description"]
+    return spec
 
 
 def api(L):
-    """The API reference: Swagger UI (assets/api.js) shows the openapi.json next to the page, then comes api-example.html as text."""
+    """The API reference: Swagger UI (assets/api.js) shows the page.json next to the page, then comes api-example.html as text."""
     code = lambda s: "<pre><code>" + esc(s.strip()).replace("'", "&#39;") + "</code></pre>"  # build() would curl the quotes
     example = (Path(__file__).parent / "api-example.html").read_text(encoding="utf-8")
     caddy = ":8081\n@server path /ws /whep /ice\nreverse_proxy @server <server-ip>:8080\nfile_server"
@@ -525,12 +555,18 @@ def build(html, dest):
     print(out, len(html))
 
 
+def save(spec, dest):
+    (REPO / "docs" / dest).write_text(json.dumps(spec, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 for L in T.values():
     d = "ko/" if L["lang"] == "ko" else ""
     build(page(L), d + "index.html")
     build(guide(L), d + "install/index.html")
     build(api(L), d + "api/index.html")
-    (REPO / "docs" / d / "api/openapi.json").write_text(openapi(bool(d)), encoding="utf-8", newline="\n")
+    spec = openapi(bool(d))
+    save(spec, d + "api/page.json")
+    save(download(spec, L), d + "api/openapi.json")
 
 alts = lambda sub: "".join(f'<xhtml:link rel="alternate" hreflang="{h}" href="{SITE}{d}{sub}"/>' for h, d in (("en", ""), ("ko", "ko/"), ("x-default", "")))
 urls = "".join(f"<url><loc>{SITE}{d}{sub}</loc>{alts(sub)}</url>\n" for sub in ("", "install/", "api/") for d in ("", "ko/"))

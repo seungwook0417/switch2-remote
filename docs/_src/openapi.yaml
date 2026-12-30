@@ -1,4 +1,5 @@
-# Source of the API reference. site.py turns it into docs/api/openapi.json (English) and docs/ko/api/openapi.json (Korean).
+# Source of the API reference. For each language site.py makes two files from it, in docs/api/ and docs/ko/api/:
+#   page.json is what Swagger UI shows, and openapi.json is the download that other tools can read (see download() there).
 # - The facts come from nxbt/server.py. tests/test_site.py checks that no route and no message is missing here.
 # - x-ko-<key> next to <key> is the Korean text. Every description needs one; site.py stops if it is missing.
 # - Line breaks inside a text show up on the page, so each paragraph is one line.
@@ -36,10 +37,11 @@ info:
 
     ### WebSocket messages
 
-    Playing and settings go through one WebSocket, as JSON text. This page shows each message like an address: `SEND /ws#pair` is a message you send, `RECEIVE /ws#status` is one you get. The part after `#` is only the name of the message here. The address to connect to is always `/ws`.
+    Playing and settings go through one WebSocket, as JSON text. Each message is written like an address: `SEND /ws#pair` is a message you send, `RECEIVE /ws#status` is one you get. The part after `#` is only the name of the message here. The address to connect to is always `/ws`.
 
     - Send one command per message. If a message holds several, only one of them runs.
     - A message can have up to 4,096 characters. Only `dc_offer` can be longer.
+    - Do not add keys of your own. With the token of a link, one unknown key makes the server ignore the whole message. For an admin it only skips that key.
     - Seats count from 0: `"s": 0` is 1P and `"s": 3` is 4P. Without `s` the message is for 1P.
 
     ### Errors
@@ -51,19 +53,7 @@ info:
     | WebSocket, wrong message | Nothing. The server ignores the message and the connection stays open |
     | WebSocket, message over 65,536 bytes | The connection closes with code 1009 |
 
-    <details><summary>Internal only: paths you should not use</summary>
-
-    These parts talk to each other on the server. They are not for use from outside and can change in any version.
-
-    | Internal path | What it is for | Use this instead |
-    |---|---|---|
-    | `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx: WHEP, RTSP and its own API | `/whep`, `/diag` |
-    | `127.0.0.1:8990/udp` | Progress of the encoder | `/diag` |
-    | `/config/quality`, `/config/quality-user`, `/config/autoq`, `/config/lowlat`, `/config/links` | Files with the settings | `/ws#quality`, `/ws#autoq`, `/ws#lowlat`, `/ws#link_add` |
-    | `/run/wolf/wolf.sock` | Pairing API of Wolf, the Moonlight host | `/ws#ml` |
-    | `moonlight-bridge` | Passes gamepads from Moonlight on to `/ws`. It opens no port | |
-
-    </details>
+    **Internal only:** the parts of the server also talk to each other over local ports and files. Do not use those, they can change in any version. They are described in [Architecture](https://github.com/seungwook0417/switch2-remote/blob/main/docs/architecture.md).
   x-ko-description: |
     switch2-remote로 자기 웹 화면이나 앱을 만들 때 필요한 것입니다. 영상을 보고, 조작하고, 설정을 바꾸는 방법을 이 버전의 서버 코드에서 그대로 옮겼습니다.
 
@@ -91,10 +81,11 @@ info:
 
     ### WebSocket 메시지
 
-    조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 보여 줍니다. `SEND /ws#pair`는 보내는 메시지이고 `RECEIVE /ws#status`는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws`입니다.
+    조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 적습니다. `SEND /ws#pair`는 보내는 메시지이고 `RECEIVE /ws#status`는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws`입니다.
 
     - 명령은 메시지 하나에 하나씩 보냅니다. 여러 개를 함께 넣으면 그중 하나만 실행됩니다.
     - 메시지는 4,096자까지입니다. `dc_offer`만 더 길어도 됩니다.
+    - 문서에 없는 키를 넣지 마세요. 링크의 토큰이면 모르는 키가 하나만 있어도 메시지 전체를 무시하고, 관리자면 그 키만 건너뜁니다.
     - 자리는 0부터 셉니다. `"s": 0`이 1P, `"s": 3`이 4P입니다. `s`가 없으면 1P입니다.
 
     ### 오류
@@ -106,19 +97,7 @@ info:
     | WebSocket, 메시지가 틀림 | 아무것도 오지 않습니다. 서버는 그 메시지를 무시하고 연결은 그대로 둡니다 |
     | WebSocket, 65,536바이트가 넘는 메시지 | 코드 1009로 연결이 끊깁니다 |
 
-    <details><summary>내부용: 밖에서 쓰지 않는 통로</summary>
-
-    서버 안에서 프로그램끼리 쓰는 통로입니다. 밖에서 쓰는 용도가 아니며 버전마다 바뀔 수 있습니다.
-
-    | 내부 통로 | 쓰임 | 대신 쓸 것 |
-    |---|---|---|
-    | `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx의 WHEP, RTSP, 자체 API | `/whep`, `/diag` |
-    | `127.0.0.1:8990/udp` | 인코더 진행 상황 | `/diag` |
-    | `/config/quality`, `/config/quality-user`, `/config/autoq`, `/config/lowlat`, `/config/links` | 설정을 저장한 파일 | `/ws#quality`, `/ws#autoq`, `/ws#lowlat`, `/ws#link_add` |
-    | `/run/wolf/wolf.sock` | Moonlight 호스트인 Wolf의 페어링 API | `/ws#ml` |
-    | `moonlight-bridge` | Moonlight의 패드 입력을 `/ws`로 넘김. 여는 포트는 없음 | |
-
-    </details>
+    **내부용:** 서버의 각 부분은 로컬 포트와 파일로도 서로 주고받습니다. 버전마다 바뀔 수 있으니 쓰지 마세요. [아키텍처](https://github.com/seungwook0417/switch2-remote/blob/main/docs/architecture.ko.md) 문서에 있습니다.
 servers:
   - url: http://{host}:{port}
     description: Your own server
@@ -324,6 +303,24 @@ paths:
             content:
               application/json:
                 schema: {$ref: "#/components/schemas/Status"}
+                example:
+                  slots:
+                    - {state: connected, mode: pro, users: 1, pairing: false, claimed: {claimers: 1, you: true}, fail: null, player: 1}
+                    - {state: connecting, mode: pro, users: 0, pairing: false, claimed: {claimers: 0, you: false}, fail: {why: silent, errno: EHOSTDOWN}}
+                  state: connected
+                  mode: pro
+                  quality: 1080p60
+                  qualityNow: 1080p60
+                  ladder: true
+                  autoq: "on"
+                  lowlat: "on"
+                  wake: {reg: true, scan: false, asleep: true}
+                  you: 3
+                  role: admin
+                  links:
+                    - {k: example-watch-token, role: watch, exp: 1798761600, left: 3412}
+                    - {k: example-seat-token, role: seat, slot: 1}
+                  moonlight: true
 
   /ws#input:
     additionalOperations:
@@ -489,11 +486,11 @@ paths:
 
           | Device | Read | `m` |
           |---|---|---|
-          | Phone, tablet | `accelerationIncludingGravity` / 9.80665 as `a` (change its sign on iOS), `rotationRate` as `g` = `beta, gamma, alpha`, both turned by the angle of the screen | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
-          | DualSense, DualShock 4 | WebHID, where x is right, y is up and z points to the player | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
-          | Switch Pro Controller | WebHID | As it is |
+          | Phone, tablet | `a` is `accelerationIncludingGravity` / 9.80665, with the other sign on iOS. `g` is `beta, gamma, alpha` of `rotationRate`. Then turn `[x, y]` of both by `screen.orientation.angle`: 90 gives `[-y, x]`, 180 gives `[-x, -y]`, 270 gives `[y, -x]` | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
+          | DualSense, DualShock 4 | WebHID, where x is right, y is up and z points to the player. `a` is the number in the report / 8192, `g` is the number * 2048 / 32767. The calibration in the gamepad gives more exact factors | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
+          | Switch Pro Controller | WebHID. `a` is the number in the report / 4096, `g` is the number * 936 / 13371 | `[a.x, a.y, a.z, g.x, g.y, g.z]` |
 
-          Browsers give out these sensors only over HTTPS.
+          Browsers give out these sensors only over HTTPS. Where the numbers are in each WebHID report is in [padmotion.js](https://github.com/seungwook0417/switch2-remote/blob/main/nxbt/web/padmotion.js) of the built-in page.
 
           </details>
         x-ko-description: |
@@ -509,11 +506,11 @@ paths:
 
           | 기기 | 읽는 값 | `m` |
           |---|---|---|
-          | 휴대폰, 태블릿 | `accelerationIncludingGravity` / 9.80665를 `a`(iOS는 부호를 바꿈), `rotationRate`의 `beta, gamma, alpha`를 `g`로 하고, 둘 다 화면이 돌아간 각도만큼 돌린 값 | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
-          | DualSense, DualShock 4 | WebHID. x가 오른쪽, y가 위, z가 플레이어 쪽 | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
-          | Switch Pro 컨트롤러 | WebHID | 그대로 |
+          | 휴대폰, 태블릿 | `a`는 `accelerationIncludingGravity` / 9.80665(iOS는 부호를 바꿈), `g`는 `rotationRate`의 `beta, gamma, alpha`. 그다음 둘 다 `[x, y]`를 `screen.orientation.angle`만큼 돌림: 90이면 `[-y, x]`, 180이면 `[-x, -y]`, 270이면 `[y, -x]` | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
+          | DualSense, DualShock 4 | WebHID. x가 오른쪽, y가 위, z가 플레이어 쪽. `a`는 리포트의 숫자 / 8192, `g`는 숫자 * 2048 / 32767. 패드에 든 보정값을 쓰면 더 정확함 | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
+          | Switch Pro 컨트롤러 | WebHID. `a`는 리포트의 숫자 / 4096, `g`는 숫자 * 936 / 13371 | `[a.x, a.y, a.z, g.x, g.y, g.z]` |
 
-          브라우저는 HTTPS에서만 이 센서들을 내줍니다.
+          브라우저는 HTTPS에서만 이 센서들을 내줍니다. 숫자가 WebHID 리포트의 어디에 있는지는 기본 웹 페이지의 [padmotion.js](https://github.com/seungwook0417/switch2-remote/blob/main/nxbt/web/padmotion.js)에 있습니다.
 
           </details>
         requestBody:
@@ -544,7 +541,7 @@ paths:
           Comes when the strength changes, and again every 60 ms while the rumble lasts. All zeros mean stop. Play about 100 ms for each message, so that a lost one does not leave a gap.
 
           - With an open DataChannel (`/ws#dc_offer`) it comes there instead. The stop comes on both.
-          - Ignore a message whose `rseq` is not higher than the last one of that seat.
+          - Ignore a message whose `rseq` is not higher than the last one of that seat. Forget the last numbers when you open a new WebSocket, because the server counts from the start again after a restart.
 
           Admins and watch links get every seat, a seat link only its own.
 
@@ -556,7 +553,7 @@ paths:
           세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms마다 다시 옵니다. 모두 0이면 멈추라는 뜻입니다. 메시지 하나에 100ms쯤 떨면 하나를 놓쳐도 끊기지 않습니다.
 
           - DataChannel(`/ws#dc_offer`)이 열려 있으면 그쪽으로 옵니다. 멈춤은 양쪽으로 모두 옵니다.
-          - `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요.
+          - `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요. 서버가 재시작하면 처음부터 다시 세므로, WebSocket을 새로 열면 기억한 번호를 지우세요.
 
           관리자와 관전 링크는 모든 자리의 진동을, 자리 링크는 자기 자리의 진동만 받습니다.
 
@@ -859,7 +856,7 @@ paths:
         2. Make the offer and wait until all ICE candidates are in it. They cannot be added later. The built-in page waits 2 seconds at most.
         3. Send the offer here and set the answer as the remote description.
 
-        To stop, close the peer connection. The picture itself comes over UDP from port 8189 of the server, so that port has to be reachable too.
+        To stop, close the peer connection. The answer has no `Location` header, so there is no address for the DELETE of the WHEP standard. The picture itself comes over UDP from port 8189 of the server, so that port has to be reachable too.
 
         Everyone with a token, also with a watch link. One link can keep 16 pictures open, and one more closes the oldest.
       x-ko-description: |
@@ -869,7 +866,7 @@ paths:
         2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 2초 기다립니다.
         3. offer를 여기로 보내고, 받은 answer를 상대 쪽 설명(remote description)으로 넣습니다.
 
-        그만 보려면 연결을 닫습니다. 영상은 서버의 8189 포트에서 UDP로 오므로 이 포트에도 닿아야 합니다.
+        그만 보려면 연결을 닫습니다. 답에 `Location` 헤더가 없어서, WHEP 표준에 있는 DELETE를 보낼 주소는 없습니다. 영상은 서버의 8189 포트에서 UDP로 오므로 이 포트에도 닿아야 합니다.
 
         토큰이 있으면 누구나, 관전 링크로도 받을 수 있습니다. 링크 하나로 영상 16개까지 열 수 있고, 더 열면 가장 오래된 것이 끊깁니다.
       security: [{token: []}, {}]
@@ -1066,8 +1063,8 @@ paths:
                         type: number
                         minimum: 0
                         maximum: 1
-                        description: Share of video packets lost in the last 10 seconds
-                        x-ko-description: 최근 10초 동안 잃은 영상 패킷의 비율
+                        description: "Share of video packets lost in the last 10 seconds: `lost / (lost + received)`, rounded to 0.01. In the video `inbound-rtp` of `getStats()`, `lost` is how much `packetsLost + nackCount` grew in that time, and `received` how much `packetsReceived` grew. `nackCount` is in it because a packet that was sent again no longer counts in `packetsLost`"
+                        x-ko-description: "최근 10초 동안 잃은 영상 패킷의 비율: `lost / (lost + received)`를 0.01 단위로 반올림한 값. `getStats()`의 영상 `inbound-rtp`에서 `lost`는 그동안 `packetsLost + nackCount`가 늘어난 만큼, `received`는 `packetsReceived`가 늘어난 만큼. 다시 받은 패킷은 `packetsLost`에서 빠지므로 `nackCount`를 더함"
                       rtt:
                         type: [number, "null"]
                         minimum: 0
@@ -1114,19 +1111,19 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - title: list
+                  - title: ml list
                     type: object
                     required: [ml]
                     properties:
                       ml: {const: list}
-                  - title: pair
+                  - title: ml pair
                     type: object
                     required: [ml, secret, pin]
                     properties:
                       ml: {const: pair}
                       secret: {type: string, pattern: "^[0-9A-Za-z]{1,64}$"}
                       pin: {type: string, pattern: "^[0-9]{4}$"}
-                  - title: unpair
+                  - title: ml unpair
                     type: object
                     required: [ml, id]
                     properties:
@@ -1229,6 +1226,8 @@ paths:
           2. Make the offer and wait until all ICE candidates are in it. They cannot be added later. The built-in page waits 1.5 seconds at most.
           3. Send the offer with this message and set the answer.
 
+          The server uses a different UDP port each time, so there is no single port to open in a firewall. If the channel does not open, stay on the WebSocket.
+
           When the channel is open, it takes `/ws#input`, `/ws#motion` and `/ws#ping` as the same JSON text, and `/ws#rumble` arrives on it. Keep the WebSocket open, because the channel ends with it.
 
           UDP can lose the message that presses or releases a button. So the built-in page sends every button change on both paths with the same `seq`, and repeats the state every 100 ms over the WebSocket.
@@ -1240,6 +1239,8 @@ paths:
           1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, 이름이 `input`이고 옵션이 `{ordered: false, maxRetransmits: 0}`인 DataChannel을 만듭니다.
           2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 1.5초 기다립니다.
           3. offer를 이 메시지로 보내고, 받은 answer를 넣습니다.
+
+          서버의 UDP 포트는 매번 바뀌므로 방화벽에서 포트 하나만 열어 둘 수는 없습니다. 통로가 열리지 않으면 WebSocket을 그대로 쓰세요.
 
           열리면 `/ws#input`, `/ws#motion`, `/ws#ping`을 같은 JSON 글자로 보낼 수 있고, `/ws#rumble`도 이쪽으로 옵니다. WebSocket이 끊기면 이 통로도 끝나므로 WebSocket은 계속 열어 두세요.
 
@@ -1367,6 +1368,17 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Diagnostics"}
+              example:
+                version: 0.8.1
+                capture: {devices: [Example Capture], format: nv12}
+                bluetooth: {adapters: 1, blocked: false}
+                slots: [{state: connected, mode: pro, pairing: false, fail: null}]
+                encoder: {running: true, fps: 60, preset: 1080p60, lowlat: "on", backend: vaapi(iHD)}
+                stream: {api: true, ready: true, codecs: [H264, Opus], kbps: 10120, viewers: 1}
+                input: {udp: true, dc: 1, clients: 1}
+                token: true
+                autoq: {"on": true, quality: 1080p60, picked: 1080p60, levels: {1080p60: 1}}
+                ice: null
         "401": {$ref: "#/components/responses/NoToken"}
         "403": {$ref: "#/components/responses/AdminOnly"}
 
@@ -1521,8 +1533,8 @@ components:
               x-ko-description: 지금 등록하는 중
             asleep:
               type: boolean
-              description: At least one registered seat is not connected, so the Switch may be asleep or off. The built-in page shows its wake button then
-              x-ko-description: 등록된 자리가 하나라도 연결되지 않음. 스위치가 절전이거나 꺼졌을 수 있음. 기본 웹 페이지는 이때 깨우기 버튼을 보임
+              description: At least one registered seat is not connected, so the Switch may be asleep or off. The built-in page shows its wake button then. It does not count seats with `refused` or `kicked` in `fail`, seats that wait after `/ws#pair`, and seats whose adapter is unplugged
+              x-ko-description: 등록된 자리가 하나라도 연결되지 않음. 스위치가 절전이거나 꺼졌을 수 있음. 기본 웹 페이지는 이때 깨우기 버튼을 보임. `fail`이 `refused`나 `kicked`인 자리, `/ws#pair` 뒤에 기다리는 자리, 어댑터가 빠진 자리는 세지 않음
         you:
           type: integer
           description: Number of this connection
@@ -1551,24 +1563,6 @@ components:
           additionalProperties:
             type: array
             items: {$ref: "#/components/schemas/Button"}
-      example:
-        slots:
-          - {state: connected, mode: pro, users: 1, pairing: false, claimed: {claimers: 1, you: true}, fail: null, player: 1}
-          - {state: connecting, mode: pro, users: 0, pairing: false, claimed: {claimers: 0, you: false}, fail: {why: silent, errno: EHOSTDOWN}}
-        state: connected
-        mode: pro
-        quality: 1080p60
-        qualityNow: 1080p60
-        ladder: true
-        autoq: "on"
-        lowlat: "on"
-        wake: {reg: true, scan: false, asleep: true}
-        you: 3
-        role: admin
-        links:
-          - {k: example-watch-token, role: watch, exp: 1798761600, left: 3412}
-          - {k: example-seat-token, role: seat, slot: 1}
-        moonlight: true
     Seat:
       type: object
       required: [state, mode, users, pairing, claimed, fail]
@@ -1877,17 +1871,6 @@ components:
           enum: [stun, turn, turns, null]
           description: Kind of the server in `/ice`, `null` if there is none
           x-ko-description: "`/ice`에 있는 서버의 종류. 없으면 `null`"
-      example:
-        version: 0.8.1
-        capture: {devices: [Example Capture], format: nv12}
-        bluetooth: {adapters: 1, blocked: false}
-        slots: [{state: connected, mode: pro, pairing: false, fail: null}]
-        encoder: {running: true, fps: 60, preset: 1080p60, lowlat: "on", backend: vaapi(iHD)}
-        stream: {api: true, ready: true, codecs: [H264, Opus], kbps: 10120, viewers: 1}
-        input: {udp: true, dc: 1, clients: 1}
-        token: true
-        autoq: {"on": true, quality: 1080p60, picked: 1080p60, levels: {1080p60: 1}}
-        ice: null
     VideoError:
       type: object
       properties:

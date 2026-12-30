@@ -50,17 +50,27 @@ def test_sitemap_lists_every_page():
     assert sorted(locs) == sorted(SITE + p.removesuffix("index.html") for p in PAGES)
 
 
-def test_api_reference_lists_every_route_and_command():
-    """API 문서에 서버의 HTTP 경로와 WebSocket 명령이 빠짐없이 있고, 서버에 없는 것은 없음."""
+def test_api_reference_matches_the_server():
+    """API 문서에 서버의 HTTP 경로와 WebSocket 메시지(보내는 것 · 받는 것)가 빠짐없이 있고 서버에 없는 것은 없음. 고를 수 있는 값도 서버와 같음."""
     if not hasattr(pytest.importorskip("aiohttp"), "__version__"):
         pytest.skip("aiohttp 없음")
     from test_slots import server
     routes = {(r.method, r.resource.canonical) for r in server.make_app().router.routes() if r.method != "HEAD"}
     commands = set(re.findall(r'"(\w+)" in data', inspect.getsource(server.ws_handler))) | {"input", "motion"}
+    answers = {a or b for a, b in re.findall(r'(?:json\.dumps\(|msg = )\{\s*"(\w+)"|_wake_reply\(sock, "(\w+)"', inspect.getsource(server))}  # 받는 메시지의 첫 키
     for lang in ("", "ko/"):
-        paths = json.loads((DOCS / lang / "api/openapi.json").read_text(encoding="utf-8"))["paths"]
-        assert {(m.upper(), p) for p, ops in paths.items() for m in ops if m != "additionalOperations"} == routes
-        assert {p.removeprefix("/ws#") for p, ops in paths.items() if "SEND" in ops.get("additionalOperations", {})} == commands
+        page, file = (json.loads((DOCS / lang / "api" / f).read_text(encoding="utf-8")) for f in ("page.json", "openapi.json"))
+        assert {(m.upper(), p) for p, ops in page["paths"].items() for m in ops if m != "additionalOperations"} == routes
+        messages = {(m, p.removeprefix("/ws#")) for p, ops in page["paths"].items() for m in ops.get("additionalOperations", {})}
+        assert {n for m, n in messages if m == "SEND"} == commands
+        # 내려받는 파일: 다른 도구가 읽을 수 있는 3.1 이고, 메시지는 모두 스키마로 있음
+        schemas = file["components"]["schemas"]
+        assert file["openapi"] == "3.1.1" and {(m.upper(), p) for p, ops in file["paths"].items() for m in ops} == routes
+        assert {s for s in schemas if s.endswith("Message")} == {n.title().replace("_", "") + "Message" for _, n in messages}
+        got = [schemas[n.title() + "Message"] for m, n in messages if m == "RECEIVE"] + [s for n, s in schemas.items() if n.endswith("Reply")]
+        assert {next(iter(v["properties"])) for s in got for v in s.get("oneOf", [s])} == answers
+        assert set(schemas["Button"]["enum"]) == server.VALID_BUTTONS and schemas["ControllerType"]["enum"] == list(server.MODES)
+        assert schemas["Quality"]["enum"] == list(server.QUALITIES) and schemas["LinkAddMessage"]["properties"]["ttl"]["enum"] == list(server.LINK_TTLS)
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
