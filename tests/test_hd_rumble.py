@@ -291,10 +291,9 @@ def test_dual_decoder_and_hd_to_dual():
     _approx(pairs3[0][1][2], 1.0, 1e-6)
     assert pairs3[2][1][2] == 0.0
 
-    # peak_samples: 3샘플 중 피크 추출
-    rumble_lr, lh = hd_rumble.peak_samples(pairs3)
-    assert rumble_lr == [0.5, 1.0]
-    assert lh == [round(0.5 * 0.95, 2), round(580.0 / 700.0, 2)]
+    # levels: 샘플마다 [왼쪽, 오른쪽, strong, weak]
+    for got, want in zip(hd_rumble.levels(*pairs3[0]), [0.5, 1.0, 0.5 * 0.95, 580.0 / 700.0]):
+        _approx(got, want, 1e-6)
 
 
 def test_5bit_clamping():

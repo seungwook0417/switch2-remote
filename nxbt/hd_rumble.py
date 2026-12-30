@@ -10,7 +10,8 @@
 # implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE-GPL-2.0.txt.
 #
 # 이 저장소의 다른 파일은 MIT 이고, 이 파일만 GPL-2.0-only 이다.
-"""Nintendo Switch HD 진동 디코더 및 dual-rumble 변환 (순수 Python, 외부 의존성 없음).
+# 그래서 server.py 는 이 파일을 불러오지 않고(import) 별도 프로그램으로 띄워 표준 입출력으로만 묻고 답을 받는다.
+"""Nintendo Switch HD 진동 디코더 및 dual-rumble 변환 프로그램 (순수 Python, 외부 의존성 없음). 쓰는 법은 main().
 
 디코더 원본:
   ndeadly/MissionControl
@@ -24,6 +25,9 @@
 """
 
 from __future__ import annotations
+
+import json
+import sys
 
 # MissionControl switch_hd_rumble_decoder.cpp L22-L31
 MIN_AMP = -8.0
@@ -336,22 +340,24 @@ def hd_to_dual(left: Sample, right: Sample) -> tuple[float, float]:
     return (strong, weak)
 
 
-def peak_samples(pairs: list[tuple[Sample, Sample]]) -> tuple[list[float], list[float]]:
-    """최대 3샘플(15ms)의 (L, R) 쌍에서 피크 추출 → (rumble [l, r], lh [strong, weak])."""
-    max_l = 0.0
-    max_r = 0.0
-    max_s = 0.0
-    max_w = 0.0
-    for left, right in pairs:
-        la = max(left[0], left[2])
-        ra = max(right[0], right[2])
-        if la > max_l:
-            max_l = la
-        if ra > max_r:
-            max_r = ra
-        strong, weak = hd_to_dual(left, right)
-        if strong > max_s:
-            max_s = strong
-        if weak > max_w:
-            max_w = weak
-    return ([round(max_l, 2), round(max_r, 2)], [round(max_s, 2), round(max_w, 2)])
+def levels(left: Sample, right: Sample) -> list[float]:
+    """좌·우 샘플 하나 → [왼쪽, 오른쪽, strong, weak] (0..1)."""
+    return [max(left[0], left[2]), max(right[0], right[2]), *hd_to_dual(left, right)]
+
+
+def main() -> None:
+    """한 줄 묻고 한 줄 답함.
+    물음: "<자리> <new|same> <8바이트 리포트를 이어 붙인 16진수>". new 면 그 자리의 상태를 처음으로 되돌리고 시작.
+    답: 리포트마다 샘플 0~3개의 JSON. 샘플 = [왼쪽, 오른쪽, strong, weak]."""
+    seats: dict[str, DualHdRumbleDecoder] = {}
+    for line in sys.stdin:
+        seat, state, data = line.split()
+        dec = seats.setdefault(seat, DualHdRumbleDecoder())
+        if state == "new":
+            dec.reset()
+        raw = bytes.fromhex(data)
+        print(json.dumps([[levels(*pair) for pair in dec.decode(raw[i:i + 8])] for i in range(0, len(raw), 8)]), flush=True)
+
+
+if __name__ == "__main__":
+    main()
