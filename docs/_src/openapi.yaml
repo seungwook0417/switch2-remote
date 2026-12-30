@@ -551,7 +551,7 @@ paths:
           | Device | How the built-in page plays it |
           |---|---|
           | Gamepad | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, and `reset()` when both are 0. For Xbox gamepads it raises weak values first: `(v + v ** 0.35) / 2` |
-          | Phone | `navigator.vibrate(100)` from a strength of 0.5, `vibrate(20)` from 0.15 |
+          | Phone | By the larger of the two `lh` values: `navigator.vibrate(100)` from 0.5, `vibrate(20)` from 0.15, `vibrate(0)` below |
         x-ko-description: |
           세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms 마다 다시 옵니다. 모두 0 이면 멈추라는 뜻입니다. 메시지 하나에 100ms 쯤 떨면 하나를 놓쳐도 끊기지 않습니다.
 
@@ -563,7 +563,7 @@ paths:
           | 기기 | 기본 웹 페이지가 떠는 방법 |
           |---|---|
           | 게임패드 | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0 이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |
-          | 휴대폰 | 세기가 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)` |
+          | 휴대폰 | `lh` 두 값 중 큰 쪽이 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)`, 그 아래면 `vibrate(0)` |
         responses:
           default:
             description: The message
