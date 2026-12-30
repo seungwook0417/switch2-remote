@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API 문서: 내가 만든 웹 화면이나 앱으로 스위치2 조작하기 | switch2-remote</title>
+<meta name="description" content="switch2-remote의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
+<link rel="canonical" href="https://seungwook0417.github.io/switch2-remote/ko/api/">
+<link rel="alternate" hreflang="en" href="https://seungwook0417.github.io/switch2-remote/api/">
+<link rel="alternate" hreflang="ko" href="https://seungwook0417.github.io/switch2-remote/ko/api/">
+<link rel="alternate" hreflang="x-default" href="https://seungwook0417.github.io/switch2-remote/api/">
+<meta property="og:title" content="API 문서: 내가 만든 웹 화면이나 앱으로 스위치2 조작하기 | switch2-remote">
+<meta property="og:description" content="switch2-remote의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/ko/api/">
+<meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.ko.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="switch2-remote: Switch 2 한 대를 어디서나. 독에 꽂힌 Switch 2와 리눅스 호스트가 HDMI·블루투스로 이어지고 폰 브라우저로 WebRTC 영상을 보내는 그림.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="../../assets/api.css">
+<script src="../../assets/swagger-ui-5.36.0/swagger-ui-bundle.js" defer></script>
+<script src="../../assets/api.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="wrap top">
+<a class="name" href="../" translate="no">switch2-remote</a>
+<nav aria-label="사이트">
+<a href="../install/">설치</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 방법</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight</a>
+<a href="./" aria-current="page">API</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="../../api/" lang="en" hreflang="en">English</a>
+</nav>
+</header>
+<main id="main" class="wrap doc api">
+<h1>API 문서</h1>
+<p class="lead">스위치2를 조작하는 웹 화면이나 앱을 직접 만들 수 있습니다. 서버가 받는 주소와 메시지를 장비별로 모두 정리했습니다.</p>
+<div class="cta"><a class="btn primary" href="openapi.json" download>openapi.json 내려받기</a><a class="btn" href="#example">동작하는 예제 보기</a></div>
+<p class="meta">이 페이지에는 연결된 서버가 없어 API를 보여 주기만 하고 요청은 보내지 않습니다. 파일에는 WebSocket 메시지가 스키마로만 들어 있고, 사용 방법은 이 페이지에 있습니다.</p>
+<div id="swagger-ui"><noscript><p>이 목록은 JavaScript가 있어야 보입니다. 없으면 openapi.json을 여세요.</p></noscript></div>
+<h2 id="example">동작하는 예제</h2>
+<p>주소에 든 토큰으로 로그인하고, 영상을 보여 주고, 1P의 A 버튼을 누르는 페이지입니다. <code>index.html</code>로 저장하세요.</p>
+<pre><code>&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;My remote&lt;/title&gt;
+&lt;video autoplay muted playsinline controls width=&quot;640&quot;&gt;&lt;/video&gt;
+&lt;p&gt;&lt;button&gt;Press A&lt;/button&gt; &lt;output&gt;Connecting&lt;/output&gt;&lt;/p&gt;
+&lt;script type=&quot;module&quot;&gt;
+const [video, button, output] = [&quot;video&quot;, &quot;button&quot;, &quot;output&quot;].map((name) =&gt; document.querySelector(name));
+
+// 1. Sign in: the token comes from the address of this page, ?k=&lt;token&gt;
+const token = new URLSearchParams(location.search).get(&quot;k&quot;) ?? &quot;&quot;;
+const api = (path) =&gt; `${path}?k=${encodeURIComponent(token)}`;
+const ws = new WebSocket(location.origin.replace(&quot;http&quot;, &quot;ws&quot;) + api(&quot;/ws&quot;));
+ws.onmessage = ({ data }) =&gt; {
+  const message = JSON.parse(data);
+  if (message.denied) output.value = &quot;The token is wrong&quot;;
+  if (message.slots) output.value = `1P is ${message.slots[0].state}`;
+};
+ws.onclose = () =&gt; { output.value += &quot; (disconnected)&quot;; };
+
+// 2. Show the picture
+const show = async () =&gt; {
+  const ice = await fetch(api(&quot;/ice&quot;));
+  if (!ice.ok) return; // wrong token
+  const pc = new RTCPeerConnection({ iceServers: await ice.json() });
+  pc.ontrack = ({ streams }) =&gt; { video.srcObject = streams[0]; };
+  pc.addTransceiver(&quot;video&quot;, { direction: &quot;recvonly&quot; });
+  pc.addTransceiver(&quot;audio&quot;, { direction: &quot;recvonly&quot; });
+  await pc.setLocalDescription();
+  await new Promise((done) =&gt; {
+    pc.onicegatheringstatechange = () =&gt; pc.iceGatheringState === &quot;complete&quot; &amp;&amp; done();
+    setTimeout(done, 2000);
+  });
+  const answer = await fetch(api(&quot;/whep&quot;), {
+    method: &quot;POST&quot;,
+    headers: { &quot;Content-Type&quot;: &quot;application/sdp&quot; },
+    body: pc.localDescription.sdp,
+  });
+  if (answer.ok) await pc.setRemoteDescription({ type: &quot;answer&quot;, sdp: await answer.text() });
+  else console.error(&quot;No picture:&quot;, answer.status, await answer.text());
+};
+show();
+
+// 3. Press A on 1P for a moment. To hold a button, send the same message again every 100 ms.
+const press = (b) =&gt; ws.send(JSON.stringify({ b, l: [0, 0], r: [0, 0], s: 0 }));
+button.onclick = () =&gt; {
+  press([&quot;A&quot;]);
+  setTimeout(press, 100, []);
+};
+&lt;/script&gt;</code></pre>
+<p>페이지는 서버와 같은 주소에서 열려야 합니다. 가장 빠른 방법은 <a href="https://caddyserver.com">Caddy</a>이고, 페이지 옆에 <code>Caddyfile</code>이라는 파일을 둡니다.</p>
+<pre><code>:8081
+@server path /ws /whep /ice
+reverse_proxy @server &lt;server-ip&gt;:8080
+file_server</code></pre>
+<p>파일에 서버 주소를 적고, 그 폴더에서 <code>caddy run</code>을 실행한 뒤 <code>http://localhost:8081/?k=&lt;토큰&gt;</code>을 엽니다. 서버에 <code>TOKEN</code>이 없으면 마지막 빗금 뒤는 뺍니다.</p>
+</main>
+<footer class="wrap">
+<nav aria-label="문서">
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Home-ko">위키</a>
+<a href="../install/">설치</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko">사용 방법</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko">Moonlight</a>
+<a href="./">API</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.8.1">릴리즈 v0.8.1</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">변경 내역</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE">MIT 라이선스</a>
+</nav>
+<p>Nintendo Switch, Joy-Con, Pro Controller는 닌텐도의 상표입니다. 이 프로젝트는 닌텐도와 제휴하거나 닌텐도의 보증·후원을 받지 않았습니다.</p>
+</footer>
+</body>
+</html>

@@ -417,3 +417,19 @@ def test_only_the_device_that_loses_packets_changes_quality(browser, srv):
         assert page.evaluate(toast) == ""
     assert json.loads(srv.get("diag?k=adm"))["autoq"]["levels"] == {"540p30": 2}
     assert phone.errors == laptop.errors == []
+
+
+def test_the_example_of_the_api_reference_works(browser, srv):
+    """API 문서 끝의 예제 그대로: 로그인해 상태를 받고, 영상을 요청하고, 단추를 누르면 1P 의 A 가 눌렸다 떼짐."""
+    page = browser.new_context().new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(srv.url + "__t/example?k=wrong")
+    sync_api.expect(page.locator("output")).to_contain_text("The token is wrong")
+    with page.expect_request("**/whep?k=adm") as whep:
+        page.goto(srv.url + "__t/example?k=adm")
+    assert whep.value.method == "POST" and "m=video" in whep.value.post_data
+    sync_api.expect(page.locator("output")).to_have_text("1P is connected")
+    page.click("button")
+    page.wait_for_timeout(300)
+    assert srv.presses() == [[0, "A"]] and not any(srv.pressed()) and errors == []

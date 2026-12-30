@@ -30,7 +30,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
-                .github/workflows/test.yml) code=true ;;
+                .github/workflows/test.yml|docs/_src/openapi.yaml|docs/_src/api-example.html) code=true ;;   # API 문서는 서버 코드와 맞는지 pytest 가 봄
                 docs/*|README.md|README.ko.md|CONTRIBUTING.md|LICENSE|.gitignore|.gitattributes|.github/*) ;;
                 *) code=true ;;
               esac
@@ -45,7 +45,10 @@ jobs:
           for f in encoder/run.sh nxbt/entrypoint.sh nxbt/check.sh nxbt/systemctl; do sh -n "$f"; done
           python3 -m py_compile nxbt/*.py moonlight-bridge/*.py docs/_src/*.py docs/images/wiki/_src/*.py tests/*.py
           python3 docs/images/wiki/_src/figures.py
-          python3 docs/_src/site.py .
+          # 시스템 파이썬에는 pip 로 깔 수 없어(PEP 668) 따로 만든 환경에서 돌린다
+          python3 -m venv "$RUNNER_TEMP/site"
+          "$RUNNER_TEMP/site/bin/pip" install -q PyYAML==6.0.5
+          "$RUNNER_TEMP/site/bin/python" docs/_src/site.py .
           git diff --exit-code -- docs/
       - if: steps.changes.outputs.code == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

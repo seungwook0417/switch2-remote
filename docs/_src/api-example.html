@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My remote</title>
+<video autoplay muted playsinline controls width="640"></video>
+<p><button>Press A</button> <output>Connecting</output></p>
+<script type="module">
+const [video, button, output] = ["video", "button", "output"].map((name) => document.querySelector(name));
+
+// 1. Sign in: the token comes from the address of this page, ?k=<token>
+const token = new URLSearchParams(location.search).get("k") ?? "";
+const api = (path) => `${path}?k=${encodeURIComponent(token)}`;
+const ws = new WebSocket(location.origin.replace("http", "ws") + api("/ws"));
+ws.onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  if (message.denied) output.value = "The token is wrong";
+  if (message.slots) output.value = `1P is ${message.slots[0].state}`;
+};
+ws.onclose = () => { output.value += " (disconnected)"; };
+
+// 2. Show the picture
+const show = async () => {
+  const ice = await fetch(api("/ice"));
+  if (!ice.ok) return; // wrong token
+  const pc = new RTCPeerConnection({ iceServers: await ice.json() });
+  pc.ontrack = ({ streams }) => { video.srcObject = streams[0]; };
+  pc.addTransceiver("video", { direction: "recvonly" });
+  pc.addTransceiver("audio", { direction: "recvonly" });
+  await pc.setLocalDescription();
+  await new Promise((done) => {
+    pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && done();
+    setTimeout(done, 2000);
+  });
+  const answer = await fetch(api("/whep"), {
+    method: "POST",
+    headers: { "Content-Type": "application/sdp" },
+    body: pc.localDescription.sdp,
+  });
+  if (answer.ok) await pc.setRemoteDescription({ type: "answer", sdp: await answer.text() });
+  else console.error("No picture:", answer.status, await answer.text());
+};
+show();
+
+// 3. Press A on 1P for a moment. To hold a button, send the same message again every 100 ms.
+const press = (b) => ws.send(JSON.stringify({ b, l: [0, 0], r: [0, 0], s: 0 }));
+button.onclick = () => {
+  press(["A"]);
+  setTimeout(press, 100, []);
+};
+</script>

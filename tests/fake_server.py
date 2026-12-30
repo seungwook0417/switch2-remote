@@ -2,7 +2,7 @@
 사용: python fake_server.py <포트> <설정 폴더>   (자리 수는 SLOTS, 토큰은 TOKEN)
 시험용 주소: /__t/rumble?s=1&v=0.5 (그 자리의 진동을 보냄), /__t/sent (자리별 마지막으로 스위치에 보낸 입력),
 /__t/log (켜진 뒤로 스위치에서 눌린 버튼: [자리, 버튼] 을 누른 순서대로), /__t/state?s=1&v=connecting (그 자리의 스위치 연결 상태),
-/__t/down?sec=1 (자동 화질을 지금 인코더 상태로 새로 시작하고, 나쁨을 이만큼만 기다리고 내림)"""
+/__t/down?sec=1 (자동 화질을 지금 인코더 상태로 새로 시작하고, 나쁨을 이만큼만 기다리고 내림), /__t/example (API 문서의 예제 페이지)"""
 import json
 import os
 from pathlib import Path
@@ -39,6 +39,8 @@ async def static(req, orig=server.static):
         server.AUTOQ_DOWN_SEC = float(req.query["sec"])
         server.autoq_reset()
         return web.Response(text="ok")
+    if name == "__t/example":
+        return web.FileResponse(Path(__file__).parent.parent / "docs/_src/api-example.html")
     return await orig(req)
 
 
