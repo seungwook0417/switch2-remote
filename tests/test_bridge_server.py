@@ -115,6 +115,7 @@ def test_bridge_follows_the_turn_on_the_real_server(tmp_path):
 def test_bridge_ignores_the_rumble_of_a_seat_that_just_connected(tmp_path, monkeypatch):
     """자리가 스위치에 붙은 때는 서버가 1초마다 보내는 상태로 앎. nxbt 에 다시 붙어도 전부터 붙어 있던 자리는 새로 붙은 것이 아님."""
     monkeypatch.setattr(B, "RETRY_SEC", 0.1)
+    monkeypatch.setattr(B, "TURN_JOIN_SEC", 60)  # 느린 PC 에서도 시험하는 동안 지나가 버리지 않게(5초는 test_moonlight_bridge 가 봄)
     srv = Server(tmp_path)
     srv.start()
 
@@ -141,7 +142,7 @@ def test_bridge_ignores_the_rumble_of_a_seat_that_just_connected(tmp_path, monke
             await _until(lambda: br.slots is not old)
             assert await seat_after_rumble(2) == 0, "3P 는 아직 막 붙은 자리"
             assert await seat_after_rumble(1) == 1, "2P 는 전부터 붙어 있던 자리"
-            br.joined_at[2] -= B.TURN_JOIN_SEC  # 5초가 지남
+            br.joined_at[2] -= B.TURN_JOIN_SEC  # 그만큼 시간이 지남
             assert await seat_after_rumble(2) == 2
         finally:
             task.cancel()
