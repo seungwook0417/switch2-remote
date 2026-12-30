@@ -8,7 +8,7 @@ Play a Nintendo Switch 2 from a browser on your phone, tablet, or PC, or from th
 
 [![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[How to use it: the step-by-step guide on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide)** · [Installation](https://seungwook0417.github.io/switch2-remote/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight) · [Wiki home](https://github.com/seungwook0417/switch2-remote/wiki) · [Project site](https://seungwook0417.github.io/switch2-remote/) · [Docs](#documentation)
+**[How to use it: the step-by-step guide on the Wiki](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide)** · [Installation](https://seungwook0417.github.io/switch2-remote/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight) · [API](https://seungwook0417.github.io/switch2-remote/api/) · [Wiki home](https://github.com/seungwook0417/switch2-remote/wiki) · [Project site](https://seungwook0417.github.io/switch2-remote/) · [Docs](#documentation)
 
 <p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="A 34-second demo: the Switch 2 HOME menu played in a browser, the settings with the keyboard map and Moonlight pairing, then the same Switch in the Moonlight app. Game art and the user icon are blurred." width="820"></a><br><sub>34-second demo, game art blurred. <a href="docs/media/demo.mp4">Watch it as a sharper MP4</a>.</sub></p>
 
@@ -127,7 +127,7 @@ docker compose up -d --build --remove-orphans
 
 ## Documentation
 
-The step-by-step [Installation guide](https://seungwook0417.github.io/switch2-remote/install/) is on the project site. The [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide) and [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight) are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki). The reference pages live in this repository:
+The step-by-step [Installation guide](https://seungwook0417.github.io/switch2-remote/install/) and the [API reference](https://seungwook0417.github.io/switch2-remote/api/), for building your own page or app, are on the project site. The [User Guide](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide) and [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight) are on the [Wiki](https://github.com/seungwook0417/switch2-remote/wiki). The reference pages live in this repository:
 
 - [Usage](docs/usage.md): controls, every setting, keyboard mapping, button remapping, controller types, multiple players, rumble, motion
 - [Configuration](docs/configuration.md) and [`.env.example`](.env.example): environment variables, volumes, ports, HTTPS, access from outside your home, connecting with Moonlight, access token, links for friends, the video encoder (Intel, AMD, NVIDIA, CPU)

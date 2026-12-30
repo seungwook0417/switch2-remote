@@ -1,0 +1,27 @@
+/* API reference: Swagger UI looks as it comes. The site styles sit in a lower layer and are switched off inside it. */
+@layer site,reset;
+@import url("site.css") layer(site);
+@import url("swagger-ui-5.36.0/swagger-ui.css");
+@layer reset{.swagger-ui,.swagger-ui :not(svg,svg *){all:revert}}
+
+.api > *{max-width:none}
+.api > :is(p,pre){max-width:800px;margin-inline:0}
+
+/* fit the page: same column and background, and long names wrap on a phone */
+.swagger-ui .wrapper{max-width:none;padding:0}
+.swagger-ui .info{margin:40px 0}
+.swagger-ui .scheme-container{padding:30px 20px}
+html.dark-mode,html.dark-mode .swagger-ui{background:none}
+html.dark-mode .swagger-ui .opblock-description-wrapper{color:#e4e6e6}
+.swagger-ui .renderedMarkdown :is(td,th){min-width:72px;padding-right:12px!important;overflow-wrap:anywhere}
+.swagger-ui code{overflow-wrap:anywhere}
+.swagger-ui:lang(ko) :is(.renderedMarkdown *,.opblock-summary-description){word-break:keep-all}
+.swagger-ui summary{cursor:pointer;padding:12px 0;font:600 14px sans-serif}
+@media (max-width:640px){
+  .swagger-ui .opblock-tag{flex-wrap:wrap}
+  .swagger-ui .opblock-tag a{flex:1}
+  .swagger-ui .opblock-tag small{order:1;flex:1 0 100%;padding:0}
+}
+
+/* nothing is sent from here: no place to type a token. Messages have no Accept header, and this API has no links */
+.swagger-ui .auth-container :is(label,section,.authorize),.swagger-ui :is(.response-control-media-type__accept-message,.response-col_links){display:none!important}

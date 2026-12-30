@@ -2,6 +2,8 @@
 import functools
 from html.parser import HTMLParser
 import http.server
+import inspect
+import json
 from pathlib import Path
 import re
 import threading
@@ -10,7 +12,7 @@ import pytest
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 SITE = "https://seungwook0417.github.io/switch2-remote/"
-PAGES = ["index.html", "ko/index.html", "install/index.html", "ko/install/index.html"]
+PAGES = [d + sub + "index.html" for sub in ("", "install/", "api/") for d in ("", "ko/")]
 
 
 class _Page(HTMLParser):
@@ -48,6 +50,19 @@ def test_sitemap_lists_every_page():
     assert sorted(locs) == sorted(SITE + p.removesuffix("index.html") for p in PAGES)
 
 
+def test_api_reference_lists_every_route_and_command():
+    """API 문서에 서버의 HTTP 경로와 WebSocket 명령이 빠짐없이 있고, 서버에 없는 것은 없음."""
+    if not hasattr(pytest.importorskip("aiohttp"), "__version__"):
+        pytest.skip("aiohttp 없음")
+    from test_slots import server
+    routes = {(r.method, r.resource.canonical) for r in server.make_app().router.routes() if r.method != "HEAD"}
+    commands = set(re.findall(r'"(\w+)" in data', inspect.getsource(server.ws_handler))) | {"input", "motion"}
+    for lang in ("", "ko/"):
+        paths = json.loads((DOCS / lang / "api/openapi.json").read_text(encoding="utf-8"))["paths"]
+        assert {(m.upper(), p) for p, ops in paths.items() for m in ops if m != "additionalOperations"} == routes
+        assert {p.removeprefix("/ws#") for p, ops in paths.items() if "SEND" in ops.get("additionalOperations", {})} == commands
+
+
 class _Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -76,6 +91,12 @@ def test_site_fits_the_screen(browser, base, name, width):
     """본문이 화면 폭을 넘지 않고(긴 명령은 상자 안에서만 스크롤), 그림이 모두 뜸."""
     page = browser.new_page(viewport={"width": width, "height": 844})
     page.goto(base + name.removesuffix("index.html"))
+    if "api/" in name:  # 접힌 항목을 모두 펼쳐서 잼. 이 사이트에는 서버가 없으니 요청을 보내는 단추가 없어야 함
+        page.wait_for_selector(".opblock")
+        page.evaluate("document.querySelectorAll('.opblock-summary-control').forEach((b) => b.click())")
+        page.wait_for_function("document.querySelectorAll('.opblock-body').length === document.querySelectorAll('.opblock').length")
+        page.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+        assert page.locator(".try-out").count() == 0
     page.evaluate("document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; })")
     page.wait_for_function("[...document.images].every((i) => i.complete)")
     assert page.evaluate("[...document.images].filter((i) => !i.naturalWidth).map((i) => i.src)") == []

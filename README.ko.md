@@ -8,7 +8,7 @@
 
 [![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://seungwook0417.github.io/switch2-remote/ko/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
+**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://seungwook0417.github.io/switch2-remote/ko/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [API](https://seungwook0417.github.io/switch2-remote/ko/api/) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
 
 <p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림과 사용자 아이콘은 흐리게 가렸습니다." width="820"></a><br><sub>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="docs/media/demo.mp4">더 선명한 MP4로 보기</a>.</sub></p>
 
@@ -127,7 +127,7 @@ docker compose up -d --build --remove-orphans
 
 ## 문서
 
-단계별 [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/)는 프로젝트 사이트에, [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)와 [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko)는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 참고 문서는 이 저장소에 있습니다.
+단계별 [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/)와 웹 화면이나 앱을 직접 만들 때 보는 [API 문서](https://seungwook0417.github.io/switch2-remote/ko/api/)는 프로젝트 사이트에, [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)와 [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko)는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
 - [설정](docs/configuration.ko.md)과 [`.env.example`](.env.example): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight로 연결, 접속 토큰, 친구에게 줄 링크, 영상 인코더(Intel · AMD · NVIDIA · CPU)
