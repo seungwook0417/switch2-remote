@@ -69,7 +69,9 @@ ws.onclose = () =&gt; { output.value += &quot; (disconnected)&quot;; };
 
 // 2. Show the picture
 const show = async () =&gt; {
-  const pc = new RTCPeerConnection({ iceServers: await (await fetch(api(&quot;/ice&quot;))).json() });
+  const ice = await fetch(api(&quot;/ice&quot;));
+  if (!ice.ok) return; // wrong token
+  const pc = new RTCPeerConnection({ iceServers: await ice.json() });
   pc.ontrack = ({ streams }) =&gt; { video.srcObject = streams[0]; };
   pc.addTransceiver(&quot;video&quot;, { direction: &quot;recvonly&quot; });
   pc.addTransceiver(&quot;audio&quot;, { direction: &quot;recvonly&quot; });
