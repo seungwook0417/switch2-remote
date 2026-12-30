@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>API 문서: 내가 만든 웹 화면이나 앱으로 스위치2 조작하기 | switch2-remote</title>
-<meta name="description" content="switch2-remote 의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight 의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
+<meta name="description" content="switch2-remote의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
 <link rel="canonical" href="https://seungwook0417.github.io/switch2-remote/ko/api/">
 <link rel="alternate" hreflang="en" href="https://seungwook0417.github.io/switch2-remote/api/">
 <link rel="alternate" hreflang="ko" href="https://seungwook0417.github.io/switch2-remote/ko/api/">
 <link rel="alternate" hreflang="x-default" href="https://seungwook0417.github.io/switch2-remote/api/">
 <meta property="og:title" content="API 문서: 내가 만든 웹 화면이나 앱으로 스위치2 조작하기 | switch2-remote">
-<meta property="og:description" content="switch2-remote 의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight 의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
+<meta property="og:description" content="switch2-remote의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/ko/api/">
 <meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.ko.png">
@@ -40,12 +40,12 @@
 </header>
 <main id="main" class="wrap doc api">
 <h1>API 문서</h1>
-<p class="lead">스위치2 를 조작하는 웹 화면이나 앱을 직접 만들 수 있습니다. 서버가 받는 주소와 메시지를 장비별로 모두 정리했습니다.</p>
+<p class="lead">스위치2를 조작하는 웹 화면이나 앱을 직접 만들 수 있습니다. 서버가 받는 주소와 메시지를 장비별로 모두 정리했습니다.</p>
 <div class="cta"><a class="btn primary" href="openapi.json" download>openapi.json 내려받기</a><a class="btn" href="#example">동작하는 예제 보기</a></div>
-<p class="meta">이 페이지에는 연결된 서버가 없어 API 를 보여 주기만 하고 요청은 보내지 않습니다.</p>
-<div id="swagger-ui"><noscript><p>이 목록은 JavaScript 가 있어야 보입니다. 없으면 openapi.json 을 여세요.</p></noscript></div>
+<p class="meta">이 페이지에는 연결된 서버가 없어 API를 보여 주기만 하고 요청은 보내지 않습니다.</p>
+<div id="swagger-ui"><noscript><p>이 목록은 JavaScript가 있어야 보입니다. 없으면 openapi.json을 여세요.</p></noscript></div>
 <h2 id="example">동작하는 예제</h2>
-<p>주소에 든 토큰으로 로그인하고, 영상을 보여 주고, 1P 의 A 버튼을 누르는 페이지입니다. <code>index.html</code> 로 저장하세요.</p>
+<p>주소에 든 토큰으로 로그인하고, 영상을 보여 주고, 1P의 A 버튼을 누르는 페이지입니다. <code>index.html</code>로 저장하세요.</p>
 <pre><code>&lt;!doctype html&gt;
 &lt;html lang=&quot;en&quot;&gt;
 &lt;meta charset=&quot;utf-8&quot;&gt;
@@ -95,12 +95,12 @@ button.onclick = () =&gt; {
   setTimeout(press, 100, []);
 };
 &lt;/script&gt;</code></pre>
-<p>페이지는 서버와 같은 주소에서 열려야 합니다. 가장 빠른 방법은 <a href="https://caddyserver.com">Caddy</a> 이고, 페이지 옆에 <code>Caddyfile</code> 이라는 파일을 둡니다.</p>
+<p>페이지는 서버와 같은 주소에서 열려야 합니다. 가장 빠른 방법은 <a href="https://caddyserver.com">Caddy</a>이고, 페이지 옆에 <code>Caddyfile</code>이라는 파일을 둡니다.</p>
 <pre><code>:8081
 @server path /ws /whep /ice
 reverse_proxy @server &lt;server-ip&gt;:8080
 file_server</code></pre>
-<p>파일에 서버 주소를 적고, 그 폴더에서 <code>caddy run</code> 을 실행한 뒤 <code>http://localhost:8081/?k=&lt;토큰&gt;</code> 을 엽니다. 서버에 <code>TOKEN</code> 이 없으면 마지막 빗금 뒤는 뺍니다.</p>
+<p>파일에 서버 주소를 적고, 그 폴더에서 <code>caddy run</code>을 실행한 뒤 <code>http://localhost:8081/?k=&lt;토큰&gt;</code>을 엽니다. 서버에 <code>TOKEN</code>이 없으면 마지막 빗금 뒤는 뺍니다.</p>
 </main>
 <footer class="wrap">
 <nav aria-label="문서">

@@ -65,46 +65,46 @@ info:
 
     </details>
   x-ko-description: |
-    switch2-remote 로 자기 웹 화면이나 앱을 만들 때 필요한 것입니다. 영상을 보고, 조작하고, 설정을 바꾸는 방법을 이 버전의 서버 코드에서 그대로 옮겼습니다.
+    switch2-remote로 자기 웹 화면이나 앱을 만들 때 필요한 것입니다. 영상을 보고, 조작하고, 설정을 바꾸는 방법을 이 버전의 서버 코드에서 그대로 옮겼습니다.
 
     ### 접속 주소
 
     | 어디서 | 주소 |
     |---|---|
-    | 같은 네트워크 | `http://<server-ip>:8080` (포트는 `.env` 의 `PORT`) |
-    | HTTPS | 서버는 HTTP 만 씁니다. 앞에 Tailscale Serve 나 리버스 프록시를 두고 그 주소로 접속합니다 |
-    | WebSocket | 같은 주소에 `ws://`(HTTPS 면 `wss://`), 경로는 `/ws` |
+    | 같은 네트워크 | `http://<server-ip>:8080` (포트는 `.env`의 `PORT`) |
+    | HTTPS | 서버는 HTTP만 씁니다. 앞에 Tailscale Serve나 리버스 프록시를 두고 그 주소로 접속합니다 |
+    | WebSocket | 같은 주소에 `ws://`(HTTPS면 `wss://`), 경로는 `/ws` |
 
-    - **웹 페이지**는 서버와 같은 주소에서 열려야 합니다. 서버는 `Origin` 헤더를 `Host`, `X-Forwarded-Host` 와 비교해 둘 다 다르면 403 으로 거절하고, CORS 헤더도 보내지 않습니다. [예제](https://seungwook0417.github.io/switch2-remote/ko/api/#example)처럼 페이지와 서버를 리버스 프록시 하나 뒤에 두세요.
+    - **웹 페이지**는 서버와 같은 주소에서 열려야 합니다. 서버는 `Origin` 헤더를 `Host`, `X-Forwarded-Host`와 비교해 둘 다 다르면 403으로 거절하고, CORS 헤더도 보내지 않습니다. [예제](https://seungwook0417.github.io/switch2-remote/ko/api/#example)처럼 페이지와 서버를 리버스 프록시 하나 뒤에 두세요.
     - `Origin` 헤더를 보내지 않는 **앱과 스크립트**는 바로 접속할 수 있습니다.
-    - 브라우저는 HTTPS 페이지와 `localhost` 에서만 게임패드와 움직임 센서를 쓰게 해 줍니다.
+    - 브라우저는 HTTPS 페이지와 `localhost`에서만 게임패드와 움직임 센서를 쓰게 해 줍니다.
 
     ### 로그인
 
-    로그인 요청은 따로 없습니다. 서버에 `TOKEN` 이 있으면 `/ws`, `/whep`, `/ice`, `/diag`, `/diag/bundle` 주소에 `?k=<토큰>` 을 붙입니다. `TOKEN` 이 없으면 서버에 닿는 모두가 관리자입니다.
+    로그인 요청은 따로 없습니다. 서버에 `TOKEN`이 있으면 `/ws`, `/whep`, `/ice`, `/diag`, `/diag/bundle` 주소에 `?k=<토큰>`을 붙입니다. `TOKEN`이 없으면 서버에 닿는 모두가 관리자입니다.
 
     | 토큰 | `role` | 할 수 있는 것 |
     |---|---|---|
     | 서버의 `TOKEN` | `admin` | 전부 |
-    | 자리 링크 | `seat` | 영상과 소리, 자리 하나 조작(HOME 과 캡처 버튼 제외) |
+    | 자리 링크 | `seat` | 영상과 소리, 자리 하나 조작(HOME과 캡처 버튼 제외) |
     | 관전 링크 | `watch` | 영상과 소리 |
 
     ### WebSocket 메시지
 
-    조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 보여 줍니다. `SEND /ws#pair` 는 보내는 메시지이고 `RECEIVE /ws#status` 는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws` 입니다.
+    조작과 설정은 WebSocket 하나로 JSON 글자를 주고받습니다. 이 문서는 메시지를 주소처럼 보여 줍니다. `SEND /ws#pair`는 보내는 메시지이고 `RECEIVE /ws#status`는 받는 메시지입니다. `#` 뒤는 이 문서에서 부르는 메시지 이름일 뿐이고, 접속하는 주소는 언제나 `/ws`입니다.
 
     - 명령은 메시지 하나에 하나씩 보냅니다. 여러 개를 함께 넣으면 그중 하나만 실행됩니다.
-    - 메시지는 4,096자까지입니다. `dc_offer` 만 더 길어도 됩니다.
-    - 자리는 0 부터 셉니다. `"s": 0` 이 1P, `"s": 3` 이 4P 입니다. `s` 가 없으면 1P 입니다.
+    - 메시지는 4,096자까지입니다. `dc_offer`만 더 길어도 됩니다.
+    - 자리는 0부터 셉니다. `"s": 0`이 1P, `"s": 3`이 4P입니다. `s`가 없으면 1P입니다.
 
     ### 오류
 
     | 어디서 | 받는 것 |
     |---|---|
     | HTTP | 상태 코드와 짧은 글. 주소마다 적어 두었습니다 |
-    | WebSocket, 토큰이 틀림 | 연결된 뒤 `{"denied": true}` 를 받고 끊깁니다 |
+    | WebSocket, 토큰이 틀림 | 연결된 뒤 `{"denied": true}`를 받고 끊깁니다 |
     | WebSocket, 메시지가 틀림 | 아무것도 오지 않습니다. 서버는 그 메시지를 무시하고 연결은 그대로 둡니다 |
-    | WebSocket, 65,536바이트가 넘는 메시지 | 코드 1009 로 연결이 끊깁니다 |
+    | WebSocket, 65,536바이트가 넘는 메시지 | 코드 1009로 연결이 끊깁니다 |
 
     <details><summary>내부용: 밖에서 쓰지 않는 통로</summary>
 
@@ -112,11 +112,11 @@ info:
 
     | 내부 통로 | 쓰임 | 대신 쓸 것 |
     |---|---|---|
-    | `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx 의 WHEP, RTSP, 자체 API | `/whep`, `/diag` |
+    | `127.0.0.1:8889`, `127.0.0.1:8554`, `127.0.0.1:9997` | mediamtx의 WHEP, RTSP, 자체 API | `/whep`, `/diag` |
     | `127.0.0.1:8990/udp` | 인코더 진행 상황 | `/diag` |
     | `/config/quality`, `/config/quality-user`, `/config/autoq`, `/config/lowlat`, `/config/links` | 설정을 저장한 파일 | `/ws#quality`, `/ws#autoq`, `/ws#lowlat`, `/ws#link_add` |
-    | `/run/wolf/wolf.sock` | Moonlight 호스트인 Wolf 의 페어링 API | `/ws#ml` |
-    | `moonlight-bridge` | Moonlight 의 패드 입력을 `/ws` 로 넘김. 여는 포트는 없음 | |
+    | `/run/wolf/wolf.sock` | Moonlight 호스트인 Wolf의 페어링 API | `/ws#ml` |
+    | `moonlight-bridge` | Moonlight의 패드 입력을 `/ws`로 넘김. 여는 포트는 없음 | |
 
     </details>
 servers:
@@ -131,7 +131,7 @@ servers:
       port:
         default: "8080"
         description: PORT in .env
-        x-ko-description: .env 의 PORT
+        x-ko-description: .env의 PORT
 security: []
 tags:
   - name: Connection and sign-in
@@ -177,7 +177,7 @@ paths:
         - When the connection closes, the buttons it was holding are released.
         - Opening it also makes the server try seats that lost the Switch again.
       x-ko-description: |
-        입력, 설정, 상태가 모두 이 연결 하나로 오갑니다. 연결되면 서버가 바로 `/ws#status` 를 보내고, 그 뒤로 1초마다 다시 보냅니다.
+        입력, 설정, 상태가 모두 이 연결 하나로 오갑니다. 연결되면 서버가 바로 `/ws#status`를 보내고, 그 뒤로 1초마다 다시 보냅니다.
 
         - 서버는 5초마다 핑을 보내고, 답이 없으면 연결을 끊습니다. 브라우저와 대부분의 WebSocket 라이브러리는 알아서 답합니다.
         - 연결이 끊기면 그 연결이 누르고 있던 버튼은 떼집니다.
@@ -193,7 +193,7 @@ paths:
       responses:
         "101":
           description: The WebSocket is open. With a missing or wrong token it opens as well, then you get `/ws#denied` and it closes, because a browser cannot see why a WebSocket failed to open.
-          x-ko-description: WebSocket 이 열렸습니다. 토큰이 없거나 틀려도 일단 열린 뒤 `/ws#denied` 를 받고 끊깁니다. 브라우저는 WebSocket 이 열리지 않은 이유를 알 수 없기 때문입니다.
+          x-ko-description: WebSocket이 열렸습니다. 토큰이 없거나 틀려도 일단 열린 뒤 `/ws#denied`를 받고 끊깁니다. 브라우저는 WebSocket이 열리지 않은 이유를 알 수 없기 때문입니다.
         "400":
           description: Not a WebSocket request.
           x-ko-description: WebSocket 요청이 아닙니다.
@@ -233,9 +233,9 @@ paths:
 
           Admins only, and only if the server has a `TOKEN`.
         x-ko-description: |
-          관전용이나 자리 하나용으로 권한을 줄인 토큰을 만듭니다. 친구는 내 페이지 주소에 `?k=<k>` 를 붙여 엽니다.
+          관전용이나 자리 하나용으로 권한을 줄인 토큰을 만듭니다. 친구는 내 페이지 주소에 `?k=<k>`를 붙여 엽니다.
 
-          관리자만 보낼 수 있고, 서버에 `TOKEN` 이 있을 때만 됩니다.
+          관리자만 보낼 수 있고, 서버에 `TOKEN`이 있을 때만 됩니다.
         requestBody:
           required: true
           content:
@@ -246,7 +246,7 @@ paths:
                 properties:
                   link_add:
                     description: "`\"watch\"`, or the number of the seat (0 is 1P)"
-                    x-ko-description: "`\"watch\"`(관전) 또는 자리 번호(0 이 1P)"
+                    x-ko-description: "`\"watch\"`(관전) 또는 자리 번호(0이 1P)"
                     oneOf:
                       - const: watch
                       - {type: integer, minimum: 0}
@@ -267,7 +267,7 @@ paths:
         responses:
           default:
             description: You get `/ws#status` with the new link in `links`. No reply if there are already 32 links or a value is wrong.
-            x-ko-description: 새 링크가 `links` 에 든 `/ws#status` 가 옵니다. 링크가 이미 32개이거나 값이 틀리면 답이 없습니다.
+            x-ko-description: 새 링크가 `links`에 든 `/ws#status`가 옵니다. 링크가 이미 32개이거나 값이 틀리면 답이 없습니다.
 
   /ws#link_del:
     additionalOperations:
@@ -281,7 +281,7 @@ paths:
 
           Admins only.
         x-ko-description: |
-          이 링크로 들어온 사람은 모두 `/ws#denied` 를 받고 끊기며, 영상도 멈춥니다.
+          이 링크로 들어온 사람은 모두 `/ws#denied`를 받고 끊기며, 영상도 멈춥니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -295,12 +295,12 @@ paths:
                   link_del:
                     type: string
                     description: "`k` of the link, from `links` in `/ws#status`"
-                    x-ko-description: 링크의 `k`. `/ws#status` 의 `links` 에 있습니다
+                    x-ko-description: 링크의 `k`. `/ws#status`의 `links`에 있습니다
               example: {link_del: example-link-token}
         responses:
           default:
             description: You get `/ws#status` without that link. No reply if there is no such link.
-            x-ko-description: 그 링크가 빠진 `/ws#status` 가 옵니다. 없는 링크면 답이 없습니다.
+            x-ko-description: 그 링크가 빠진 `/ws#status`가 옵니다. 없는 링크면 답이 없습니다.
 
   /ws#status:
     additionalOperations:
@@ -314,7 +314,7 @@ paths:
 
           Everyone gets it. Fields marked "admins only" are missing for links.
         x-ko-description: |
-          WebSocket 이 열릴 때, 그 뒤로 1초마다, 그리고 몇몇 명령 바로 뒤에 옵니다. 메시지마다 전체 상태가 들어 있으니 가장 최근 것만 보면 됩니다.
+          WebSocket이 열릴 때, 그 뒤로 1초마다, 그리고 몇몇 명령 바로 뒤에 옵니다. 메시지마다 전체 상태가 들어 있으니 가장 최근 것만 보면 됩니다.
 
           모두에게 옵니다. "관리자만"이라고 적은 항목은 링크로 들어온 사람에게는 없습니다.
         responses:
@@ -391,19 +391,19 @@ paths:
 
           </details>
         x-ko-description: |
-          컨트롤러 하나의 전체 상태입니다. 지금 누르고 있는 버튼 전부와 두 스틱의 위치를 보냅니다. 바뀔 때 보내고, 무엇이든 누르고 있는 동안에는 100ms 마다 다시 보내세요. 0.3초 동안 메시지가 없으면 서버가 모두 뗍니다.
+          컨트롤러 하나의 전체 상태입니다. 지금 누르고 있는 버튼 전부와 두 스틱의 위치를 보냅니다. 바뀔 때 보내고, 무엇이든 누르고 있는 동안에는 100ms마다 다시 보내세요. 0.3초 동안 메시지가 없으면 서버가 모두 뗍니다.
 
-          - `b`, `l`, `r` 은 언제나 함께 보냅니다. 모르는 버튼 이름이 하나라도 있으면 메시지 전체를 무시합니다.
-          - 스틱은 -100 부터 100 까지이고, 오른쪽과 위가 양수입니다.
+          - `b`, `l`, `r`은 언제나 함께 보냅니다. 모르는 버튼 이름이 하나라도 있으면 메시지 전체를 무시합니다.
+          - 스틱은 -100부터 100까지이고, 오른쪽과 위가 양수입니다.
           - 여러 기기가 한 자리를 함께 조작할 수 있습니다. 버튼은 합쳐지고, 스틱은 축마다 더 크게 움직인 쪽을 씁니다.
           - 스위치와 끊긴 자리에서 버튼을 새로 누르면 서버가 그 자리를 다시 연결합니다.
-          - 조이콘 하나(`mode` 가 `joycon_l`, `joycon_r`)는 옆으로 잡은 것으로 봅니다. 플레이어가 뜻한 대로 보내면 서버가 돌려서 넣습니다. L 과 ZL 은 SL, R 과 ZR 은 SR 이 되고, 방향 버튼은 스틱을 움직입니다.
+          - 조이콘 하나(`mode`가 `joycon_l`, `joycon_r`)는 옆으로 잡은 것으로 봅니다. 플레이어가 뜻한 대로 보내면 서버가 돌려서 넣습니다. L과 ZL은 SL, R과 ZR은 SR이 되고, 방향 버튼은 스틱을 움직입니다.
 
-          관리자는 모든 자리를, 자리 링크는 자기 자리만 HOME 과 캡처 버튼 없이 조작합니다. 관전 링크는 조작할 수 없습니다.
+          관리자는 모든 자리를, 자리 링크는 자기 자리만 HOME과 캡처 버튼 없이 조작합니다. 관전 링크는 조작할 수 없습니다.
 
           <details><summary>브라우저에 연결한 게임패드</summary>
 
-          Gamepad API 에서 `mapping` 이 `"standard"` 인 패드입니다. 기본 웹 페이지처럼 버튼의 위치를 기준으로 맞춥니다.
+          Gamepad API에서 `mapping`이 `"standard"`인 패드입니다. 기본 웹 페이지처럼 버튼의 위치를 기준으로 맞춥니다.
 
           | `buttons` | PlayStation | Xbox | 보낼 값 |
           |---|---|---|---|
@@ -419,7 +419,7 @@ paths:
           | 12, 13, 14, 15 | 방향 버튼 위, 아래, 왼쪽, 오른쪽 | 같음 | `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT` |
           | 16 | PS | Xbox | `HOME` |
 
-          스틱은 `l` 이 `[axes[0] * 100, -axes[1] * 100]`, `r` 이 `[axes[2] * 100, -axes[3] * 100]` 입니다. Gamepad API 는 아래쪽이 양수라 세로 축은 부호를 바꿉니다. 기본 웹 페이지는 처음 8% 의 움직임을 무시하고, 안드로이드가 PS 버튼을 가로채므로 Create + Options 도 `HOME` 으로 보냅니다.
+          스틱은 `l`이 `[axes[0] * 100, -axes[1] * 100]`, `r`이 `[axes[2] * 100, -axes[3] * 100]`입니다. Gamepad API는 아래쪽이 양수라 세로 축은 부호를 바꿉니다. 기본 웹 페이지는 처음 8%의 움직임을 무시하고, 안드로이드가 PS 버튼을 가로채므로 Create + Options도 `HOME`으로 보냅니다.
 
           </details>
 
@@ -444,8 +444,8 @@ paths:
 
           <details><summary>휴대폰 · 태블릿 · Moonlight</summary>
 
-          - **휴대폰과 태블릿:** 화면 버튼은 `b` 에, 터치 스틱은 `l` 과 `r` 에 넣습니다. 기기를 기울이는 조작은 `/ws#motion` 입니다.
-          - **Moonlight:** Moonlight 앱에 연결한 패드는 이 API 를 쓰지 않습니다. 서버가 알아서 같은 메시지로 바꾸고, 버튼 배치는 `/ws#mlmap` 으로 바꿉니다.
+          - **휴대폰과 태블릿:** 화면 버튼은 `b`에, 터치 스틱은 `l`과 `r`에 넣습니다. 기기를 기울이는 조작은 `/ws#motion`입니다.
+          - **Moonlight:** Moonlight 앱에 연결한 패드는 이 API를 쓰지 않습니다. 서버가 알아서 같은 메시지로 바꾸고, 버튼 배치는 `/ws#mlmap`으로 바꿉니다.
 
           </details>
         requestBody:
@@ -456,7 +456,7 @@ paths:
               examples:
                 hold:
                   summary: Hold A on 1P
-                  x-ko-summary: 1P 에서 A 누르고 있기
+                  x-ko-summary: 1P에서 A 누르고 있기
                   value: {b: [A], l: [0, 0], r: [0, 0], s: 0}
                 release:
                   summary: Let go of everything
@@ -464,7 +464,7 @@ paths:
                   value: {b: [], l: [0, 0], r: [0, 0], s: 0}
                 run:
                   summary: Run right and press B on 2P, with a sequence number
-                  x-ko-summary: 2P 에서 오른쪽으로 달리며 B 누르기, 순번 포함
+                  x-ko-summary: 2P에서 오른쪽으로 달리며 B 누르기, 순번 포함
                   value: {b: [B], l: [100, 0], r: [0, 0], s: 1, seq: 42}
         responses:
           default: {$ref: "#/components/responses/NoReply"}
@@ -497,23 +497,23 @@ paths:
 
           </details>
         x-ko-description: |
-          움직임으로 조작하는 게임용입니다. `m` 을 1초에 60번쯤 보냅니다(WebSocket 으로는 30번이면 됩니다). 0.3초 동안 새 값이 없으면 컨트롤러를 가만히 둔 것으로 봅니다.
+          움직임으로 조작하는 게임용입니다. `m`을 1초에 60번쯤 보냅니다(WebSocket으로는 30번이면 됩니다). 0.3초 동안 새 값이 없으면 컨트롤러를 가만히 둔 것으로 봅니다.
 
-          - `m` 은 가속도(G)와 회전 속도(초당 각도)입니다: `[ax, ay, az, gx, gy, gz]`. 축은 탁자에 놓은 Pro 컨트롤러 기준으로 x 가 앞, y 가 왼쪽, z 가 위입니다. 가만히 두면 `[0, 0, 1, 0, 0, 0]` 입니다.
-          - `"shake": true` 를 보내면 서버가 알아서 컨트롤러를 흔듭니다. 흔드는 동안 계속 다시 보내세요.
-          - 둘 다 `/ws#input` 메시지에 함께 넣어도 됩니다. `"shake": true` 가 없는 `/ws#input` 을 보내면 흔들기가 끝납니다.
+          - `m`은 가속도(G)와 회전 속도(초당 각도)입니다: `[ax, ay, az, gx, gy, gz]`. 축은 탁자에 놓은 Pro 컨트롤러 기준으로 x가 앞, y가 왼쪽, z가 위입니다. 가만히 두면 `[0, 0, 1, 0, 0, 0]`입니다.
+          - `"shake": true`를 보내면 서버가 알아서 컨트롤러를 흔듭니다. 흔드는 동안 계속 다시 보내세요.
+          - 둘 다 `/ws#input` 메시지에 함께 넣어도 됩니다. `"shake": true`가 없는 `/ws#input`을 보내면 흔들기가 끝납니다.
 
-          보낼 수 있는 사람은 `/ws#input` 과 같습니다(관리자와 자리 링크).
+          보낼 수 있는 사람은 `/ws#input`과 같습니다(관리자와 자리 링크).
 
-          <details><summary>기기마다 센서 값을 `m` 으로 바꾸는 법</summary>
+          <details><summary>기기마다 센서 값을 `m`으로 바꾸는 법</summary>
 
           | 기기 | 읽는 값 | `m` |
           |---|---|---|
-          | 휴대폰, 태블릿 | `accelerationIncludingGravity` / 9.80665 를 `a`(iOS 는 부호를 바꿈), `rotationRate` 의 `beta, gamma, alpha` 를 `g` 로 하고, 둘 다 화면이 돌아간 각도만큼 돌린 값 | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
-          | DualSense, DualShock 4 | WebHID. x 가 오른쪽, y 가 위, z 가 플레이어 쪽 | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
+          | 휴대폰, 태블릿 | `accelerationIncludingGravity` / 9.80665를 `a`(iOS는 부호를 바꿈), `rotationRate`의 `beta, gamma, alpha`를 `g`로 하고, 둘 다 화면이 돌아간 각도만큼 돌린 값 | `[a.y, -a.x, a.z, g.y, -g.x, g.z]` |
+          | DualSense, DualShock 4 | WebHID. x가 오른쪽, y가 위, z가 플레이어 쪽 | `[-a.z, -a.x, a.y, -g.z, -g.x, g.y]` |
           | Switch Pro 컨트롤러 | WebHID | 그대로 |
 
-          브라우저는 HTTPS 에서만 이 센서들을 내줍니다.
+          브라우저는 HTTPS에서만 이 센서들을 내줍니다.
 
           </details>
         requestBody:
@@ -524,7 +524,7 @@ paths:
               examples:
                 tilt:
                   summary: Turn left on 1P
-                  x-ko-summary: 1P 를 왼쪽으로 돌리기
+                  x-ko-summary: 1P를 왼쪽으로 돌리기
                   value: {m: [0, 0, 1, 0, 0, 90], s: 0}
                 shake:
                   summary: Shake 1P
@@ -553,16 +553,16 @@ paths:
           | Gamepad | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, and `reset()` when both are 0. For Xbox gamepads it raises weak values first: `(v + v ** 0.35) / 2` |
           | Phone | By the larger of the two `lh` values: `navigator.vibrate(100)` from 0.5, `vibrate(20)` from 0.15, `vibrate(0)` below |
         x-ko-description: |
-          세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms 마다 다시 옵니다. 모두 0 이면 멈추라는 뜻입니다. 메시지 하나에 100ms 쯤 떨면 하나를 놓쳐도 끊기지 않습니다.
+          세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms마다 다시 옵니다. 모두 0이면 멈추라는 뜻입니다. 메시지 하나에 100ms쯤 떨면 하나를 놓쳐도 끊기지 않습니다.
 
           - DataChannel(`/ws#dc_offer`)이 열려 있으면 그쪽으로 옵니다. 멈춤은 양쪽으로 모두 옵니다.
-          - `rseq` 가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요.
+          - `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요.
 
           관리자와 관전 링크는 모든 자리의 진동을, 자리 링크는 자기 자리의 진동만 받습니다.
 
           | 기기 | 기본 웹 페이지가 떠는 방법 |
           |---|---|
-          | 게임패드 | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0 이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |
+          | 게임패드 | `playEffect("dual-rumble", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |
           | 휴대폰 | `lh` 두 값 중 큰 쪽이 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)`, 그 아래면 `vibrate(0)` |
         responses:
           default:
@@ -585,7 +585,7 @@ paths:
 
           Admins, and seat links for their own seat.
         x-ko-description: |
-          이 연결이 쓰는 자리 전체입니다. 앞서 보낸 목록을 대신하고, `[]` 를 보내면 모두 비웁니다. 다른 사람에게는 `/ws#status` 의 `claimed` 로 보입니다. 자리를 잠그지는 않으며, 보내지 않아도 `/ws#input` 은 됩니다.
+          이 연결이 쓰는 자리 전체입니다. 앞서 보낸 목록을 대신하고, `[]`를 보내면 모두 비웁니다. 다른 사람에게는 `/ws#status`의 `claimed`로 보입니다. 자리를 잠그지는 않으며, 보내지 않아도 `/ws#input`은 됩니다.
 
           관리자와, 자기 자리에 한해 자리 링크가 보낼 수 있습니다.
         requestBody:
@@ -601,12 +601,12 @@ paths:
                     maxItems: 16
                     items: {type: integer, minimum: 0}
                     description: Seats, counted from 0. If one of them does not exist, the server ignores the message
-                    x-ko-description: 0 부터 센 자리 번호. 없는 자리가 하나라도 있으면 메시지를 무시함
+                    x-ko-description: 0부터 센 자리 번호. 없는 자리가 하나라도 있으면 메시지를 무시함
               example: {seat: [0, 1]}
         responses:
           default:
             description: Everyone gets a new `/ws#status`, unless the list is the same as the last one of this connection.
-            x-ko-description: 이 연결이 앞서 보낸 목록과 같지 않으면 모두에게 새 `/ws#status` 가 갑니다.
+            x-ko-description: 이 연결이 앞서 보낸 목록과 같지 않으면 모두에게 새 `/ws#status`가 갑니다.
 
   /ws#pair:
     additionalOperations:
@@ -622,9 +622,9 @@ paths:
 
           Admins only.
         x-ko-description: |
-          먼저 스위치에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경**을 연 뒤 `true` 를 보냅니다. 그 자리가 새 컨트롤러로 기다리고, 스위치가 받을 때까지 `/ws#status` 의 `pairing` 이 `true` 입니다.
+          먼저 스위치에서 **설정 → 컨트롤러와 주변기기 → 컨트롤러 잡는 방법/순서 변경**을 연 뒤 `true`를 보냅니다. 그 자리가 새 컨트롤러로 기다리고, 스위치가 받을 때까지 `/ws#status`의 `pairing`이 `true`입니다.
 
-          `false` 를 보내면 기다리기를 그만두고 전에 등록했던 스위치에 다시 연결합니다.
+          `false`를 보내면 기다리기를 그만두고 전에 등록했던 스위치에 다시 연결합니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -638,7 +638,7 @@ paths:
                   pair:
                     type: boolean
                     description: "`true` registers, `false` cancels"
-                    x-ko-description: "`true` 는 등록, `false` 는 취소"
+                    x-ko-description: "`true`는 등록, `false`는 취소"
                   s: {$ref: "#/components/schemas/SeatNumber"}
               examples:
                 start:
@@ -664,7 +664,7 @@ paths:
 
           Admins only.
         x-ko-description: |
-          서버는 끊긴 자리를 알아서 다시 연결하지만, 실패할수록 더 오래 기다립니다. 이 메시지는 그 기다림을 건너뜁니다. `/ws#pair` 를 받고 기다리는 자리는 그대로 둡니다.
+          서버는 끊긴 자리를 알아서 다시 연결하지만, 실패할수록 더 오래 기다립니다. 이 메시지는 그 기다림을 건너뜁니다. `/ws#pair`를 받고 기다리는 자리는 그대로 둡니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -693,7 +693,7 @@ paths:
 
           Admins only.
         x-ko-description: |
-          조이콘 하나를 요구하는 게임에 씁니다. 스위치에는 다른 컨트롤러가 되므로 `/ws#pair` 를 보낸 것처럼 그 자리를 다시 등록해야 합니다.
+          조이콘 하나를 요구하는 게임에 씁니다. 스위치에는 다른 컨트롤러가 되므로 `/ws#pair`를 보낸 것처럼 그 자리를 다시 등록해야 합니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -722,7 +722,7 @@ paths:
 
           Admins only.
         x-ko-description: |
-          등록해 둔 깨우기 신호를 2초 동안 보낸 뒤 자리들을 다시 연결합니다. 먼저 `/ws#wake_reg` 를 한 번 해 두어야 합니다. 등록했는지, 스위치가 절전으로 보이는지는 `/ws#status` 의 `wake` 에 있습니다.
+          등록해 둔 깨우기 신호를 2초 동안 보낸 뒤 자리들을 다시 연결합니다. 먼저 `/ws#wake_reg`를 한 번 해 두어야 합니다. 등록했는지, 스위치가 절전으로 보이는지는 `/ws#status`의 `wake`에 있습니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -738,7 +738,7 @@ paths:
         responses:
           default:
             description: The result, followed by a new `/ws#status`
-            x-ko-description: 결과. 이어서 새 `/ws#status` 가 옵니다
+            x-ko-description: 결과. 이어서 새 `/ws#status`가 옵니다
             content:
               application/json:
                 schema:
@@ -748,7 +748,7 @@ paths:
                     wake:
                       enum: [sent, unregistered, busy, failed]
                       description: "`sent`: the signal went out. `unregistered`: use `/ws#wake_reg` first. `busy`: the last try was less than 10 seconds ago, or a registration is running. `failed`: the Bluetooth adapter could not send it."
-                      x-ko-description: "`sent`: 신호를 보냈습니다. `unregistered`: 먼저 `/ws#wake_reg` 가 필요합니다. `busy`: 보낸 지 10초가 안 됐거나 등록하는 중입니다. `failed`: 블루투스 어댑터가 보내지 못했습니다."
+                      x-ko-description: "`sent`: 신호를 보냈습니다. `unregistered`: 먼저 `/ws#wake_reg`가 필요합니다. `busy`: 보낸 지 10초가 안 됐거나 등록하는 중입니다. `failed`: 블루투스 어댑터가 보내지 못했습니다."
                 example: {wake: sent}
 
   /ws#wake_reg:
@@ -769,7 +769,7 @@ paths:
         x-ko-description: |
           진짜 Switch 2 컨트롤러가 본체를 깨울 때 보내는 신호를 기록합니다. 한 번이면 되고 서버가 저장해 둡니다.
 
-          1. Switch 2 를 절전으로 둡니다.
+          1. Switch 2를 절전으로 둡니다.
           2. 이 메시지를 보냅니다.
           3. 30초 안에, 그 본체에 등록된 Switch 2 컨트롤러의 HOME 버튼을 누릅니다.
 
@@ -787,7 +787,7 @@ paths:
         responses:
           default:
             description: The result, up to 30 seconds later, followed by a new `/ws#status`
-            x-ko-description: 결과. 길면 30초 뒤에 오고, 이어서 새 `/ws#status` 가 옵니다
+            x-ko-description: 결과. 길면 30초 뒤에 오고, 이어서 새 `/ws#status`가 옵니다
             content:
               application/json:
                 schema:
@@ -807,7 +807,7 @@ paths:
       summary: Get the STUN or TURN server
       x-ko-summary: STUN · TURN 서버 받기
       description: Use the answer as `iceServers` of `RTCPeerConnection`, for the picture (`/whep`) and for the input channel (`/ws#dc_offer`). The list is empty unless `ICE_URL` is set on the server, and at home that is fine.
-      x-ko-description: 받은 그대로 `RTCPeerConnection` 의 `iceServers` 에 넣습니다. 영상(`/whep`)과 입력 통로(`/ws#dc_offer`)에 함께 씁니다. 서버에 `ICE_URL` 이 없으면 빈 목록이고, 집 안에서는 그대로 써도 됩니다.
+      x-ko-description: 받은 그대로 `RTCPeerConnection`의 `iceServers`에 넣습니다. 영상(`/whep`)과 입력 통로(`/ws#dc_offer`)에 함께 씁니다. 서버에 `ICE_URL`이 없으면 빈 목록이고, 집 안에서는 그대로 써도 됩니다.
       security: [{token: []}, {}]
       responses:
         "200":
@@ -829,15 +829,15 @@ paths:
                     username:
                       type: string
                       description: Only with TURN
-                      x-ko-description: TURN 일 때만
+                      x-ko-description: TURN일 때만
                     credential:
                       type: string
                       description: Only with TURN
-                      x-ko-description: TURN 일 때만
+                      x-ko-description: TURN일 때만
               examples:
                 none:
                   summary: Without ICE_URL
-                  x-ko-summary: ICE_URL 이 없을 때
+                  x-ko-summary: ICE_URL이 없을 때
                   value: []
                 turn:
                   summary: With a TURN server
@@ -863,13 +863,13 @@ paths:
 
         Everyone with a token, also with a watch link. One link can keep 16 pictures open, and one more closes the oldest.
       x-ko-description: |
-        WHEP 방식입니다. WebRTC offer 를 보내고 answer 를 받으면 영상(H.264)과 소리(Opus)가 시작됩니다.
+        WHEP 방식입니다. WebRTC offer를 보내고 answer를 받으면 영상(H.264)과 소리(Opus)가 시작됩니다.
 
-        1. `/ice` 의 목록으로 `RTCPeerConnection` 을 만들고, `video` 와 `audio` 에 `recvonly` 트랜시버를 하나씩 더합니다.
-        2. offer 를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 2초 기다립니다.
-        3. offer 를 여기로 보내고, 받은 answer 를 상대 쪽 설명(remote description)으로 넣습니다.
+        1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, `video`와 `audio`에 `recvonly` 트랜시버를 하나씩 더합니다.
+        2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 2초 기다립니다.
+        3. offer를 여기로 보내고, 받은 answer를 상대 쪽 설명(remote description)으로 넣습니다.
 
-        그만 보려면 연결을 닫습니다. 영상은 서버의 8189 포트에서 UDP 로 오므로 이 포트에도 닿아야 합니다.
+        그만 보려면 연결을 닫습니다. 영상은 서버의 8189 포트에서 UDP로 오므로 이 포트에도 닿아야 합니다.
 
         토큰이 있으면 누구나, 관전 링크로도 받을 수 있습니다. 링크 하나로 영상 16개까지 열 수 있고, 더 열면 가장 오래된 것이 끊깁니다.
       security: [{token: []}, {}]
@@ -877,12 +877,12 @@ paths:
         - name: q
           in: query
           description: Quality to receive, when `ladder` in `/ws#status` is `true`. Send `qualityNow` from there. A quality above the picked one counts as the picked one. Ignored when `ladder` is `false`.
-          x-ko-description: 받을 화질. `/ws#status` 의 `ladder` 가 `true` 일 때 거기 있는 `qualityNow` 를 보냅니다. 고른 화질보다 높은 값은 고른 화질로 봅니다. `ladder` 가 `false` 면 무시합니다.
+          x-ko-description: 받을 화질. `/ws#status`의 `ladder`가 `true`일 때 거기 있는 `qualityNow`를 보냅니다. 고른 화질보다 높은 값은 고른 화질로 봅니다. `ladder`가 `false`면 무시합니다.
           schema: {$ref: "#/components/schemas/Quality"}
       requestBody:
         required: true
         description: SDP of the offer
-        x-ko-description: offer 의 SDP
+        x-ko-description: offer의 SDP
         content:
           application/sdp:
             schema: {type: string}
@@ -890,14 +890,14 @@ paths:
       responses:
         "201":
           description: SDP of the answer
-          x-ko-description: answer 의 SDP
+          x-ko-description: answer의 SDP
           content:
             application/sdp:
               schema: {type: string}
               example: "v=0\r\no=- 1031470290926253305 1798613996 IN IP4 0.0.0.0\r\ns=-\r\n(...)"
         "400":
           description: mediamtx cannot use this offer. `error` says why.
-          x-ko-description: mediamtx 가 이 offer 를 쓸 수 없습니다. 이유는 `error` 에 있습니다.
+          x-ko-description: mediamtx가 이 offer를 쓸 수 없습니다. 이유는 `error`에 있습니다.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/VideoError"}
@@ -913,7 +913,7 @@ paths:
               example: {status: error, error: "no stream is available on path 'switch'"}
         "502":
           description: mediamtx is not running, or did not answer within 10 seconds.
-          x-ko-description: mediamtx 가 돌지 않거나 10초 안에 답하지 않았습니다.
+          x-ko-description: mediamtx가 돌지 않거나 10초 안에 답하지 않았습니다.
           content:
             text/plain:
               schema: {type: string}
@@ -954,10 +954,10 @@ paths:
           | `720p30` | 1280×720, 30fps | 2.5 Mbps |
           | `540p30` | 960×540, 30fps | 1.2 Mbps |
 
-          그다음 화면마다 새 영상을 받아야 합니다. 방법은 `/ws#status` 의 `ladder` 에 따라 다릅니다.
+          그다음 화면마다 새 영상을 받아야 합니다. 방법은 `/ws#status`의 `ladder`에 따라 다릅니다.
 
-          - `true`: 보던 영상은 계속 나옵니다. `/whep?q=<qualityNow>` 를 새로 열고, 새 영상이 나오면 예전 연결을 닫습니다.
-          - `false`: 인코더가 다시 시작하고 예전 연결은 끊깁니다. `/whep` 를 다시 엽니다.
+          - `true`: 보던 영상은 계속 나옵니다. `/whep?q=<qualityNow>`를 새로 열고, 새 영상이 나오면 예전 연결을 닫습니다.
+          - `false`: 인코더가 다시 시작하고 예전 연결은 끊깁니다. `/whep`를 다시 엽니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -989,7 +989,7 @@ paths:
         x-ko-description: |
           켜 두면 연결이 나쁜 상태가 15초 이어질 때 화질을 한 단계 낮추고, 좋은 상태가 60초 이상 이어지면 다시 올립니다. 고른 화질보다 높아지지는 않습니다. 판단은 `/ws#net` 보고로 합니다. 끄면 바로 고른 화질로 돌아갑니다.
 
-          지금 받을 화질은 `/ws#status` 의 `qualityNow` 입니다. 이 값이 바뀌면 `/ws#quality` 뒤에 하는 것과 똑같이 합니다.
+          지금 받을 화질은 `/ws#status`의 `qualityNow`입니다. 이 값이 바뀌면 `/ws#quality` 뒤에 하는 것과 똑같이 합니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -1017,7 +1017,7 @@ paths:
 
           Admins only.
         x-ko-description: |
-          비트레이트를 일정하게 하고 버퍼를 줄여 화면이 인코더에서 더 빨리 나오게 합니다. 기본은 켜짐입니다. 바꾸면 인코더가 다시 시작하므로 `/whep` 를 다시 엽니다.
+          비트레이트를 일정하게 하고 버퍼를 줄여 화면이 인코더에서 더 빨리 나오게 합니다. 기본은 켜짐입니다. 바꾸면 인코더가 다시 시작하므로 `/whep`를 다시 엽니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -1046,10 +1046,10 @@ paths:
           - `ladder` is `true`: each device is judged by its own reports. The address of the WebSocket needs `d`.
           - `ladder` is `false`: all devices share one quality and the worst one decides. Reports from watch links do not count.
         x-ko-description: |
-          영상을 보는 동안 5초마다, 영상 연결의 `getStats()` 에서 잰 값을 보냅니다. 자동 화질 조절에만 쓰이고, 보고 하나는 12초 동안 유효합니다. 손실이 0.02 이상이거나 왕복 시간이 150ms 이상이면 나쁜 연결로 봅니다. 왕복 시간만 길 때는 한 단계까지만 낮춥니다.
+          영상을 보는 동안 5초마다, 영상 연결의 `getStats()`에서 잰 값을 보냅니다. 자동 화질 조절에만 쓰이고, 보고 하나는 12초 동안 유효합니다. 손실이 0.02 이상이거나 왕복 시간이 150ms 이상이면 나쁜 연결로 봅니다. 왕복 시간만 길 때는 한 단계까지만 낮춥니다.
 
-          - `ladder` 가 `true`: 기기마다 자기 보고로 따로 조절합니다. WebSocket 주소에 `d` 가 있어야 합니다.
-          - `ladder` 가 `false`: 모든 기기가 한 화질을 함께 쓰고, 연결이 가장 나쁜 기기를 기준으로 합니다. 관전 링크의 보고는 세지 않습니다.
+          - `ladder`가 `true`: 기기마다 자기 보고로 따로 조절합니다. WebSocket 주소에 `d`가 있어야 합니다.
+          - `ladder`가 `false`: 모든 기기가 한 화질을 함께 쓰고, 연결이 가장 나쁜 기기를 기준으로 합니다. 관전 링크의 보고는 세지 않습니다.
         requestBody:
           required: true
           content:
@@ -1097,15 +1097,15 @@ paths:
 
           Admins only.
         x-ko-description: |
-          `/ws#status` 의 `moonlight` 가 `true` 일 때 됩니다.
+          `/ws#status`의 `moonlight`가 `true`일 때 됩니다.
 
           | `ml` | 하는 일 |
           |---|---|
           | `"list"` | 목록만 받습니다 |
-          | `"pair"` | 기다리는 기기를 받아들입니다. `pending` 에 있는 그 기기의 `secret` 과 Moonlight 화면에 나온 네 자리 `pin` 을 함께 보냅니다 |
-          | `"unpair"` | 기기를 지웁니다. `clients` 에 있는 그 기기의 `id` 를 함께 보냅니다 |
+          | `"pair"` | 기다리는 기기를 받아들입니다. `pending`에 있는 그 기기의 `secret`과 Moonlight 화면에 나온 네 자리 `pin`을 함께 보냅니다 |
+          | `"unpair"` | 기기를 지웁니다. `clients`에 있는 그 기기의 `id`를 함께 보냅니다 |
 
-          Moonlight 앱으로 플레이할 때는 이 API 를 쓰지 않습니다. 앱은 Moonlight 의 포트(47984, 47989, 48010/tcp 와 47999, 48100, 48200/udp)에 직접 접속합니다.
+          Moonlight 앱으로 플레이할 때는 이 API를 쓰지 않습니다. 앱은 Moonlight의 포트(47984, 47989, 48010/tcp와 47999, 48100, 48200/udp)에 직접 접속합니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -1174,11 +1174,11 @@ paths:
 
           Admins only.
         x-ko-description: |
-          목록에는 패드의 버튼마다 자리가 하나씩 있고, 순서는 늘 아래와 같습니다(이름은 `/ws#input` 과 같음). 자리마다 스위치에 보낼 버튼을 적습니다.
+          목록에는 패드의 버튼마다 자리가 하나씩 있고, 순서는 늘 아래와 같습니다(이름은 `/ws#input`과 같음). 자리마다 스위치에 보낼 버튼을 적습니다.
 
           `B`, `A`, `Y`, `X`, `L`, `R`, `ZL`, `ZR`, `MINUS`, `PLUS`, `LS`, `RS`, `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, `HOME`, `CAPTURE`
 
-          이름 18개가 한 번씩 모두 있어야 하므로 두 개를 서로 바꾸는 식으로 고칩니다. `null` 이면 위의 순서로 돌아갑니다.
+          이름 18개가 한 번씩 모두 있어야 하므로 두 개를 서로 바꾸는 식으로 고칩니다. `null`이면 위의 순서로 돌아갑니다.
 
           관리자만 보낼 수 있습니다.
         requestBody:
@@ -1202,11 +1202,11 @@ paths:
                     minimum: 0
                     maximum: 3
                     description: Number of the controller in Moonlight, counted from 0
-                    x-ko-description: Moonlight 의 컨트롤러 번호. 0 부터 셉니다
+                    x-ko-description: Moonlight의 컨트롤러 번호. 0부터 셉니다
               examples:
                 swap:
                   summary: Swap A and B on the first gamepad
-                  x-ko-summary: 첫 번째 패드에서 A 와 B 바꾸기
+                  x-ko-summary: 첫 번째 패드에서 A와 B 바꾸기
                   value: {mlmap: [A, B, "Y", X, L, R, ZL, ZR, MINUS, PLUS, LS, RS, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, HOME, CAPTURE], n: 0}
                 reset:
                   summary: Back to the default
@@ -1235,15 +1235,15 @@ paths:
 
           Admins and seat links.
         x-ko-description: |
-          UDP 로 가는 WebRTC DataChannel 입니다. 패킷 하나를 잃어도 뒤의 것이 기다리지 않습니다. 꼭 필요하지는 않으며, WebSocket 만으로도 모두 됩니다.
+          UDP로 가는 WebRTC DataChannel입니다. 패킷 하나를 잃어도 뒤의 것이 기다리지 않습니다. 꼭 필요하지는 않으며, WebSocket만으로도 모두 됩니다.
 
-          1. `/ice` 의 목록으로 `RTCPeerConnection` 을 만들고, 이름이 `input` 이고 옵션이 `{ordered: false, maxRetransmits: 0}` 인 DataChannel 을 만듭니다.
-          2. offer 를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 1.5초 기다립니다.
-          3. offer 를 이 메시지로 보내고, 받은 answer 를 넣습니다.
+          1. `/ice`의 목록으로 `RTCPeerConnection`을 만들고, 이름이 `input`이고 옵션이 `{ordered: false, maxRetransmits: 0}`인 DataChannel을 만듭니다.
+          2. offer를 만들고 ICE 후보가 모두 들어갈 때까지 기다립니다. 나중에 더할 수는 없습니다. 기본 웹 페이지는 최대 1.5초 기다립니다.
+          3. offer를 이 메시지로 보내고, 받은 answer를 넣습니다.
 
-          열리면 `/ws#input`, `/ws#motion`, `/ws#ping` 을 같은 JSON 글자로 보낼 수 있고, `/ws#rumble` 도 이쪽으로 옵니다. WebSocket 이 끊기면 이 통로도 끝나므로 WebSocket 은 계속 열어 두세요.
+          열리면 `/ws#input`, `/ws#motion`, `/ws#ping`을 같은 JSON 글자로 보낼 수 있고, `/ws#rumble`도 이쪽으로 옵니다. WebSocket이 끊기면 이 통로도 끝나므로 WebSocket은 계속 열어 두세요.
 
-          UDP 는 버튼을 누르거나 떼는 메시지를 잃을 수 있습니다. 그래서 기본 웹 페이지는 버튼이 바뀔 때마다 같은 `seq` 로 양쪽에 모두 보내고, WebSocket 으로 100ms 마다 상태를 다시 보냅니다.
+          UDP는 버튼을 누르거나 떼는 메시지를 잃을 수 있습니다. 그래서 기본 웹 페이지는 버튼이 바뀔 때마다 같은 `seq`로 양쪽에 모두 보내고, WebSocket으로 100ms마다 상태를 다시 보냅니다.
 
           관리자와 자리 링크가 보낼 수 있습니다.
         requestBody:
@@ -1264,7 +1264,7 @@ paths:
         responses:
           default:
             description: One of three answers. An offer of the wrong form gets no reply, or `dc_unavailable`.
-            x-ko-description: 세 가지 답 중 하나. offer 의 모양이 틀리면 답이 없거나 `dc_unavailable` 이 옵니다.
+            x-ko-description: 세 가지 답 중 하나. offer의 모양이 틀리면 답이 없거나 `dc_unavailable`이 옵니다.
             content:
               application/json:
                 schema:
@@ -1300,7 +1300,7 @@ paths:
                     value: {dc_unavailable: true}
                   error:
                     summary: The offer did not work, go on over the WebSocket
-                    x-ko-summary: offer 를 쓸 수 없음, WebSocket 으로 계속하기
+                    x-ko-summary: offer를 쓸 수 없음, WebSocket으로 계속하기
                     value: {dc_error: true}
 
   /ws#ping:
@@ -1315,7 +1315,7 @@ paths:
 
           Everyone.
         x-ko-description: |
-          서버가 같은 숫자를 같은 통로(WebSocket 이나 DataChannel)로 돌려줍니다. `performance.now()` 를 보내면, 돌아왔을 때의 차이가 왕복 시간(ms)입니다.
+          서버가 같은 숫자를 같은 통로(WebSocket이나 DataChannel)로 돌려줍니다. `performance.now()`를 보내면, 돌아왔을 때의 차이가 왕복 시간(ms)입니다.
 
           누구나 보낼 수 있습니다.
         requestBody:
@@ -1356,7 +1356,7 @@ paths:
       x-ko-description: |
         무엇이 잘못됐는지 찾을 때 씁니다. 주소, 토큰, MAC 주소가 들어 있지 않아 버그 신고에 붙여도 됩니다.
 
-        API 로 어댑터의 이름을 보거나 자리의 어댑터를 바꿀 수는 없습니다. 몇 개인지만 알 수 있습니다.
+        API로 어댑터의 이름을 보거나 자리의 어댑터를 바꿀 수는 없습니다. 몇 개인지만 알 수 있습니다.
 
         관리자만 볼 수 있습니다.
       security: [{token: []}, {}]
@@ -1381,7 +1381,7 @@ paths:
 
         Admins only.
       x-ko-description: |
-        버그 신고용 zip 파일입니다. `diag.json`(`/diag` 와 같음), `services.json`(인코더, mediamtx, Moonlight 의 상태), `nxbt.log`(최근 2,000줄까지)가 들어 있습니다. 토큰, 호스트 이름, MAC 주소, 공인 IP 주소는 가려져 있고 사설 IP 주소는 남아 있습니다.
+        버그 신고용 zip 파일입니다. `diag.json`(`/diag`와 같음), `services.json`(인코더, mediamtx, Moonlight의 상태), `nxbt.log`(최근 2,000줄까지)가 들어 있습니다. 토큰, 호스트 이름, MAC 주소, 공인 IP 주소는 가려져 있고 사설 IP 주소는 남아 있습니다.
 
         관리자만 받을 수 있습니다.
       security: [{token: []}, {}]
@@ -1406,7 +1406,7 @@ paths:
       summary: Files of the built-in page
       x-ko-summary: 기본 웹 페이지의 파일
       description: Only the built-in page needs these, your own page does not. `/` is the page itself, the same as `/index.html`. They need no token.
-      x-ko-description: 기본 웹 페이지만 쓰는 파일이라, 직접 만드는 페이지에는 필요 없습니다. `/` 는 페이지 자체로 `/index.html` 과 같습니다. 토큰이 필요 없습니다.
+      x-ko-description: 기본 웹 페이지만 쓰는 파일이라, 직접 만드는 페이지에는 필요 없습니다. `/`는 페이지 자체로 `/index.html`과 같습니다. 토큰이 필요 없습니다.
       parameters:
         - name: name
           in: path
@@ -1437,17 +1437,17 @@ components:
       in: query
       name: k
       description: Token of the server (`TOKEN`) or of a link. Not needed if the server has no `TOKEN`.
-      x-ko-description: 서버의 토큰(`TOKEN`)이나 링크의 토큰. 서버에 `TOKEN` 이 없으면 필요 없습니다.
+      x-ko-description: 서버의 토큰(`TOKEN`)이나 링크의 토큰. 서버에 `TOKEN`이 없으면 필요 없습니다.
   responses:
     NoReply:
       description: No reply. If a value is wrong, the server ignores the message.
       x-ko-description: 답이 없습니다. 값이 틀리면 서버는 메시지를 무시합니다.
     StatusReply:
       description: You get a new `/ws#status`. No reply if the value is wrong.
-      x-ko-description: 새 `/ws#status` 가 옵니다. 값이 틀리면 답이 없습니다.
+      x-ko-description: 새 `/ws#status`가 옵니다. 값이 틀리면 답이 없습니다.
     WatchStatus:
       description: No reply of its own. Watch `slots` in the next `/ws#status` messages.
-      x-ko-description: 따로 답은 없습니다. 이어서 오는 `/ws#status` 의 `slots` 를 보세요.
+      x-ko-description: 따로 답은 없습니다. 이어서 오는 `/ws#status`의 `slots`를 보세요.
     NoToken:
       description: The token is missing or wrong, or the link has expired.
       x-ko-description: 토큰이 없거나 틀렸거나, 링크가 만료됐습니다.
@@ -1457,7 +1457,7 @@ components:
           example: access token required
     CrossOrigin:
       description: "`Origin` is not the address of this server."
-      x-ko-description: "`Origin` 이 이 서버의 주소와 다릅니다."
+      x-ko-description: "`Origin`이 이 서버의 주소와 다릅니다."
       content:
         text/plain:
           schema: {type: string}
@@ -1477,16 +1477,16 @@ components:
         slots:
           type: array
           description: One entry for each seat, 1P first
-          x-ko-description: 자리마다 하나씩, 1P 부터
+          x-ko-description: 자리마다 하나씩, 1P부터
           items: {$ref: "#/components/schemas/Seat"}
         state:
           type: string
           description: The same as `slots[0].state`, for older clients
-          x-ko-description: "`slots[0].state` 와 같음. 예전 클라이언트용"
+          x-ko-description: "`slots[0].state`와 같음. 예전 클라이언트용"
         mode:
           type: string
           description: The same as `slots[0].mode`, for older clients
-          x-ko-description: "`slots[0].mode` 와 같음. 예전 클라이언트용"
+          x-ko-description: "`slots[0].mode`와 같음. 예전 클라이언트용"
         quality:
           $ref: "#/components/schemas/Quality"
           description: The picked quality
@@ -1494,7 +1494,7 @@ components:
         qualityNow:
           $ref: "#/components/schemas/Quality"
           description: The quality this connection should receive now. Lower than `quality` while automatic quality has stepped down
-          x-ko-description: 이 연결이 지금 받을 화질. 자동 화질 조절이 낮춰 둔 동안은 `quality` 보다 낮음
+          x-ko-description: 이 연결이 지금 받을 화질. 자동 화질 조절이 낮춰 둔 동안은 `quality`보다 낮음
         ladder:
           type: boolean
           description: "`true`: the encoder makes every quality at the same time, so each device can receive its own. `false`: one quality for everyone"
@@ -1534,20 +1534,20 @@ components:
         own:
           type: integer
           description: Seat of a seat link, counted from 0. Only for seat links
-          x-ko-description: 자리 링크의 자리. 0 부터 셈. 자리 링크에만 있음
+          x-ko-description: 자리 링크의 자리. 0부터 셈. 자리 링크에만 있음
         links:
           type: array
           description: The links for friends. Admins only, and only if the server has a `TOKEN`
-          x-ko-description: 친구에게 준 링크. 관리자만, 서버에 `TOKEN` 이 있을 때만
+          x-ko-description: 친구에게 준 링크. 관리자만, 서버에 `TOKEN`이 있을 때만
           items: {$ref: "#/components/schemas/Link"}
         moonlight:
           const: true
           description: Moonlight is turned on. Admins only, missing otherwise
-          x-ko-description: Moonlight 가 켜져 있음. 관리자만, 아니면 없음
+          x-ko-description: Moonlight가 켜져 있음. 관리자만, 아니면 없음
         mlmap:
           type: object
           description: Button lists from `/ws#mlmap` by controller number. Admins only, missing if there are none
-          x-ko-description: "`/ws#mlmap` 으로 정한 버튼 목록. 키는 컨트롤러 번호. 관리자만, 정한 것이 없으면 없음"
+          x-ko-description: "`/ws#mlmap`으로 정한 버튼 목록. 키는 컨트롤러 번호. 관리자만, 정한 것이 없으면 없음"
           additionalProperties:
             type: array
             items: {$ref: "#/components/schemas/Button"}
@@ -1593,7 +1593,7 @@ components:
             claimers:
               type: integer
               description: Connections that use this seat according to `/ws#seat`
-              x-ko-description: "`/ws#seat` 로 이 자리를 쓴다고 알린 연결 수"
+              x-ko-description: "`/ws#seat`로 이 자리를 쓴다고 알린 연결 수"
             you:
               type: boolean
               description: You are one of them
@@ -1601,7 +1601,7 @@ components:
         fail:
           type: [object, "null"]
           description: Why the seat is not connected. `null` while it is `connected` or `crashed`, or if the reason is not known
-          x-ko-description: 연결되지 않은 이유. `connected` 나 `crashed` 이거나 이유를 모르면 `null`
+          x-ko-description: 연결되지 않은 이유. `connected`나 `crashed`이거나 이유를 모르면 `null`
           required: [why]
           properties:
             why:
@@ -1630,7 +1630,7 @@ components:
         slot:
           type: integer
           description: Seat, counted from 0. Only for seat links
-          x-ko-description: 0 부터 센 자리. 자리 링크에만 있음
+          x-ko-description: 0부터 센 자리. 자리 링크에만 있음
         exp:
           type: integer
           description: When it expires, in seconds since 1970. Missing if it never expires
@@ -1662,7 +1662,7 @@ components:
           type: integer
           minimum: 0
           description: Number that grows with each message of this connection. The server ignores a message for the same seat whose number is not higher than the last one. Needed when you send over the WebSocket and the DataChannel at once
-          x-ko-description: 이 연결에서 메시지마다 커지는 번호. 같은 자리에서 마지막 번호보다 크지 않은 메시지는 서버가 무시함. WebSocket 과 DataChannel 로 함께 보낼 때 필요함
+          x-ko-description: 이 연결에서 메시지마다 커지는 번호. 같은 자리에서 마지막 번호보다 크지 않은 메시지는 서버가 무시함. WebSocket과 DataChannel로 함께 보낼 때 필요함
         held:
           type: boolean
           description: "`true` if the buttons were already held when the player moved here from another seat. They then do not make the server connect a lost seat again"
@@ -1673,11 +1673,11 @@ components:
           maxItems: 6
           items: {type: number}
           description: Motion, as in `/ws#motion`
-          x-ko-description: 움직임. `/ws#motion` 과 같음
+          x-ko-description: 움직임. `/ws#motion`과 같음
         shake:
           type: boolean
           description: Shaking, as in `/ws#motion`
-          x-ko-description: 흔들기. `/ws#motion` 과 같음
+          x-ko-description: 흔들기. `/ws#motion`과 같음
     Motion:
       type: object
       anyOf:
@@ -1694,7 +1694,7 @@ components:
         shake:
           type: boolean
           description: "`true` shakes, `false` stops"
-          x-ko-description: "`true` 는 흔들기, `false` 는 멈춤"
+          x-ko-description: "`true`는 흔들기, `false`는 멈춤"
         s: {$ref: "#/components/schemas/SeatNumber"}
     Rumble:
       type: object
@@ -1730,11 +1730,11 @@ components:
             ok:
               type: boolean
               description: "`false` if the Moonlight host did not answer or refused, for example because of a wrong PIN"
-              x-ko-description: Moonlight 호스트가 답하지 않거나 거절하면(PIN 이 틀린 경우 등) `false`
+              x-ko-description: Moonlight 호스트가 답하지 않거나 거절하면(PIN이 틀린 경우 등) `false`
             pending:
               type: array
               description: Devices that wait for a PIN
-              x-ko-description: PIN 을 기다리는 기기
+              x-ko-description: PIN을 기다리는 기기
               items:
                 type: object
                 required: [secret, ip]
@@ -1788,7 +1788,7 @@ components:
         slots:
           type: array
           description: "`state`, `mode`, `pairing` and `fail` of each seat, as in `/ws#status`"
-          x-ko-description: 자리마다 `state`, `mode`, `pairing`, `fail`. `/ws#status` 와 같음
+          x-ko-description: 자리마다 `state`, `mode`, `pairing`, `fail`. `/ws#status`와 같음
           items: {type: object}
         encoder:
           type: object
@@ -1808,7 +1808,7 @@ components:
             lowlat:
               type: [string, "null"]
               description: "Low-latency encoding, `on` or `off`"
-              x-ko-description: "저지연 인코딩. `on` 이나 `off`"
+              x-ko-description: "저지연 인코딩. `on`이나 `off`"
             backend:
               type: [string, "null"]
               description: What encodes, for example `vaapi(iHD)`, `nvenc` or `x264`
@@ -1820,11 +1820,11 @@ components:
             api:
               type: boolean
               description: mediamtx answered. If `false`, the fields below are missing
-              x-ko-description: mediamtx 가 답함. `false` 면 아래 항목이 없음
+              x-ko-description: mediamtx가 답함. `false`면 아래 항목이 없음
             ready:
               type: boolean
               description: The picture arrives at mediamtx
-              x-ko-description: 영상이 mediamtx 에 들어오고 있음
+              x-ko-description: 영상이 mediamtx에 들어오고 있음
             codecs: {type: array, items: {type: string}}
             kbps:
               type: [integer, "null"]
@@ -1840,7 +1840,7 @@ components:
             udp:
               type: boolean
               description: The server can open the DataChannel of `/ws#dc_offer`
-              x-ko-description: 서버가 `/ws#dc_offer` 의 DataChannel 을 열 수 있음
+              x-ko-description: 서버가 `/ws#dc_offer`의 DataChannel을 열 수 있음
             dc:
               type: integer
               description: Open DataChannels
@@ -1852,7 +1852,7 @@ components:
         token:
           type: boolean
           description: The server has a `TOKEN`
-          x-ko-description: 서버에 `TOKEN` 이 있음
+          x-ko-description: 서버에 `TOKEN`이 있음
         autoq:
           type: object
           properties:
@@ -1871,12 +1871,12 @@ components:
             levels:
               type: object
               description: Number of connected devices on each quality, counted by the `d` of `/ws`. Only when `ladder` is `true`
-              x-ko-description: 화질마다 접속해 있는 기기 수. `/ws` 의 `d` 로 셈. `ladder` 가 `true` 일 때만
+              x-ko-description: 화질마다 접속해 있는 기기 수. `/ws`의 `d`로 셈. `ladder`가 `true`일 때만
               additionalProperties: {type: integer}
         ice:
           enum: [stun, turn, turns, null]
           description: Kind of the server in `/ice`, `null` if there is none
-          x-ko-description: "`/ice` 에 있는 서버의 종류. 없으면 `null`"
+          x-ko-description: "`/ice`에 있는 서버의 종류. 없으면 `null`"
       example:
         version: 0.8.1
         capture: {devices: [Example Capture], format: nv12}
@@ -1900,20 +1900,20 @@ components:
       type: string
       enum: [A, B, X, "Y", L, R, ZL, ZR, PLUS, MINUS, HOME, CAPTURE, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, LS, RS]
       description: "`LS` and `RS` press the sticks in"
-      x-ko-description: "`LS`, `RS` 는 스틱 누르기"
+      x-ko-description: "`LS`, `RS`는 스틱 누르기"
     Stick:
       type: array
       minItems: 2
       maxItems: 2
       items: {type: number, minimum: -100, maximum: 100}
       description: "`[x, y]`. Decimals are cut off, and larger values count as ±100"
-      x-ko-description: "`[x, y]`. 소수점 아래는 버리고, 더 큰 값은 ±100 으로 봄"
+      x-ko-description: "`[x, y]`. 소수점 아래는 버리고, 더 큰 값은 ±100으로 봄"
     SeatNumber:
       type: integer
       minimum: 0
       default: 0
       description: Seat, counted from 0 (0 is 1P). It has to exist, so it must be smaller than the length of `slots` in `/ws#status`
-      x-ko-description: 0 부터 센 자리(0 이 1P). 실제로 있는 자리여야 하므로 `/ws#status` 의 `slots` 개수보다 작아야 함
+      x-ko-description: 0부터 센 자리(0이 1P). 실제로 있는 자리여야 하므로 `/ws#status`의 `slots` 개수보다 작아야 함
     ControllerType:
       type: string
       enum: [pro, joycon_l, joycon_r]
