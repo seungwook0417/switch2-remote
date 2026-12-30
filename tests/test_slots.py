@@ -808,7 +808,7 @@ def test_rumble_pipeline_and_transport():
         slots = server.init(nx_inst=fake)
         # FakeNxbt 는 rumble_pipe 미지원 → 파이프 없이 폴링 폴백
         assert slots[0].rumble_conn is None and slots[0].rumble_fd is None
-        assert server.hd_rumble is not None
+        assert not hasattr(server, "hd_rumble")  # GPL 파일이라 불러오지 않고 별도 프로그램으로 띄움
 
         dc_msgs = []
         ws1_msgs = []
@@ -889,6 +889,33 @@ def test_rumble_pipeline_and_transport():
         finally:
             server.clients.clear()
             server.client_dcs.clear()
+
+
+def test_rumble_decoder_program_answers_like_the_module_and_comes_back(monkeypatch):
+    """별도 프로그램의 답 = hd_rumble 을 직접 부른 값(자리마다 상태 따로, new 면 처음부터). 죽으면 진동만 비우고 쉬었다 다시 띄움."""
+    import random
+    monkeypatch.syspath_prepend(str(Path(server.__file__).parent))
+    import hd_rumble
+    rnd = random.Random(7)
+    dec, want = server.RumbleDecoder(), {0: hd_rumble.DualHdRumbleDecoder(), 1: hd_rumble.DualHdRumbleDecoder()}
+    try:
+        for n in range(200):
+            seat, fresh = rnd.randrange(2), n < 2 or rnd.random() < 0.1
+            packets = [rnd.randbytes(8) for _ in range(rnd.randint(1, 4))]
+            if fresh:
+                want[seat].reset()
+            assert dec.decode(seat, fresh, packets) == [[hd_rumble.levels(*p) for p in want[seat].decode(raw)] for raw in packets]
+        first = dec.proc
+        first.kill()
+        first.wait()
+        monkeypatch.setattr(server, "rumble_decoder", dec)
+        seat = types.SimpleNamespace(slot_id=0, rumble_fresh=False, last_rumble=[1.0, 0.0, 0.95, 0.83])
+        assert server.decode_rumble_packets(seat, [bytes(8)]) == ([0.0] * 4, None) and dec.proc is None, "떨던 패드는 멈춤"
+        assert dec.decode(0, True, [bytes(8)]) is None and dec.proc is None, "바로 다시 띄우지 않음"
+        dec.retry_at = 0.0
+        assert dec.decode(0, True, [bytes.fromhex("00c9407200014040")])[0][0][:2] == [1.0, 0.0] and dec.proc is not first
+    finally:
+        dec.stop()
 
 
 def test_imu_parse_clamp_and_pack():

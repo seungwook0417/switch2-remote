@@ -12,6 +12,7 @@ import math
 import multiprocessing
 import os
 from pathlib import Path
+import queue
 import re
 import secrets
 import struct
@@ -26,9 +27,6 @@ import zipfile
 import aiohttp
 from aiohttp import web
 import nxbt
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # 다른 폴더에서 불러와도(테스트) 옆의 hd_rumble 을 찾게
-import hd_rumble  # noqa: E402
 
 try:
     from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
@@ -191,7 +189,7 @@ class Slot:
     rumble_conn: object = field(default=None, repr=False)
     rumble_fd: int | None = field(default=None, repr=False)
     rumble_buf: bytearray = field(default_factory=bytearray, repr=False)
-    rumble_dec: object = field(default_factory=hd_rumble.DualHdRumbleDecoder, repr=False)
+    rumble_fresh: bool = True  # 다음 진동 리포트는 디코더의 이 자리 상태를 처음으로 되돌리고 풂
     rumble_seq: int = 0
     rumble_sent_at: float = 0.0
     rumble_tail: tuple[list[float], float] | None = field(default=None, repr=False)
@@ -1924,7 +1922,7 @@ def _reset_rumble_on_loop(slot, loop, conn, fd):
     _detach_conn_on_loop(loop, conn, fd)
     slot.rumble_buf.clear()
     slot.last_raw_rumble = None
-    slot.rumble_dec.reset()
+    slot.rumble_fresh = True
 
 
 def detach_rumble_reader(slot):
@@ -1973,31 +1971,89 @@ def attach_rumble_reader(slot, loop=None):
         return False
 
 
+class RumbleDecoder:
+    """진동 디코더 hd_rumble.py 를 별도 프로그램으로 띄우고 표준 입출력 한 줄로 묻고 답을 받음.
+    그 파일만 GPL-2.0-only 라 여기로 불러오지(import) 않음: aiohttp(Apache-2.0) 등과 한 프로그램이 되지 않게."""
+    START_SEC = 5.0  # 막 띄운 프로그램의 첫 답을 기다리는 한계
+    REPLY_SEC = 1.0  # 그 뒤의 답(보통 1ms 안)
+    RETRY_SEC = 5.0  # 답이 없거나 끝나 버리면 이만큼 쉬고 다시 띄움. 그동안은 진동만 없음
+
+    def __init__(self):
+        self.proc = None
+        self.replies = None
+        self.answered = False
+        self.retry_at = 0.0
+
+    def start(self):
+        if self.proc is not None or time.monotonic() < self.retry_at:
+            return
+        self.proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("hd_rumble.py"))],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="ascii")
+        self.replies, self.answered = queue.SimpleQueue(), False
+        threading.Thread(target=self._read, args=(self.proc.stdout, self.replies), daemon=True).start()
+
+    @staticmethod
+    def _read(out, replies):
+        # 읽기는 따로 도는 스레드가: 답이 안 와도 이벤트 루프가 정한 시간만 기다리게
+        for line in out:
+            replies.put(line)
+        replies.put("")  # 프로그램이 끝남
+
+    def decode(self, seat, fresh, packets):
+        """→ 리포트마다 샘플 [left, right, strong, weak] 0~3개. 디코더가 없으면 None."""
+        try:
+            self.start()
+            if self.proc is None:
+                return None
+            self.proc.stdin.write(f"{seat} {'new' if fresh else 'same'} {b''.join(packets).hex()}\n")
+            self.proc.stdin.flush()
+            decoded = json.loads(self.replies.get(timeout=self.REPLY_SEC if self.answered else self.START_SEC))
+            self.answered = True
+            return decoded
+        except (OSError, ValueError, queue.Empty) as e:  # 끝난 프로그램의 빈 답은 ValueError(JSON)
+            print(f"진동 디코더가 답하지 않아 {self.RETRY_SEC:.0f}초 뒤 다시 띄움: {type(e).__name__}", flush=True)
+            self.stop(self.RETRY_SEC)
+            return None
+
+    def stop(self, pause=0.0):
+        proc, self.proc = self.proc, None
+        self.retry_at = time.monotonic() + pause
+        if proc is not None:
+            proc.kill()  # 파이프만 닫으면 nxbt 의 자식 프로세스가 사본을 쥐고 있어 끝나지 않음
+            proc.wait()
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+
+rumble_decoder = RumbleDecoder()
+
+
+def _peak(samples):
+    return [round(max(level), 2) for level in zip(*samples)]
+
+
 def decode_rumble_packets(slot, packets):
-    """8바이트 진동 리포트 목록을 자리별 HD 디코더로 순차 디코딩.
+    """8바이트 진동 리포트 목록을 디코더 프로그램에 맡겨 푼 뒤 보낼 값을 고름.
     반환: (peak_quad, tail_quad_or_None) 또는 None (새 샘플 없음).
     quad = [left_amp, right_amp, strong, weak] (0..1)."""
     if not packets:
         return None
-    all_pairs = []
-    last_pkt_pairs = None
-    for raw8 in packets:
-        pairs = slot.rumble_dec.decode(raw8)
-        if pairs:
-            all_pairs.extend(pairs)
-            last_pkt_pairs = pairs
-    if not all_pairs:
+    decoded = rumble_decoder.decode(slot.slot_id, slot.rumble_fresh, packets)
+    if decoded is None:  # 멈추라는 리포트도 못 푸니, 떨던 패드가 계속 떨지 않게 멈춤
+        slot.rumble_fresh = True
+        return ([0.0, 0.0, 0.0, 0.0], None) if any(slot.last_rumble) else None
+    slot.rumble_fresh = False
+    decoded = [samples for samples in decoded if samples]
+    if not decoded:
         return None
-    tail_amp, tail_lh = hd_rumble.peak_samples([all_pairs[-1]])
-    tail_quad = tail_amp + tail_lh
     # 마지막 패킷 자체가 0 정지이고 현재 진동 중이면 15ms 피크 유지 없이 즉시 정지
-    if last_pkt_pairs is not None and any(slot.last_rumble):
-        last_amp, last_lh = hd_rumble.peak_samples(last_pkt_pairs)
-        if not any(last_amp) and not any(last_lh):
-            return ([0.0, 0.0, 0.0, 0.0], None)
+    if any(slot.last_rumble) and not any(_peak(decoded[-1])):
+        return ([0.0, 0.0, 0.0, 0.0], None)
     # 15ms 안의 최대 3샘플 중 피크를 사용
-    peak_amp, peak_lh = hd_rumble.peak_samples(all_pairs[-3:])
-    peak_quad = peak_amp + peak_lh
+    flat = [sample for samples in decoded for sample in samples]
+    peak_quad, tail_quad = _peak(flat[-3:]), _peak(flat[-1:])
     return (peak_quad, tail_quad if tail_quad != peak_quad else None)
 
 
@@ -2131,7 +2187,7 @@ async def rumble_watch():
                 if slot.recreating or slot_state(slot) != "connected":
                     _cancel_tail_timer(slot)
                     slot.last_raw_rumble = None
-                    slot.rumble_dec.reset()
+                    slot.rumble_fresh = True
                     if any(slot.last_rumble):
                         dispatch_rumble(slot, [0, 0, 0, 0], now=now)
                     continue
@@ -2945,6 +3001,10 @@ async def start_pump(app):
     _event_loop = asyncio.get_running_loop()
     for slot in slots:
         attach_rumble_reader(slot, _event_loop)
+    try:
+        rumble_decoder.start()  # 첫 진동이 프로그램이 뜨기를 기다리지 않게 미리
+    except OSError as e:  # 진동만 없을 뿐이므로 서비스는 계속. 진동이 오면 다시 띄워 봄
+        print(f"진동 디코더 시작 실패: {e}", flush=True)
     app["pump"] = asyncio.create_task(pump())
     app["rumble"] = asyncio.create_task(rumble_watch())
     app["class"] = asyncio.create_task(class_guard())
@@ -2969,6 +3029,7 @@ async def stop_pcs(app):
     for slot in slots:
         detach_rumble_reader(slot)
         detach_imu_writer(slot)
+    rumble_decoder.stop()
     pcs = list(client_pcs.values())
     client_pcs.clear()
     client_dcs.clear()
