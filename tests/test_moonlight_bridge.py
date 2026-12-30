@@ -681,16 +681,20 @@ class Couch:
     def rumble(self, seat, amp):
         self.br.on_message({"rumble": [amp, amp], "lh": [amp / 5, 0], "s": seat})  # lh(패드에 줄 세기)는 주파수에 따라 약해짐: 차례는 원래 세기로 봄
 
-    async def turn(self, seat, idle=3000):
+    async def turn(self, seat, idle=3000, amp=.1):
         """idle 만큼 쉰 뒤 그 자리만 울림(인생게임의 차례 알림처럼). 반환값: 그동안 저절로 옮긴 [(패드, 자리)]."""
         await self.run(idle)
         self.moves.clear()
         for t in range(0, 400, 50):
-            self.rumble(seat, .1)
+            self.rumble(seat, amp)
             await self.run(50)
         self.rumble(seat, 0)
         await self.run(600)
         return self.moves[:]
+
+    def status(self, *off, seats=4):
+        """nxbt 가 1초마다 보내는 상태. off: 스위치에 안 붙어 있는 자리들."""
+        self.br.on_message({"slots": [{**slot(), "state": "connecting" if s in off else "connected"} for s in range(seats)]})
 
     async def share(self):
         """게임이 자리마다 "L + R 을 누르세요"라고 물을 때: 1P · 3P 는 A, 2P · 4P 는 B 가 가서 누름."""
@@ -731,6 +735,39 @@ def test_two_pads_take_turns_for_four_players(monkeypatch):
             c.rumble(s, 0)
             await c.run(200)
         assert c.moves == [(0, 0)]
+
+    asyncio.run(run())
+
+
+def test_rumble_while_a_seat_connects_is_not_a_turn(monkeypatch):
+    """스위치는 붙은 자리를 등록하며 한 번 세게 떪. 서버가 바빠 멈춤이 늦게 오면 차례만큼 길어 보임(브라우저도 같은 규칙: test_web_seats)."""
+    async def run():
+        c = Couch(monkeypatch)
+        await c.share()  # 패드 둘이 1P · 3P 와 2P · 4P 를 맡고 지금은 3P 와 4P 에 앉음
+        c.status(0)  # 1P 가 끊겼다가 다시 붙음
+        assert await c.turn(0, amp=1) == [], "붙었다는 상태보다 진동이 먼저 옴"
+        c.status()
+        assert await c.turn(0, idle=0, amp=1) == []
+        c.status()  # 상태는 1초마다 되풀이됨: 그때마다 새로 붙은 것으로 보지 않음
+        assert await c.turn(1, idle=0) == [(1, 1)], "다른 자리의 차례는 가리지 않음"
+        assert await c.turn(0, idle=2500, amp=1) == [], "붙은 지 4.5초"
+        assert await c.turn(0, idle=0) == [(0, 0)], "붙은 지 5.5초: 차례를 따라감"
+
+        c.status(0, 1, 2, 3)  # 스위치가 자다 깨어 네 자리가 한꺼번에 붙음
+        await c.run(3000)
+        c.status()
+        assert [await c.turn(s, idle=0, amp=1) for s in (2, 3, 0, 1)] == [[]] * 4
+        await c.run(1000)
+        assert [await c.turn(s, idle=0) for s in (2, 3, 0, 1)] == [[(0, 2)], [(1, 3)], [(0, 0)], [(1, 1)]]
+
+    asyncio.run(run())
+
+
+def test_restarted_bridge_does_not_take_connected_seats_for_new_ones(monkeypatch):
+    async def run():
+        c = Couch(monkeypatch)  # 막 뜬 브리지가 처음 받은 상태에 네 자리가 이미 붙어 있음
+        c.br.owners = {0: 0, 1: 1, 2: 0, 3: 1}
+        assert await c.turn(2, idle=500) == [(0, 2)], "차례를 바로 따라감"
 
     asyncio.run(run())
 
