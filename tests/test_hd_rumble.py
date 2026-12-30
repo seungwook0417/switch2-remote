@@ -261,7 +261,7 @@ def test_dual_decoder_and_hd_to_dual():
     pairs = dual.decode(raw_l + raw_r)
     assert len(pairs) == 1
     strong, weak = hd_rumble.hd_to_dual(*pairs[0])
-    # Eden sdl_driver.cpp 감쇠 검증:
+    # yuzu sdl_driver.cpp 감쇠 검증:
     # low: 160Hz → 1 - (160-140)/400 = 0.95 → 0.5 * 0.95 = 0.475
     # high: 320Hz → 1 - (320-200)/700 = 580/700 ≈ 0.828571 → 1.0 * 580/700
     _approx(strong, 0.5 * 0.95, 1e-5)

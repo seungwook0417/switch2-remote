@@ -191,7 +191,7 @@ Switch 2가 절전이면 화면 가운데에 **스위치 깨우기** 버튼이 �
 | PC 크롬 · 엣지, macOS 사파리 | 지원 | — |
 | iPad 사파리 | 미지원 (WebKit이 iOS/iPadOS에서 `vibrationActuator` 미구현) | 진동을 화면에 표시 자동 활성화 |
 
-NXBT의 무입력 보고 주기를 60 Hz로 유지하고 `0x48` ACK를 수정해 Switch가 8바이트 HD 진동 리포트를 지속적으로 보내게 합니다. 브리지는 이를 논블로킹 파이프로 즉시 받아 MissionControl에서 포팅한 상태 유지 HD 진동 디코더(`nxbt/hd_rumble.py`)로 디코딩한 뒤, 저주파 대역을 강한 모터·고주파 대역을 약한 모터에 매핑해 UDP DataChannel로 전송합니다(WebSocket 폴백, 0 정지는 WS 동시 전송). 클라이언트는 Xbox 패드에 저진폭 ERM 보정 곡선(`(a + a^0.35) / 2`)을 적용하고 `dual-rumble`을 100 ms 단위로 재생(60 ms마다 갱신)합니다.
+NXBT의 무입력 보고 주기를 60 Hz로 유지하고 `0x48` ACK를 수정해 Switch가 8바이트 HD 진동 리포트를 지속적으로 보내게 합니다. 브리지는 이를 논블로킹 파이프로 즉시 받아 MissionControl에서 포팅한 상태 유지 HD 진동 디코더(`nxbt/hd_rumble.py`)로 디코딩한 뒤, 저주파 대역을 강한 모터·고주파 대역을 약한 모터에 매핑해 UDP DataChannel로 전송합니다(WebSocket 폴백, 0 정지는 WS 동시 전송). 클라이언트는 약한 값에서 모터가 거의 돌지 않는 Xbox 패드에만 감마 곡선(`a^0.6`)으로 약한 진동을 끌어올리고 `dual-rumble`을 100 ms 단위로 재생(60 ms마다 갱신)합니다.
 
 한계:
 - 브라우저 Gamepad API(`dual-rumble`)는 진동 주파수를 제어할 수 없어 조이콘 HD 진동의 질감은 재현할 수 없습니다(저주파·고주파 세기로만 근사).

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The `encoder` image is no longer published. Its ffmpeg comes from the LinuxServer image, which is built with parts that may not be redistributed (`--enable-nonfree`). `docker compose up -d` now builds it on your host the first time: Docker downloads the same image from LinuxServer and adds one script. Install and update commands stay the same, but the host needs `git`
+- New app icon, drawn for this project, and the installed app is called **switch2-remote**. On a phone, remove the page from the home screen and add it again to see the new one
+- Rumble on Xbox gamepads uses a new curve that raises weak values. From 10% strength up it stays within 3 points of the old one; weaker rumble is a little softer
+
+### Added
+- `THIRD_PARTY_NOTICES.md` in `nxbt/` and `moonlight-bridge/`, also inside the images: code by others, the license of each package, and where to get the source code. The AMD notice for the Sharpen filter was missing
+- Screenshots in the README and the Wiki show a drawn picture instead of game covers
+
 ## v0.8.1 — 2026-12-28
 
 ### Changed

@@ -58,7 +58,7 @@
 <li><strong>Switch&nbsp;2와 독.</strong> 화면을 독의 HDMI 출력에서 받으므로 본체는 독에 꽂아 둡니다.</li>
 <li><strong>HDMI 캡처카드.</strong> 1080p60을 내는 UVC 장치를 <strong>USB 3 포트</strong>에 꽂습니다. 확인한 제품은 Genki ShadowCast 3 Pro입니다.</li>
 <li><strong>블루투스 어댑터.</strong> 내장이나 BlueZ 호환 USB 동글을 Switch에서 몇 미터 안에 둡니다. 확인한 제품은 Intel AX201입니다.</li>
-<li><strong>Docker Compose 2.23.1 이상이 있는 리눅스 호스트.</strong> Switch 옆에 늘 켜 두는 x86-64 또는 arm64 기기입니다. 버전은 <code>docker compose version</code>으로 봅니다. 확인한 환경은 Ubuntu, Intel i7-10700입니다. arm64는 실제 기기에서 확인하지 않았고 Moonlight 프로필을 쓸 수 없습니다.</li>
+<li><strong>Docker Compose 2.23.1 이상이 있는 리눅스 호스트.</strong> Switch 옆에 늘 켜 두는 x86-64 또는 arm64 기기입니다. 버전은 <code>docker compose version</code>으로 봅니다. <code>git</code>도 필요합니다(<code>git --version</code>). 확인한 환경은 Ubuntu, Intel i7-10700입니다. arm64는 실제 기기에서 확인하지 않았고 Moonlight 프로필을 쓸 수 없습니다.</li>
 </ul>
 <p>아래는 권장하거나 선택하는 것입니다.</p>
 <ul>
@@ -70,7 +70,7 @@
 <p>호스트를 고르기 전에 알아 둘 것이 있습니다. <code>nxbt</code> 컨테이너는 블루투스 어댑터를 통째로 쓰므로 그 호스트의 다른 블루투스 기기는 끊깁니다. 어댑터에 닿으려고 <code>network_mode: host</code>와 <code>privileged: true</code>로 실행됩니다. 전용 호스트나 전용 어댑터가 가장 좋습니다. 별도 컨트롤러 어댑터, HDMI 더미 플러그, Sunshine을 돌리는 게임용 PC는 필요 없습니다.</p>
 
 <h2 id="install">설치</h2>
-<p>미리 빌드한 x86-64, arm64 이미지를 GitHub Container Registry에서 받으므로 저장소를 받거나 빌드할 필요가 없습니다.</p>
+<p>미리 빌드한 x86-64, arm64 이미지를 GitHub Container Registry에서 받으므로 저장소를 받을 필요가 없습니다. <code>encoder</code> 이미지만 처음 실행할 때 같은 명령이 호스트에서 빌드합니다. 안에 든 ffmpeg를 다른 사람이 다시 배포할 수 없어 Docker가 LinuxServer에서 직접 받고, 여기에 <code>git</code>이 필요합니다.</p>
 <a class="figlink" href="../../images/wiki/fig-install-steps.ko.svg"><img src="../../images/wiki/fig-install-steps.ko.svg" width="1200" height="490" alt="compose.yml과 .env를 받고, 필요하면 .env에 장치를 적고, 환경을 점검하고, 실행하고, Switch에서 페어링한 뒤 8080 포트의 페이지를 엽니다." loading="lazy" decoding="async"></a>
 <ol>
 <li><p><strong>파일 두 개 받기.</strong> 빈 폴더에 compose 파일과 설정 파일을 받습니다.</p>
@@ -155,6 +155,8 @@ docker compose up -d --build --remove-orphans</code></pre>
 <dd>어댑터와 캡처카드는 한 프로그램만 쓸 수 있습니다. 먼저 <code>docker compose down</code>을 실행하세요.</dd>
 <dt>인코더가 시작되지 않음</dt>
 <dd>compose 파일에 적힌 장치가 모두 있어야 합니다. 캡처카드를 꽂고 <code>VIDEO_DEVICE</code>를 확인하세요. GPU가 없는 호스트라면 <code>encoder</code> 아래의 <code>- /dev/dri</code> 줄을 지우세요.</dd>
+<dt>처음 실행할 때 <code>unknown scheme git: not found</code></dt>
+<dd>Docker가 <code>encoder</code> 이미지를 빌드하려면 호스트에 <code>git</code>이 있어야 합니다. 설치하고 Docker를 다시 시작한 뒤(<code>sudo systemctl restart docker</code>) 다시 실행하세요.</dd>
 <dt>화면이 안 나옴</dt>
 <dd>USB 3 포트에 꽂고, <code>v4l2-ctl --list-devices</code>와 <code>arecord -l</code>의 결과를 <code>VIDEO_DEVICE</code>, <code>AUDIO_DEVICE</code>와 비교하세요.</dd>
 <dt>Switch가 컨트롤러를 못 찾음</dt>

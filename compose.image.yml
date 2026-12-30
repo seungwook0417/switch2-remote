@@ -1,4 +1,4 @@
-# switch2-remote: 미리 빌드한 이미지로 실행 (저장소를 받거나 빌드할 필요 없음. x86-64 · arm64, Moonlight 는 x86-64 만)
+# switch2-remote: 미리 빌드한 이미지로 실행 (저장소를 받을 필요 없음. x86-64 · arm64, Moonlight 는 x86-64 만)
 # 이 파일 하나를 compose.yml 로 저장한 뒤:
 #   환경 점검:  docker compose run --rm nxbt check   (서비스 중지 후: 블루투스·캡처 장치를 독점하므로)
 #   실행:      docker compose up -d
@@ -45,7 +45,10 @@ services:
   # 캡처보드(1080p60 + USB 오디오) → H.264 + Opus → mediamtx
   # 인코더는 스스로 고름(ENCODER=auto): Intel · AMD VAAPI → NVIDIA NVENC → x264(CPU). 고른 것은 로그와 진단 화면에 나옴
   encoder:
-    image: ghcr.io/seungwook0417/switch2-remote/encoder:0.8.1
+    # ffmpeg 이미지(LinuxServer)는 다시 배포할 수 없어 이 호스트에서 빌드함: 처음 실행할 때 한 번, 호스트에 git 필요
+    image: switch2-remote-encoder:0.8.1
+    build: https://github.com/seungwook0417/switch2-remote.git#v0.8.1:encoder
+    pull_policy: never
     network_mode: host
     devices:
       - ${VIDEO_DEVICE:-/dev/video0}

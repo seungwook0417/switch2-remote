@@ -1,5 +1,6 @@
 name: docker
 # PR: 바뀐 서비스만 linux/amd64 로 빠르게 검증. main 푸시: 캐시 워밍(멀티아키텍처). 태그 v*: ghcr.io 에 0.8.1 · 0.8 · latest 로 올림
+# encoder 는 빌드와 확인만 하고 올리지 않음: 바탕의 ffmpeg 가 --enable-nonfree 로 빌드돼 재배포할 수 없음
 # 필수 체크 context 이름(build (nxbt) 등) 유지를 위해 on.pull_request.paths 를 쓰지 않고 잡 안에서 바뀐 경로를 판별한다
 on:
   pull_request:
@@ -51,14 +52,14 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0   # arm64 는 에뮬레이션으로 빌드 (main · 태그에서만)
       - if: steps.changes.outputs.build == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: steps.changes.outputs.build == 'true' && startsWith(github.ref, 'refs/tags/v')
+      - if: steps.changes.outputs.build == 'true' && startsWith(github.ref, 'refs/tags/v') && matrix.image != 'encoder'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # org.opencontainers.image.source 등 OCI 라벨도 여기서 붙어 패키지가 저장소에 연결됨
-      - if: steps.changes.outputs.build == 'true'
+      - if: steps.changes.outputs.build == 'true' && matrix.image != 'encoder'
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -66,7 +67,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-          # 저장소는 MIT, nxbt/hd_rumble.py 만 GPL-2.0-only (nxbt 이미지에 들어감)
+          # 이 저장소의 코드만 적음: MIT, nxbt/hd_rumble.py 만 GPL-2.0-only. 이미지에 든 다른 프로그램은 각 폴더의 THIRD_PARTY_NOTICES.md
           labels: org.opencontainers.image.licenses=${{ matrix.image == 'nxbt' && 'MIT AND GPL-2.0-only' || 'MIT' }}
       # encoder 는 RUN 레이어가 없어 GHA 캐시가 역효과: PR 에서는 단일 amd64 빌드로 probe 만 실행해 중복 빌드를 없앤다
       # GPU 가 없는 러너: VAAPI · NVENC 시험 인코딩이 실패하고 x264 로 넘어가는지 실제 이미지로 확인 (올리기 전에)
@@ -107,7 +108,7 @@ jobs:
         with:
           context: ./${{ matrix.image }}
           platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
-          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') && matrix.image != 'encoder' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: ${{ matrix.image != 'encoder' && format('type=gha,scope={0}', matrix.image) || '' }}

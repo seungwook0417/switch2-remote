@@ -77,7 +77,7 @@ More views (foldable, controller only, settings group screens) are on the [Wiki]
 | Required | Nintendo Switch 2 + dock | Docked (TV) mode, for HDMI output |
 | Required | HDMI capture card | UVC device with 1080p60 output, on a **USB 3 port**. Tested: Genki ShadowCast 3 Pro |
 | Required | Bluetooth adapter | Built-in or BlueZ-compatible USB dongle within a few meters of the Switch. The `nxbt` container takes the adapter over completely. Tested: Intel AX201 |
-| Required | Linux host with Docker Compose | Always-on x86-64 or arm64 machine next to the Switch (arm64 is untested on real hardware and has no Moonlight). Tested: Ubuntu, Intel i7-10700 |
+| Required | Linux host with Docker Compose and `git` | Always-on x86-64 or arm64 machine next to the Switch (arm64 is untested on real hardware and has no Moonlight). Tested: Ubuntu, Intel i7-10700 |
 | Recommended | GPU with H.264 encoding | Intel iGPU (tested), AMD, or NVIDIA. Without one the CPU encodes (x264). [Video encoder](docs/configuration.md#video-encoder) |
 | Recommended | HTTPS | Browsers need it for physical gamepads, screen wake lock, and tilt control. See [Remote access](#remote-access) |
 
@@ -85,7 +85,7 @@ No third-party controller adapter, HDMI dummy plug, or gaming PC running Sunshin
 
 ## Quick start
 
-Prebuilt images are published to the GitHub Container Registry (x86-64 and arm64), so there is nothing to clone or build.
+Prebuilt images are published to the GitHub Container Registry (x86-64 and arm64), so there is nothing to clone. Only the `encoder` image is built on your host, by the same command, the first time you start: its ffmpeg may not be passed on by others, so Docker gets it from [LinuxServer](https://github.com/linuxserver/docker-ffmpeg). This needs `git` on the host (`git --version`).
 
 1. **Download two files** into an empty folder: the compose file and the settings file.
 
@@ -111,7 +111,7 @@ Then, the first time only:
 
 If something does not start, stop the services and run the built-in check of Bluetooth, the capture card, and the GPU: `docker compose down && docker compose run --rm nxbt check`.
 
-To pair again later, use **Settings → Switch connection → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tag is pinned to the release (`0.8.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
+To pair again later, use **Settings → Switch connection → Re-pair** in the web UI, or run `PAIR=1 docker compose up -d` once. The image tags are pinned to the release (`0.8.1`), never `latest`. To update, download only the compose file of the new version (`curl -fsSL -o compose.yml https://raw.githubusercontent.com/seungwook0417/switch2-remote/<new tag>/compose.image.yml`) and run `docker compose up -d` again. Do not download `.env` again: that would overwrite your settings. The compose file needs Docker Compose 2.23.1 or newer (`docker compose version`).
 
 Every step with pictures: [Installation guide](https://seungwook0417.github.io/switch2-remote/install/).
 
@@ -257,10 +257,13 @@ This project builds on:
 
 - [NXBT](https://github.com/Brikwerk/nxbt) (MIT): Bluetooth controller emulation, installed and patched in `nxbt/Dockerfile`
 - [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT): WebRTC (WHEP) server
-- [FFmpeg](https://ffmpeg.org) (LGPL/GPL), through the [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) image: capture and encoding
+- [FFmpeg](https://ffmpeg.org), through the [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) image: capture and encoding. That build contains GPL parts and FDK-AAC (`--enable-nonfree`), so its binaries may not be redistributed. This project does not publish it: your host downloads it from LinuxServer
 - [Wolf](https://github.com/games-on-whales/wolf) (MIT): the optional Moonlight host, run from its own image
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause) and [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): input DataChannel and web server
 - [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py` is a Python port of its HD Rumble decoder
 - yuzu (GPL-2.0-or-later): the rumble frequency attenuation in `nxbt/hd_rumble.py` follows its SDL driver
+- [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) (MIT): the Sharpen filter in `nxbt/web/sharpen.js`
+
+Licenses of everything inside the published images, and where to get the source code: [`nxbt`](nxbt/THIRD_PARTY_NOTICES.md), [`moonlight-bridge`](moonlight-bridge/THIRD_PARTY_NOTICES.md).
 
 Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.

@@ -852,7 +852,7 @@ def test_rumble_pipeline_and_transport():
             m1 = dc_msgs[-1]
             assert m1["s"] == 0 and m1["rseq"] == 1
             assert m1["rumble"] == [1.0, 0.0]
-            # Eden 감쇠: low 160Hz → 0.95, high 320Hz → 0.83
+            # yuzu 감쇠: low 160Hz → 0.95, high 320Hz → 0.83
             assert m1["lh"] == [0.95, 0.83]
             assert ws2_msgs[-1] == m1
 

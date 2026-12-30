@@ -191,7 +191,7 @@ Limits: one Bluetooth adapter on the server per seat. A browser can only tell id
 | PC Chrome / Edge, macOS Safari | Supported | — |
 | iPad Safari | Not supported (WebKit lacks `vibrationActuator` on iOS/iPadOS) | Show rumble on screen enabled automatically |
 
-NXBT sends idle input reports at 60 Hz with a fixed `0x48` ACK so the Switch streams 8-byte HD Rumble reports continuously. The bridge reads them immediately over a non-blocking pipe, decodes them with a stateful HD Rumble decoder ported from MissionControl (`nxbt/hd_rumble.py`), maps the low-frequency band to the strong motor and the high-frequency band to the weak motor, and sends updates over the UDP DataChannel (with WebSocket fallback and WebSocket backup on stop). The client applies Xbox ERM low-amplitude compensation (`(a + a^0.35) / 2`) and plays `dual-rumble` in 100 ms segments refreshed every 60 ms.
+NXBT sends idle input reports at 60 Hz with a fixed `0x48` ACK so the Switch streams 8-byte HD Rumble reports continuously. The bridge reads them immediately over a non-blocking pipe, decodes them with a stateful HD Rumble decoder ported from MissionControl (`nxbt/hd_rumble.py`), maps the low-frequency band to the strong motor and the high-frequency band to the weak motor, and sends updates over the UDP DataChannel (with WebSocket fallback and WebSocket backup on stop). For Xbox gamepads the client raises weak rumble with a gamma curve (`a^0.6`), because their motors hardly turn at low values, and plays `dual-rumble` in 100 ms segments refreshed every 60 ms.
 
 Limitations:
 - The browser Gamepad API (`dual-rumble`) cannot control vibration frequency, so Joy-Con HD Rumble textures cannot be reproduced (only approximated by low/high-band intensity).

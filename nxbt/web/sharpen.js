@@ -1,4 +1,5 @@
 // 선명하게: 영상 프레임을 WebGL2 캔버스에 그리며 AMD FidelityFX CAS(대비 적응 선명화)를 적용.
+// CAS 부분: Copyright (c) 2017-2019 Advanced Micro Devices, Inc., MIT. 고지 전문은 nxbt/THIRD_PARTY_NOTICES.md
 // 캔버스는 <video> 와 같은 자리에 겹쳐 놓고(<video> 는 그대로 재생) 끄거나 실패하면 숨김 → 원래 화면 그대로
 (() => {
   const canvas = document.getElementById('sharpCanvas');

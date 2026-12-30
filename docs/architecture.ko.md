@@ -78,7 +78,7 @@ flowchart LR
 ## 파일 구조
 
 ```text
-compose.image.yml         같은 스택을 배포 이미지로 실행 (tests/test_compose.py가 compose.yml과 일치 검사)
+compose.image.yml         같은 스택을 배포 이미지로 실행, encoder 만 호스트에서 빌드 (tests/test_compose.py가 compose.yml과 일치 검사)
 compose.yml               Docker Compose 구성 (nxbt, mediamtx, encoder. moonlight 프로필이면 wolf, moonlight-bridge 추가)
 encoder/
   Dockerfile              화질 프리셋 감시 스크립트를 포함한 ffmpeg 이미지
@@ -92,6 +92,7 @@ nxbt/
   systemctl               bluetoothd 재시작 shim (컨테이너에 systemd 없음)
   check.sh                호스트 환경 점검 (블루투스·캡처·GPU·Tailscale)
   pair_test.py            Pro 컨트롤러 단독 페어링 테스트
+  THIRD_PARTY_NOTICES.md  nxbt/ 안의 남의 코드와 배포 이미지에 든 프로그램의 라이선스 (영어)
   hd_rumble.py            상태 유지 Switch HD 진동 디코더(MissionControl 포팅) 및 dual-rumble 매핑
   server.py               입력·IMU 브리지(aiortc UDP DataChannel + WS) · 옆으로 조이콘 변환 · 진동 전달 · WHEP 프록시
   web/

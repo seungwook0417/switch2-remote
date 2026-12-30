@@ -12,11 +12,13 @@ def _services(name):
 
 def test_image_compose_matches_source_compose():
     version = re.search(r"^## v(\S+)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M).group(1)
-    expected = re.sub(
-        r"build: \./([\w-]+)",
-        rf"image: ghcr.io/seungwook0417/switch2-remote/\1:{version}",
-        _services("compose.yml"),
-    )
+    # 인코더는 배포하지 않고 호스트에서 빌드: 태그에 버전이 있어야 업데이트 때 새로 빌드되고, never 라야 Docker Hub 에서 찾지 않음
+    source = _services("compose.yml").replace("    build: ./encoder\n", f"""    # ffmpeg 이미지(LinuxServer)는 다시 배포할 수 없어 이 호스트에서 빌드함: 처음 실행할 때 한 번, 호스트에 git 필요
+    image: switch2-remote-encoder:{version}
+    build: https://github.com/seungwook0417/switch2-remote.git#v{version}:encoder
+    pull_policy: never
+""")
+    expected = re.sub(r"build: \./([\w-]+)", rf"image: ghcr.io/seungwook0417/switch2-remote/\1:{version}", source)
     assert _services("compose.image.yml") == expected
 
 

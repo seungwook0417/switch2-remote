@@ -2,5 +2,5 @@
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-evdev python3-aiohttp \
  && rm -rf /var/lib/apt/lists/*
-COPY bridge.py /app/bridge.py
+COPY bridge.py THIRD_PARTY_NOTICES.md /app/
 CMD ["python3", "-u", "/app/bridge.py"]

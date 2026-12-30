@@ -2769,15 +2769,15 @@ rumbleVisOpt.addEventListener('change', () => {
   if (!rumbleVisOpt.checked) clearVisualRumble();
 });
 
-// ERM 보정 곡선: Eden/Yuzu src/input_common/drivers/sdl_driver.cpp SDLDriver::SetVibration (L1004-L1033)
-// Xbox ERM 모터는 저진폭 보정 (a + a^0.35)/2 적용, PlayStation/Nintendo 는 선형 유지
+// Xbox 패드의 무거운 회전 모터(ERM)는 약한 값에서 거의 돌지 않음: 감마 곡선으로 약한 쪽만 끌어올림. PlayStation/Nintendo 는 받은 값 그대로
+const XBOX_RUMBLE_GAMMA = 0.6;
 function mapPadAmplitude(a, kind) {
   const v = Math.max(0, Math.min(1, Number(a) || 0));
   if (v <= 0) return 0;
-  return kind === 'xbox' ? (v + Math.pow(v, 0.35)) * 0.5 : v;
+  return kind === 'xbox' ? Math.pow(v, XBOX_RUMBLE_GAMMA) : v;
 }
 console.assert(mapPadAmplitude(0, 'xbox') === 0 && mapPadAmplitude(1, 'xbox') === 1, 'mapPadAmplitude xbox ends');
-console.assert(Math.abs(mapPadAmplitude(0.5, 'xbox') - (0.5 + Math.pow(0.5, 0.35)) / 2) < 1e-6, 'mapPadAmplitude xbox curve');
+console.assert(mapPadAmplitude(0.1, 'xbox') > 0.2 && mapPadAmplitude(0.5, 'xbox') < 0.7, 'mapPadAmplitude xbox lifts weak rumble');
 console.assert(mapPadAmplitude(0.5, 'playstation') === 0.5 && mapPadAmplitude(0.5, 'nintendo') === 0.5, 'mapPadAmplitude linear');
 
 function clearPadRumbleTimer(key) {

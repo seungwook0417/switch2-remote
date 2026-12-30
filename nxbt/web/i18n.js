@@ -2,7 +2,7 @@
 (() => {
   const DICT = {
     ko: {
-      title: 'Switch 2 리모트',
+      title: 'switch2-remote',
       start: '시작 (소리 켜기 · 전체 화면)',
       startWindowed: '시작 (소리 켜기)',
       connecting: '연결 중…',
@@ -440,7 +440,7 @@
       diagHint_https: 'HTTPS가 아니면 게임패드 · 모션 · 화면 켜짐 유지가 제한될 수 있습니다.',
     },
     en: {
-      title: 'Switch 2 Remote',
+      title: 'switch2-remote',
       start: 'Start (Unmute · Fullscreen)',
       startWindowed: 'Start (Unmute)',
       connecting: 'Connecting…',
