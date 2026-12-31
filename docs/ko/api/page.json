@@ -460,7 +460,7 @@
       "패드 · 휴대폰 · 태블릿 · PC"
      ],
      "summary": "게임이 보낸 진동",
-     "description": "세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms마다 다시 옵니다. 모두 0이면 멈추라는 뜻입니다. 메시지 하나에 100ms쯤 떨면 하나를 놓쳐도 끊기지 않습니다.\n\n- DataChannel(`/ws#dc_offer`)이 열려 있으면 그쪽으로 옵니다. 멈춤은 양쪽으로 모두 옵니다.\n- `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요. 서버가 재시작하면 처음부터 다시 세므로, WebSocket을 새로 열면 기억한 번호를 지우세요.\n\n관리자와 관전 링크는 모든 자리의 진동을, 자리 링크는 자기 자리의 진동만 받습니다.\n\n| 기기 | 기본 웹 페이지가 떠는 방법 |\n|---|---|\n| 게임패드 | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `(v + v ** 0.35) / 2` |\n| 휴대폰 | `lh` 두 값 중 큰 쪽이 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)`, 그 아래면 `vibrate(0)` |\n",
+     "description": "세기가 바뀔 때 오고, 진동이 이어지는 동안 60ms마다 다시 옵니다. 모두 0이면 멈추라는 뜻입니다. 메시지 하나에 100ms쯤 떨면 하나를 놓쳐도 끊기지 않습니다.\n\n- DataChannel(`/ws#dc_offer`)이 열려 있으면 그쪽으로 옵니다. 멈춤은 양쪽으로 모두 옵니다.\n- `rseq`가 그 자리의 마지막 값보다 크지 않은 메시지는 무시하세요. 서버가 재시작하면 처음부터 다시 세므로, WebSocket을 새로 열면 기억한 번호를 지우세요.\n\n관리자와 관전 링크는 모든 자리의 진동을, 자리 링크는 자기 자리의 진동만 받습니다.\n\n| 기기 | 기본 웹 페이지가 떠는 방법 |\n|---|---|\n| 게임패드 | `playEffect(\"dual-rumble\", {duration: 100, strongMagnitude: lh[0], weakMagnitude: lh[1]})`, 둘 다 0이면 `reset()`. Xbox 패드는 약한 값을 먼저 키움: `v ** 0.6` |\n| 휴대폰 | `lh` 두 값 중 큰 쪽이 0.5 이상이면 `navigator.vibrate(100)`, 0.15 이상이면 `vibrate(20)`, 그 아래면 `vibrate(0)` |\n",
      "responses": {
       "default": {
        "description": "받는 메시지",

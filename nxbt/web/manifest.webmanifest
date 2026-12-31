@@ -1,6 +1,6 @@
 {
-  "name": "Switch 2 리모트",
-  "short_name": "Switch 2",
+  "name": "switch2-remote",
+  "short_name": "switch2-remote",
   "start_url": "./",
   "display": "fullscreen",
   "display_override": ["standalone"],

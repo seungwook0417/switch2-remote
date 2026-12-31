@@ -59,7 +59,7 @@
 <li><strong>Switch&nbsp;2 and its dock.</strong> The picture comes from the dock’s HDMI output, so the console stays docked.</li>
 <li><strong>HDMI capture card.</strong> A UVC device with 1080p60 output, on a <strong>USB 3 port</strong>. Tested: Genki ShadowCast 3 Pro.</li>
 <li><strong>Bluetooth adapter.</strong> Built in, or a BlueZ-compatible USB dongle, within a few meters of the Switch. Tested: Intel AX201.</li>
-<li><strong>Linux host with Docker Compose 2.23.1 or newer.</strong> An always-on x86-64 or arm64 machine next to the Switch. Check the version with <code>docker compose version</code>. Tested: Ubuntu on an Intel i7-10700. arm64 is not tested on real hardware and cannot run the Moonlight profile.</li>
+<li><strong>Linux host with Docker Compose 2.23.1 or newer.</strong> An always-on x86-64 or arm64 machine next to the Switch. Check the version with <code>docker compose version</code>. The host also needs <code>git</code> (<code>git --version</code>). Tested: Ubuntu on an Intel i7-10700. arm64 is not tested on real hardware and cannot run the Moonlight profile.</li>
 </ul>
 <p>These are recommended or optional:</p>
 <ul>
@@ -71,7 +71,7 @@
 <p>Before you pick the host, know that the <code>nxbt</code> container takes the Bluetooth adapter over completely: other Bluetooth devices on that host disconnect. It also runs with <code>network_mode: host</code> and <code>privileged: true</code> to reach the adapter. A dedicated host or adapter is best. You do not need a third-party controller adapter, an HDMI dummy plug, or a gaming PC running Sunshine.</p>
 
 <h2 id="install">Install</h2>
-<p>Prebuilt images for x86-64 and arm64 come from the GitHub Container Registry, so there is nothing to clone or build.</p>
+<p>Prebuilt images for x86-64 and arm64 come from the GitHub Container Registry, so there is nothing to clone. Only the <code>encoder</code> image is built on your host when you start for the first time, by the same command. Its ffmpeg may not be passed on by others, so Docker gets it from LinuxServer and needs <code>git</code> for that.</p>
 <a class="figlink" href="../images/wiki/fig-install-steps.svg"><img src="../images/wiki/fig-install-steps.svg" width="1200" height="490" alt="Download compose.yml and .env, set devices in .env if needed, run the environment check, start the stack, pair on the Switch, and open the page on port 8080." loading="lazy" decoding="async"></a>
 <ol>
 <li><p><strong>Download two files</strong> into an empty folder: the compose file and the settings file.</p>
@@ -156,6 +156,8 @@ docker compose up -d --build --remove-orphans</code></pre>
 <dd>Only one program can use the adapter and the capture card. Run <code>docker compose down</code> first.</dd>
 <dt>The encoder does not start</dt>
 <dd>Docker needs every device in the compose file to exist. Plug the capture card in, check <code>VIDEO_DEVICE</code>, and on a host without a GPU delete the <code>- /dev/dri</code> line under <code>encoder</code>.</dd>
+<dt><code>unknown scheme git: not found</code> at the first start</dt>
+<dd>Docker needs <code>git</code> on the host to build the <code>encoder</code> image. Install it, restart Docker (<code>sudo systemctl restart docker</code>), and start again.</dd>
 <dt>No picture</dt>
 <dd>Use a USB 3 port, then compare <code>v4l2-ctl --list-devices</code> and <code>arecord -l</code> with <code>VIDEO_DEVICE</code> and <code>AUDIO_DEVICE</code>.</dd>
 <dt>The Switch does not see the controller</dt>

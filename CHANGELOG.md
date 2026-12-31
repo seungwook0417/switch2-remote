@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+- The `encoder` image is no longer published. Its ffmpeg comes from the LinuxServer image, which is built with parts that may not be redistributed (`--enable-nonfree`). `docker compose up -d` now builds it on your host the first time: Docker downloads the same image from LinuxServer and adds one script. Install and update commands stay the same, but the host needs `git`
+- New app icon, drawn for this project, and the installed app is called **switch2-remote**. An app already on your home screen keeps working, so you do not have to do anything. Chrome on Android updates the icon and name by itself if the app was installed over HTTPS, and may ask you first. On iPhone and iPad they change only when you remove the app and add it again. That can delete the settings saved in it, such as the access token, button mapping, and on-screen controller layout
+- Rumble on Xbox gamepads uses a new curve that raises weak values. From 10% strength up it stays within 3 points of the old one; weaker rumble is a little softer
+
+### Added
+- `THIRD_PARTY_NOTICES.md` in `nxbt/` and `moonlight-bridge/`, also inside the images: code by others, the license of each package, and where to get the source code. The AMD notice for the Sharpen filter was missing
+- Four screenshots in the README and the Wiki show a drawn picture instead of game covers. The demo on the project site and at the top of the README still shows game covers, but they are blurred
+
 ### Fixed
 - In the Moonlight app, an idle gamepad no longer moves to a seat because the Switch buzzes that seat once as it connects. Rumble on a seat now counts as a turn from 5 seconds after it connects, as in the browser since v0.8.1
 

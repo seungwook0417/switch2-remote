@@ -77,7 +77,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 | 필수 | Nintendo Switch 2 + 독 | HDMI 출력을 위해 독 연결(TV) 모드 |
 | 필수 | HDMI 캡처보드 | 1080p60 출력을 지원하는 UVC 장치. **USB 3 포트**에 연결. 검증: Genki ShadowCast 3 Pro |
 | 필수 | 블루투스 어댑터 | 내장 또는 BlueZ 지원 USB 동글(Switch와 몇 m 이내). `nxbt` 컨테이너가 어댑터를 독점합니다. 검증: Intel AX201 |
-| 필수 | Docker Compose가 도는 리눅스 PC | Switch 옆에 상시 가동하는 x86-64 또는 arm64 기기(arm64는 실제 기기에서 검증하지 않았고 Moonlight를 쓸 수 없음). 검증: Ubuntu, Intel i7-10700 |
+| 필수 | Docker Compose와 `git`이 있는 리눅스 PC | Switch 옆에 상시 가동하는 x86-64 또는 arm64 기기(arm64는 실제 기기에서 검증하지 않았고 Moonlight를 쓸 수 없음). 검증: Ubuntu, Intel i7-10700 |
 | 권장 | H.264 인코딩이 되는 GPU | Intel 내장 GPU(검증), AMD, NVIDIA. 없으면 CPU로 인코딩(x264). [영상 인코더](docs/configuration.ko.md#영상-인코더) |
 | 권장 | HTTPS | 브라우저에서 물리 게임패드, 화면 꺼짐 방지, 기울여 조작을 쓰려면 필요. [원격 접속](#원격-접속) 참고 |
 
@@ -85,7 +85,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 ## 빠른 시작
 
-미리 빌드한 이미지를 GitHub Container Registry에 올려 두었으므로(x86-64 · arm64) 저장소를 받거나 빌드할 필요가 없습니다.
+미리 빌드한 이미지를 GitHub Container Registry에 올려 두었으므로(x86-64 · arm64) 저장소를 받을 필요가 없습니다. `encoder` 이미지만 처음 실행할 때 같은 명령이 호스트에서 빌드합니다. 안에 든 ffmpeg를 다른 사람이 다시 배포할 수 없어 Docker가 [LinuxServer](https://github.com/linuxserver/docker-ffmpeg)에서 직접 받습니다. 그래서 호스트에 `git`이 있어야 합니다(`git --version`).
 
 1. 빈 폴더에 **파일 두 개를 받습니다.** compose 파일과 설정 파일입니다.
 
@@ -257,10 +257,13 @@ flowchart LR
 
 - [NXBT](https://github.com/Brikwerk/nxbt) (MIT): 블루투스 컨트롤러 에뮬레이션. `nxbt/Dockerfile`에서 설치하고 패치합니다
 - [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT): WebRTC(WHEP) 서버
-- [FFmpeg](https://ffmpeg.org) (LGPL/GPL), [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) 이미지 사용: 캡처와 인코딩
+- [FFmpeg](https://ffmpeg.org), [linuxserver/ffmpeg](https://github.com/linuxserver/docker-ffmpeg) 이미지 사용: 캡처와 인코딩. 이 빌드에는 GPL 부분과 FDK-AAC가 함께 들어 있어(`--enable-nonfree`) 실행 파일을 재배포할 수 없습니다. 그래서 이 프로젝트는 이 이미지를 배포하지 않고, 호스트가 LinuxServer에서 받습니다
 - [Wolf](https://github.com/games-on-whales/wolf) (MIT): 선택 기능인 Moonlight 호스트. 그쪽 이미지를 그대로 씁니다
 - [aiortc](https://github.com/aiortc/aiortc) (BSD-3-Clause), [aiohttp](https://github.com/aio-libs/aiohttp) (Apache-2.0): 입력 DataChannel과 웹 서버
 - [MissionControl](https://github.com/ndeadly/MissionControl) (GPL-2.0-only): `nxbt/hd_rumble.py`는 이 프로젝트의 HD 진동 디코더를 Python으로 옮긴 것입니다
 - yuzu (GPL-2.0-or-later): `nxbt/hd_rumble.py`의 진동 주파수 감쇠는 yuzu의 SDL 드라이버를 따릅니다
+- [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) (MIT): `nxbt/web/sharpen.js`의 선명하게 필터
+
+배포하는 이미지에 든 모든 것의 라이선스와 소스 코드를 받는 곳: [`nxbt`](nxbt/THIRD_PARTY_NOTICES.md), [`moonlight-bridge`](moonlight-bridge/THIRD_PARTY_NOTICES.md)(영어).
 
 Nintendo Switch, Joy-Con, Pro Controller는 Nintendo의 상표입니다. 이 프로젝트는 Nintendo와 제휴·승인·후원 관계가 없습니다.

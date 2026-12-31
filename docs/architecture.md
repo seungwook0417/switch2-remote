@@ -79,7 +79,7 @@ Note that the overlay measures network, browser decode/display, and input RTT; i
 
 ```text
 compose.yml               Docker Compose stack (nxbt, mediamtx, encoder; wolf and moonlight-bridge with the moonlight profile), builds locally
-compose.image.yml         Same stack using the published images (kept in step by tests/test_compose.py)
+compose.image.yml         Same stack using the published images, with encoder built on the host (kept in step by tests/test_compose.py)
 encoder/
   Dockerfile              ffmpeg image bundling the quality-preset watcher
   run.sh                  Watches /config/quality and /config/lowlat, picks the encoder and capture format, runs H.264 + Opus ffmpeg
@@ -92,6 +92,7 @@ nxbt/
   systemctl               bluetoothd restart shim (container has no systemd)
   check.sh                Environment check (Bluetooth, capture, GPU, Tailscale)
   pair_test.py            Standalone Pro Controller pairing test
+  THIRD_PARTY_NOTICES.md  Code by others in nxbt/ and licenses of the software in the published image
   hd_rumble.py            Stateful Switch HD Rumble decoder (MissionControl port) and dual-rumble mapper
   server.py               Input/IMU bridge (aiortc UDP DataChannel + WS), sideways Joy-Con rotation, rumble relay, WHEP proxy
   web/

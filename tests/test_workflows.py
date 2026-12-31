@@ -99,9 +99,25 @@ def test_docker_push_and_login_only_on_version_tags():
     docker = _wf("docker.yml")
     assert "branches: [main]" in docker and 'tags: ["v*"]' in docker
     assert "startsWith(github.ref, 'refs/tags/v')" in docker
-    assert "push: ${{ startsWith(github.ref, 'refs/tags/v') }}" in docker
+    # encoder 의 ffmpeg 는 재배포할 수 없음(--enable-nonfree): 로그인도 푸시도 하지 않음
+    assert "push: ${{ startsWith(github.ref, 'refs/tags/v') && matrix.image != 'encoder' }}" in docker
+    assert docker.count("push: ${{") == 1
+    login = docker.split("uses: docker/login-action")[0].rsplit("- if:", 1)[1]
+    assert "startsWith(github.ref, 'refs/tags/v') && matrix.image != 'encoder'" in login
     assert "cache-from: ${{ matrix.image != 'encoder'" in docker
     assert "cache-to: ${{ matrix.image != 'encoder'" in docker
+
+
+def test_third_party_notices_cover_every_package():
+    """배포하는 이미지의 고지: requirements.txt 의 패키지가 빠짐없이 있고, 고지가 이미지에도 들어감. 배포하는 이미지는 encoder 를 뺀 둘."""
+    notices = (ROOT / "nxbt" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    table = notices.split("## Python packages in the image")[1].split("## Debian packages")[0]
+    listed = {name.strip().lower().replace("_", "-") for row in re.findall(r"^\|[^|]+\|([^|]+)\|$", table, re.M)
+              for name in re.sub(r"\([^)]*\)", "", row).split(",")}
+    required = re.findall(r"^([\w-]+)==", (ROOT / "nxbt" / "requirements.txt").read_text(encoding="utf-8"), re.M)
+    assert {n.lower().replace("_", "-") for n in required} | {"nxbt"} == listed - {"packages", "---"}
+    for image in ("nxbt", "moonlight-bridge"):
+        assert re.search(r"^COPY .*THIRD_PARTY_NOTICES\.md", (ROOT / image / "Dockerfile").read_text(encoding="utf-8"), re.M)
 
 
 def test_dependency_review_workflow():

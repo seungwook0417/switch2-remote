@@ -137,8 +137,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
  && python -m py_compile $f
 
 COPY systemctl /usr/local/bin/systemctl
-# hd_rumble.py 는 GPL-2.0-only: 라이선스 전문을 이미지에 함께 넣음
-COPY entrypoint.sh check.sh pair_test.py hd_rumble.py LICENSE-GPL-2.0.txt server.py /app/
+# hd_rumble.py 는 GPL-2.0-only: 라이선스 전문을 이미지에 함께 넣음. 나머지 남의 코드 · 패키지의 고지는 THIRD_PARTY_NOTICES.md
+COPY entrypoint.sh check.sh pair_test.py hd_rumble.py LICENSE-GPL-2.0.txt THIRD_PARTY_NOTICES.md server.py /app/
 COPY web /app/web
 RUN chmod +x /usr/local/bin/systemctl /app/*.sh
 

@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#e60012"/>
-  <!-- 왼쪽: 윤곽 + 점 -->
-  <path fill="#fff" fill-rule="evenodd" d="M236 106H176A60 60 0 0 0 116 166V346A60 60 0 0 0 176 406H236Z M212 130H176A36 36 0 0 0 140 166V346A36 36 0 0 0 176 382H212Z"/>
-  <circle cx="176" cy="190" r="26" fill="#fff"/>
-  <!-- 오른쪽: 채움 + 구멍 -->
-  <path fill="#fff" d="M256 106H336A60 60 0 0 1 396 166V346A60 60 0 0 1 336 406H256Z"/>
-  <circle cx="326" cy="300" r="28" fill="#e60012"/>
+  <rect width="512" height="512" fill="#142030"/>
+  <!-- 십자 버튼 -->
+  <path fill="#e8edf2" fill-rule="evenodd" d="M182 206h48a20 20 0 0 1 20 20v48h48a20 20 0 0 1 20 20v48a20 20 0 0 1 -20 20h-48v48a20 20 0 0 1 -20 20h-48a20 20 0 0 1 -20 -20v-48h-48a20 20 0 0 1 -20 -20v-48a20 20 0 0 1 20 -20h48v-48a20 20 0 0 1 20 -20z M180 318a26 26 0 0 0 52 0a26 26 0 0 0 -52 0z"/>
+  <!-- 전파 -->
+  <path fill="none" stroke="#5aa9ff" stroke-width="34" stroke-linecap="round" d="M286 154a84 84 0 0 1 84 84 M286 86a152 152 0 0 1 152 152"/>
 </svg>
