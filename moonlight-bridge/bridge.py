@@ -40,6 +40,7 @@ TURN_IDLE_SEC, TURN_CONFIRM_SEC, TURN_QUIET_SEC = 1.0, 0.15, 0.5
 # 차례 알림은 약함(인생게임 0.1, 게임전집51 0.06). 그보다 세면 이만큼 떨려야 차례로 봄(짧고 센 것은 연출). 0.02 는 앞 진동의 꼬리
 TURN_FEEL, TURN_WEAK, TURN_STRONG_SEC = 0.03, 0.12, 0.2
 TURN_REPLY_SEC = 2.0    # 조작한 자리가 이 안에 울리기 시작하면 차례가 아니라 그 조작에 대한 반응
+TURN_JOIN_SEC = 5.0     # 스위치는 붙은 자리를 등록하며 한 번 떪: 붙은 뒤 이 동안의 진동은 차례로 치지 않음
 SEAT_FORGET_SEC = 600   # 패드가 모두 빠지고 이만큼 지나면 맡은 자리를 잊음
 BUZZ, BUZZ_SEC, BUZZ_GAP_SEC, BUZZ_PAUSE_SEC = (45875, 45875), 0.09, 0.13, 0.3  # 자리를 옮기면 새 자리 번호만큼 떪(브라우저와 같은 세기와 길이)
 
@@ -252,6 +253,7 @@ class Bridge:
         self.gone_at = 0.0              # 마지막으로 패드가 빠진 때
         self.rumbles = {}               # 자리 → 이어진 진동(note_turn_rumble)
         self.used_at = {}               # 자리 → 우리 패드가 마지막으로 조작하거나 옮겨 온 때
+        self.joined_at = {}             # 스위치에 붙어 있는 자리 → 붙은 것을 안 때(처음 받은 상태에 이미 붙어 있던 자리는 -inf)
         self.list_inputs = list_inputs  # () → [(경로, 이름, uniq)]
         self.open_dev = open_dev        # 경로 → (장치, {ABS 코드: (최소, 최대, 해상도, 지금 값)}, 눌린 키 코드들)
         self.pads = {}                  # 경로 → Pad
@@ -497,16 +499,21 @@ class Bridge:
         """nxbt → 브리지. 반환값: 접속이 거부됐으면 False."""
         if data.get("denied"):
             return False
+        now = time.monotonic()
         if isinstance(data.get("slots"), list):
+            joined = now if self.slots else float("-inf")
+            self.joined_at = {i: self.joined_at.get(i, joined) for i, s in enumerate(data["slots"]) if s.get("state") == "connected"}
             self.slots = data["slots"]
             self.maps = parse_maps(data.get("mlmap"))
             for pad in self.pads.values():
                 pad.remap = self.maps.get(pad.num, {})
         if "lh" in data:
             lo, hi = data["lh"]
-            note_turn_rumble(self.rumbles, data.get("s", 0), max(data.get("rumble") or (lo, hi)), time.monotonic())
+            s = data.get("s", 0)
+            if now - self.joined_at.get(s, now) >= TURN_JOIN_SEC:  # 안 붙어 있는 자리의 진동도 치지 않음
+                note_turn_rumble(self.rumbles, s, max(data.get("rumble") or (lo, hi)), now)
             for pad in self.pads.values():
-                if pad.seat == data.get("s", 0):
+                if pad.seat == s:
                     pad.set_rumble(lo, hi)
         return True
 

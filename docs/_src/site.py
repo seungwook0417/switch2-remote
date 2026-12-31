@@ -1,8 +1,12 @@
 """Builds the Pages site: the home page from the template below, the installation guide from install.html and install.ko.html
-(next to this file), each in English and Korean, and sitemap.xml. Run from the repo root: python docs/_src/site.py ."""
+and the API reference from openapi.yaml and api-example.html (all next to this file), each in English and Korean, and sitemap.xml.
+Needs PyYAML. Run from the repo root: python docs/_src/site.py ."""
+import json
 import re
 import sys
 from pathlib import Path
+
+import yaml
 
 REPO = Path(sys.argv[1])
 GH = "https://github.com/seungwook0417/switch2-remote"
@@ -10,7 +14,8 @@ SITE = "https://seungwook0417.github.io/switch2-remote/"
 WIKI = GH + "/wiki"
 VER = re.search(r"^## v(\S+)", (REPO / "CHANGELOG.md").read_text(encoding="utf-8"), re.M).group(1)  # latest release
 REL = GH + "/releases/tag/v" + VER
-GUIDE = "@install"  # link to the installation guide, made relative to each page in build()
+GUIDE, API = "@install", "@api"  # links to the installation guide and the API reference, made relative to each page in build()
+SWAGGER = "swagger-ui-5.36.0"  # unchanged files of the npm package swagger-ui-dist, in docs/assets/
 
 KEYS = [  # code, key label, target, en, ko
     ("KeyW", "W", "LS up", "Left stick up", "왼쪽 스틱 위"),
@@ -71,7 +76,7 @@ T = {
   title="Switch 2 remote play in a browser or Moonlight | switch2-remote",
   desc="Open source remote play for the Switch 2. Play it from the browser on your phone, tablet, or PC, or from the Moonlight app. A small Linux box next to the dock streams the HDMI picture and acts as a Bluetooth controller. No console modification.",
   skip="Skip to content",
-  nav=[("#install", "Install"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub")],
+  nav=[("#install", "Install"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (API, "API"), (GH, "GitHub")],
   h1="One Switch 2, played from anywhere",
   lead="Remote play for the Switch 2, on the phone, tablet, or PC you already have. A small Linux box next to the dock streams the picture to a browser or the Moonlight app and acts as a Bluetooth controller for the Switch. Friends without a Switch join from their own devices, and the page wakes the console from sleep.",
   cta1=("Install Guide", GUIDE), cta2=(f"Download v{VER}", REL),
@@ -124,7 +129,7 @@ T = {
           [("button-remap.webp", 1600, 720, "Button remapping screen: a grid of Switch buttons with their current keys")]),
          ("A picture that keeps up", ["1080p60 H.264 with Opus audio over WebRTC", "Five quality presets, and auto quality that steps down when packets drop", "Selectable receive buffer and low-latency encoding", "Stats overlay with delay, loss, and bitrate", "On a GPU encoder, quality changes without a pause and auto quality works per device", "Picks Intel or AMD VAAPI, NVIDIA NVENC, or x264 by itself", "Sharpen for a crisper picture at low quality"],
           [("FIG:fig-auto-quality", 0, 0, "")]),
-         ("Play together", ["Up to four seats, one Bluetooth adapter each (experimental)", "With an access token: watch links, and seat links for one player", "Links never change settings, and deleting one disconnects everyone on it", "Seat links block the HOME and Capture Buttons, so a friend cannot close the game or open the console menu", "Links can expire after 1 hour, 24 hours, or 7 days"],
+         ("Play together", ["Up to four seats by default, one Bluetooth adapter each (experimental)", "With an access token: watch links, and seat links for one player", "Links never change settings, and deleting one disconnects everyone on it", "Seat links block the HOME and Capture Buttons, so a friend cannot close the game or open the console menu", "Links can expire after 1 hour, 24 hours, or 7 days"],
           [("share-links.webp", 1600, 720, "Share links · Moonlight screen listing a watch link and a 2P link with copy and delete buttons")]),
          ("Several gamepads", ["Gamepads take 1P, 2P, 3P in the order they connect and keep their seat", "Only the gamepad on a seat rumbles, so you feel your turn", "Two gamepads for 3 or 4 players: each moves to its seat when the turn comes", "Start with a gamepad button in Chrome and Edge, no tap on the screen"],
           [("FIG:fig-multipad", 0, 0, "")]),
@@ -143,9 +148,21 @@ T = {
        ("Is it safe to put on the internet?", "There is no login by default: anyone who reaches port 8080 can watch and send input. Keep it on your LAN or a private tailnet. An optional access token limits it to devices that know the token."),
        ("Which gamepads work?", "Anything the browser sees as a standard gamepad, over HTTPS. On iPad, a DualSense works well; HOME is Create + Options, and rumble shows as a blue flash at the screen edge."),
        ("Is this an official Nintendo remote play feature?", "No. It is an independent open source project, not affiliated with, endorsed by, or sponsored by Nintendo.")],
-  foot=[(WIKI, "Wiki"), (GUIDE, "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (GH, "GitHub"), (REL, f"Release v{VER}"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
+  foot=[(WIKI, "Wiki"), (GUIDE, "Installation"), (WIKI + "/User-Guide", "How to use it"), (WIKI + "/Moonlight", "Moonlight"), (API, "API"), (GH, "GitHub"), (REL, f"Release v{VER}"), (GH + "/blob/main/CHANGELOG.md", "Changelog"), (GH + "/blob/main/LICENSE", "MIT License")],
   guide_title="Install switch2-remote: set up Switch 2 remote play on Linux",
   guide_desc="Step by step: the hardware you need, installing with Docker Compose, pairing with the Switch 2, HTTPS and playing away from home, updating, and fixing install problems.",
+  api_title="API reference: control the Switch 2 from your own page or app | switch2-remote",
+  api_desc="Every address and WebSocket message of switch2-remote, grouped by device, with examples and errors: picture, buttons, sticks, motion, rumble, wake and Moonlight. With an OpenAPI file to download.",
+  api_h1="API reference",
+  api_lead="Build your own page or app for the Switch 2. Here is every address and message the server takes, grouped by device.",
+  api_links=("Download openapi.json", "See a working example"),
+  api_note="This page has no server behind it, so it shows the API but does not send requests. The file has the WebSocket messages only as schemas; how to use them is on this page.",
+  api_file=f"This file has the WebSocket messages only as schemas (`SEND /ws#pair` is `PairMessage`); how to use them is on the [API page]({SITE}api/).",
+  api_nojs="This list needs JavaScript. Without it, open openapi.json.",
+  ex_h="A working example",
+  ex_p="This page signs in with the token in its own address, shows the picture, and presses A on 1P. Save it as <code>index.html</code>.",
+  ex_serve='The page has to come from the same address as the server. The quickest way is <a href="https://caddyserver.com">Caddy</a> with a file named <code>Caddyfile</code> next to the page:',
+  ex_run="Put the address of your server into the file, run <code>caddy run</code> in that folder and open <code>http://localhost:8081/?k=&lt;token&gt;</code>. If the server has no <code>TOKEN</code>, leave out everything after the slash.",
   tm="Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.",
  ),
 }
@@ -154,7 +171,7 @@ T["ko"] = dict(
   title="스위치2 리모트 플레이, 브라우저와 Moonlight로 | switch2-remote",
   desc="스위치2를 폰, 태블릿, PC에서 리모트 플레이(원격 플레이)하는 오픈 소스 프로젝트입니다. 브라우저나 Moonlight 앱으로 접속합니다. 독 옆의 작은 리눅스 박스가 HDMI 화면을 보내고 블루투스 컨트롤러 역할을 합니다. 본체는 건드리지 않습니다.",
   skip="본문으로 건너뛰기",
-  nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub")],
+  nav=[("#install", "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (API, "API"), (GH, "GitHub")],
   h1="Switch 2 한&nbsp;대를 어디서나",
   lead="가지고 있는 폰, 태블릿, PC로 하는 스위치2 리모트 플레이입니다. 독 옆에 둔 작은 리눅스 박스가 화면을 브라우저나 Moonlight 앱으로 보내고, Switch에는 블루투스 컨트롤러로 붙습니다. Switch가 없는 친구도 자기 기기로 함께하고, 절전 중인 본체는 페이지에서 깨웁니다.",
   cta1=("설치 안내", GUIDE), cta2=(f"v{VER} 받기", REL),
@@ -207,7 +224,7 @@ T["ko"] = dict(
           [("button-remap.ko.webp", 1600, 720, "버튼 재지정 화면: Switch 버튼마다 지금 쓰는 키가 적힌 격자")]),
          ("끊기지 않는 화면", ["WebRTC로 1080p60 H.264와 Opus 소리", "화질 프리셋 다섯, 패킷이 빠지면 한 단계 내리는 자동 화질", "수신 버퍼 선택과 저지연 인코딩", "지연·손실·비트레이트를 보여 주는 통계 오버레이", "GPU 인코더면 화질을 바꿔도 멈추지 않고, 자동 화질은 기기마다 따로", "Intel·AMD VAAPI, NVIDIA NVENC, x264 중 알아서 선택", "낮은 화질도 또렷하게 보이는 선명하게"],
           [("FIG:fig-auto-quality", 0, 0, "")]),
-         ("같이 하기", ["어댑터 하나에 자리 하나, 최대 네 자리(실험적)", "접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크", "링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다", "자리 링크로는 HOME과 캡처 버튼을 누를 수 없어, 친구가 게임을 끄거나 본체 메뉴를 열 수 없습니다", "링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음"],
+         ("같이 하기", ["어댑터 하나에 자리 하나, 기본은 최대 네 자리(실험적)", "접근 토큰이 있으면 관전 링크와 한 자리만 조작하는 링크", "링크로는 설정을 못 바꾸고, 링크를 지우면 그 링크로 들어온 모두가 끊깁니다", "자리 링크로는 HOME과 캡처 버튼을 누를 수 없어, 친구가 게임을 끄거나 본체 메뉴를 열 수 없습니다", "링크는 1시간·24시간·7일 뒤 만료되게 할 수 있음"],
           [("share-links.ko.webp", 1600, 720, "링크 공유 · Moonlight 화면: 관전 링크와 2P 링크, 복사와 지우기 버튼")]),
          ("패드 여러 개", ["패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다", "진동은 그 자리의 패드만 울려 자기 차례를 손으로 압니다", "패드 2개로 3~4명: 차례가 오면 맡은 패드가 그 자리로 넘어갑니다", "Chrome · Edge 에서는 화면을 누르지 않고 패드 버튼으로 시작"],
           [("FIG:fig-multipad", 0, 0, "")]),
@@ -226,9 +243,21 @@ T["ko"] = dict(
        ("인터넷에 열어 둬도 되나요?", "기본은 로그인이 없어서 8080 포트에 닿는 누구나 화면을 보고 입력을 보낼 수 있습니다. 집 LAN이나 개인 tailnet 안에 두세요. 접근 토큰을 설정하면 토큰을 아는 기기만 들어옵니다."),
        ("어떤 패드가 되나요?", "HTTPS에서 브라우저가 표준 게임패드로 인식하는 것이면 됩니다. iPad에서는 DualSense가 잘 맞습니다. HOME은 Create + Options이고, 진동은 화면 가장자리의 파란 깜빡임으로 대신합니다."),
        ("닌텐도의 공식 리모트 플레이 기능인가요?", "아닙니다. 닌텐도와 관계없는 독립 오픈 소스 프로젝트이며, 닌텐도의 승인이나 후원을 받지 않았습니다.")],
-  foot=[(WIKI + "/Home-ko", "위키"), (GUIDE, "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (GH, "GitHub"), (REL, f"릴리즈 v{VER}"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
+  foot=[(WIKI + "/Home-ko", "위키"), (GUIDE, "설치"), (WIKI + "/User-Guide-ko", "사용 방법"), (WIKI + "/Moonlight-ko", "Moonlight"), (API, "API"), (GH, "GitHub"), (REL, f"릴리즈 v{VER}"), (GH + "/blob/main/CHANGELOG.md", "변경 내역"), (GH + "/blob/main/LICENSE", "MIT 라이선스")],
   guide_title="switch2-remote 설치: 리눅스로 스위치2 리모트 플레이 하기",
   guide_desc="스위치2 리모트 플레이 서버를 꾸리는 순서입니다. 필요한 장비, Docker Compose로 설치, Switch 2와 페어링, HTTPS와 집 밖 접속, 업데이트, 설치 문제 해결을 다룹니다.",
+  api_title="API 문서: 내가 만든 웹 화면이나 앱으로 스위치2 조작하기 | switch2-remote",
+  api_desc="switch2-remote의 모든 주소와 WebSocket 메시지를 장비별로 정리했습니다. 영상, 버튼, 스틱, 움직임, 진동, 깨우기, Moonlight의 예시와 오류가 있고, OpenAPI 파일을 내려받을 수 있습니다.",
+  api_h1="API 문서",
+  api_lead="스위치2를 조작하는 웹 화면이나 앱을 직접 만들 수 있습니다. 서버가 받는 주소와 메시지를 장비별로 모두 정리했습니다.",
+  api_links=("openapi.json 내려받기", "동작하는 예제 보기"),
+  api_note="이 페이지에는 연결된 서버가 없어 API를 보여 주기만 하고 요청은 보내지 않습니다. 파일에는 WebSocket 메시지가 스키마로만 들어 있고, 사용 방법은 이 페이지에 있습니다.",
+  api_file=f"이 파일에는 WebSocket 메시지가 스키마로만 들어 있고(`SEND /ws#pair`는 `PairMessage`), 사용 방법은 [API 문서 페이지]({SITE}ko/api/)에 있습니다.",
+  api_nojs="이 목록은 JavaScript가 있어야 보입니다. 없으면 openapi.json을 여세요.",
+  ex_h="동작하는 예제",
+  ex_p="주소에 든 토큰으로 로그인하고, 영상을 보여 주고, 1P의 A 버튼을 누르는 페이지입니다. <code>index.html</code>로 저장하세요.",
+  ex_serve='페이지는 서버와 같은 주소에서 열려야 합니다. 가장 빠른 방법은 <a href="https://caddyserver.com">Caddy</a>이고, 페이지 옆에 <code>Caddyfile</code>이라는 파일을 둡니다.',
+  ex_run="파일에 서버 주소를 적고, 그 폴더에서 <code>caddy run</code>을 실행한 뒤 <code>http://localhost:8081/?k=&lt;토큰&gt;</code>을 엽니다. 서버에 <code>TOKEN</code>이 없으면 마지막 빗금 뒤는 뺍니다.",
   tm="Nintendo Switch, Joy-Con, Pro Controller는 닌텐도의 상표입니다. 이 프로젝트는 닌텐도와 제휴하거나 닌텐도의 보증·후원을 받지 않았습니다.",
 )
 
@@ -242,12 +271,12 @@ def fig_desc(name, ko):
     return re.search(r"<desc[^>]*>(.*?)</desc>", s, re.S).group(1)
 
 
-def head(L, guide=False):
-    """<head> and the page header. The home page and the installation guide share them; r leads from the page back to docs/."""
+def head(L, sub=""):
+    """<head> and the page header, shared by all pages. sub is the folder of the page, and r leads from the page back to docs/."""
     ko = L["lang"] == "ko"
-    r = L["root"] + ("../" if guide else "")
-    sub = "install/" if guide else ""
-    title, desc = (L["guide_title"], L["guide_desc"]) if guide else (L["title"], L["desc"])
+    r = L["root"] + ("../" if sub else "")
+    kind = {"": "", "install/": "guide_", "api/": "api_"}[sub]
+    title, desc = L[kind + "title"], L[kind + "desc"]
     other = r + ("" if ko else "ko/") + sub
     o = []
     a = o.append
@@ -262,7 +291,7 @@ def head(L, guide=False):
 <link rel="alternate" hreflang="en" href="{SITE}{sub}">
 <link rel="alternate" hreflang="ko" href="{SITE}ko/{sub}">
 <link rel="alternate" hreflang="x-default" href="{SITE}{sub}">
-<meta property="og:title" content="{esc(title) if guide else "switch2-remote"}">
+<meta property="og:title" content="{esc(title) if sub else "switch2-remote"}">
 <meta property="og:description" content="{esc(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{SITE}{"ko/" if ko else ""}{sub}">
@@ -274,17 +303,19 @@ def head(L, guide=False):
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="{r}assets/site.css">''')
-    if not guide:
-        a(f'<script src="{r}assets/keys.js" defer></script>')
+<link rel="stylesheet" href="{r}assets/{"api" if sub == "api/" else "site"}.css">''')
+    for js in {"": ["keys"], "api/": [SWAGGER + "/swagger-ui-bundle", "api"]}.get(sub, []):
+        a(f'<script src="{r}assets/{js}.js" defer></script>')
     a(f'''</head>
 <body>
 <a class="skip" href="#main">{L["skip"]}</a>
 <header class="wrap top">
-<a class="name" href="{"../" if guide else "./"}" translate="no">switch2-remote</a>
+<a class="name" href="{"../" if sub else "./"}" translate="no">switch2-remote</a>
 <nav aria-label="{"사이트" if ko else "Site"}">''')
     for href, t in L["nav"]:
-        a('<a href="./" aria-current="page">' + t + "</a>" if guide and href == "#install" else f'<a href="{href}">{t}</a>')
+        if sub and href == "#install":
+            href = GUIDE
+        a(f'<a href="{href}"{" aria-current=" + chr(34) + "page" + chr(34) if href[1:] + "/" == sub else ""}>{t}</a>')
     a(f'<a href="{other}" lang="{L["other_lang"]}" hreflang="{L["other_lang"]}">{L["other_label"]}</a>')
     a("</nav>\n</header>")
     return "\n".join(o)
@@ -313,7 +344,81 @@ def guide(L):
     body = re.sub(r"\{\{FIG:([\w-]+)\}\}", fig, body)
     for k, v in (("VER", VER), ("GH", GH), ("WIKI", WIKI)):
         body = body.replace("{{" + k + "}}", v)
-    return head(L, guide=True) + '\n<main id="main" class="wrap doc">\n' + body + "</main>\n" + foot(L)
+    return head(L, "install/") + '\n<main id="main" class="wrap doc">\n' + body + "</main>\n" + foot(L)
+
+
+def openapi(ko):
+    """openapi.yaml in one language, as the page shows it: x-ko-<key> replaces <key> in Korean and is left out in English."""
+    src = yaml.safe_load((Path(__file__).parent / "openapi.yaml").read_text(encoding="utf-8"))
+    tags = {t["name"]: t["x-ko-name"] for t in src["tags"]}
+
+    def pick(x):
+        if isinstance(x, list):
+            return [pick(v) for v in x]
+        if not isinstance(x, dict):
+            return x
+        for k in ("summary", "description"):
+            assert not isinstance(x.get(k), str) or "x-ko-" + k in x, f"no Korean text: {x[k]}"
+        out = {k: pick(v) for k, v in x.items() if not k.startswith("x-ko-")}
+        if ko:
+            out |= {k[5:]: v for k, v in x.items() if k.startswith("x-ko-")}
+            if "operationId" in x:
+                out["tags"] = [tags[t] for t in x["tags"]]
+        return out
+
+    spec = pick(src)
+    spec["info"]["version"] = VER
+    return spec
+
+
+def download(spec, L):
+    """Changes openapi() into the file for other tools. They refuse OpenAPI 3.2 and a # in a path, so this is 3.1.1 with the HTTP
+    addresses only, and each WebSocket message is a schema: SEND /ws#ping is PingMessage, and its answer is PingReply."""
+    schemas = spec["components"]["schemas"]
+    for path in [p for p in spec["paths"] if "#" in p]:
+        for method, op in spec["paths"].pop(path)["additionalOperations"].items():
+            body, answer = op.get("requestBody"), op["responses"]["default"]  # a message you receive has no body
+            for kind, text, part in (("Message", op["summary"], body or answer), ("Reply", answer.get("description"), answer if body else {})):
+                if "content" not in part:
+                    continue
+                media = part["content"]["application/json"]
+                schema = media["schema"]
+                if "$ref" in schema:
+                    schema = schemas.pop(schema["$ref"].rpartition("/")[2])
+                examples = [e["value"] for e in media["examples"].values()] if "examples" in media else [media["example"]]
+                name = op["operationId"].title().replace("_", "") + kind
+                schemas[name] = {"description": f"`{method} {path}`: {text}", **schema, "examples": examples}
+    paths = json.dumps(spec["paths"])
+    responses = spec["components"]["responses"]
+    for name in [r for r in responses if f'/responses/{r}"' not in paths]:
+        del responses[name]
+    server = spec["servers"][0]
+    server["url"] = server["url"].format(**{k: v["default"] for k, v in server.pop("variables").items()})
+    spec["openapi"] = "3.1.1"
+    spec["info"]["description"] = L["api_file"] + "\n\n" + spec["info"]["description"]
+    return spec
+
+
+def api(L):
+    """The API reference: Swagger UI (assets/api.js) shows the page.json next to the page, then comes api-example.html as text."""
+    code = lambda s: "<pre><code>" + esc(s.strip()).replace("'", "&#39;") + "</code></pre>"  # build() would curl the quotes
+    example = (Path(__file__).parent / "api-example.html").read_text(encoding="utf-8")
+    caddy = ":8081\n@server path /ws /whep /ice\nreverse_proxy @server <server-ip>:8080\nfile_server"
+    return head(L, "api/") + f'''
+<main id="main" class="wrap doc api">
+<h1>{L["api_h1"]}</h1>
+<p class="lead">{L["api_lead"]}</p>
+<div class="cta"><a class="btn primary" href="openapi.json" download>{L["api_links"][0]}</a><a class="btn" href="#example">{L["api_links"][1]}</a></div>
+<p class="meta">{L["api_note"]}</p>
+<div id="swagger-ui"><noscript><p>{L["api_nojs"]}</p></noscript></div>
+<h2 id="example">{L["ex_h"]}</h2>
+<p>{L["ex_p"]}</p>
+{code(example)}
+<p>{L["ex_serve"]}</p>
+{code(caddy)}
+<p>{L["ex_run"]}</p>
+</main>
+''' + foot(L)
 
 
 def page(L):
@@ -430,13 +535,16 @@ def page(L):
     return "\n".join(o)
 
 
-def build(html, dest, link):
+def build(html, dest):
     # SVG figures: real height from their viewBox, so the img box is right before load
     def fix(m):
         vb = re.search(r'viewBox="0 0 (\d+) (\d+)"', (REPO / "docs/images" / m.group(2)).read_text(encoding="utf-8")).groups()
         return f'src="{m.group(1)}" width="{vb[0]}" height="{vb[1]}"'
     html = re.sub(r'src="((?:\.\./)*images/(wiki/fig-[^"]+\.svg))" width="1200" height="0"', fix, html)
-    html = html.replace(f'href="{GUIDE}"', f'href="{link}"')
+    here = dest.removeprefix("ko/").rpartition("/")[0]  # "", "install" or "api"
+    for link in (GUIDE, API):
+        name = link[1:]
+        html = html.replace(f'href="{link}"', f'href="{"./" if name == here else ("../" if here else "") + name + "/"}"')
     top, body = html.split("<body>")  # search engines read the title and description, so those keep plain spaces
     body = body.replace("Switch 2", "Switch&nbsp;2")
     html = top + "<body>" + body
@@ -447,13 +555,21 @@ def build(html, dest, link):
     print(out, len(html))
 
 
+def save(spec, dest):
+    (REPO / "docs" / dest).write_text(json.dumps(spec, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 for L in T.values():
     d = "ko/" if L["lang"] == "ko" else ""
-    build(page(L), d + "index.html", "install/")
-    build(guide(L), d + "install/index.html", "./")
+    build(page(L), d + "index.html")
+    build(guide(L), d + "install/index.html")
+    build(api(L), d + "api/index.html")
+    spec = openapi(bool(d))
+    save(spec, d + "api/page.json")
+    save(download(spec, L), d + "api/openapi.json")
 
 alts = lambda sub: "".join(f'<xhtml:link rel="alternate" hreflang="{h}" href="{SITE}{d}{sub}"/>' for h, d in (("en", ""), ("ko", "ko/"), ("x-default", "")))
-urls = "".join(f"<url><loc>{SITE}{d}{sub}</loc>{alts(sub)}</url>\n" for sub in ("", "install/") for d in ("", "ko/"))
+urls = "".join(f"<url><loc>{SITE}{d}{sub}</loc>{alts(sub)}</url>\n" for sub in ("", "install/", "api/") for d in ("", "ko/"))
 (REPO / "docs/sitemap.xml").write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 {urls}</urlset>

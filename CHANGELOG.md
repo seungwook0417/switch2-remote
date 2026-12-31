@@ -11,6 +11,9 @@
 - `THIRD_PARTY_NOTICES.md` in `nxbt/` and `moonlight-bridge/`, also inside the images: code by others, the license of each package, and where to get the source code. The AMD notice for the Sharpen filter was missing
 - Screenshots in the README and the Wiki show a drawn picture instead of game covers
 
+### Fixed
+- In the Moonlight app, an idle gamepad no longer moves to a seat because the Switch buzzes that seat once as it connects. Rumble on a seat now counts as a turn from 5 seconds after it connects, as in the browser since v0.8.1
+
 ## v0.8.1 — 2026-12-28
 
 ### Changed

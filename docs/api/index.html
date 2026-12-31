@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API reference: control the Switch 2 from your own page or app | switch2-remote</title>
+<meta name="description" content="Every address and WebSocket message of switch2-remote, grouped by device, with examples and errors: picture, buttons, sticks, motion, rumble, wake and Moonlight. With an OpenAPI file to download.">
+<link rel="canonical" href="https://seungwook0417.github.io/switch2-remote/api/">
+<link rel="alternate" hreflang="en" href="https://seungwook0417.github.io/switch2-remote/api/">
+<link rel="alternate" hreflang="ko" href="https://seungwook0417.github.io/switch2-remote/ko/api/">
+<link rel="alternate" hreflang="x-default" href="https://seungwook0417.github.io/switch2-remote/api/">
+<meta property="og:title" content="API reference: control the Switch 2 from your own page or app | switch2-remote">
+<meta property="og:description" content="Every address and WebSocket message of switch2-remote, grouped by device, with examples and errors: picture, buttons, sticks, motion, rumble, wake and Moonlight. With an OpenAPI file to download.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://seungwook0417.github.io/switch2-remote/api/">
+<meta property="og:image" content="https://seungwook0417.github.io/switch2-remote/images/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="switch2-remote: One Switch 2, played from anywhere. A docked Switch 2 connects over HDMI and Bluetooth to a small Linux host, streaming WebRTC video to a phone browser.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="../assets/api.css">
+<script src="../assets/swagger-ui-5.36.0/swagger-ui-bundle.js" defer></script>
+<script src="../assets/api.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+<a class="name" href="../" translate="no">switch2-remote</a>
+<nav aria-label="Site">
+<a href="../install/">Install</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
+<a href="./" aria-current="page">API</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="../ko/api/" lang="ko" hreflang="ko">한국어</a>
+</nav>
+</header>
+<main id="main" class="wrap doc api">
+<h1>API reference</h1>
+<p class="lead">Build your own page or app for the Switch&nbsp;2. Here is every address and message the server takes, grouped by device.</p>
+<div class="cta"><a class="btn primary" href="openapi.json" download>Download openapi.json</a><a class="btn" href="#example">See a working example</a></div>
+<p class="meta">This page has no server behind it, so it shows the API but does not send requests. The file has the WebSocket messages only as schemas; how to use them is on this page.</p>
+<div id="swagger-ui"><noscript><p>This list needs JavaScript. Without it, open openapi.json.</p></noscript></div>
+<h2 id="example">A working example</h2>
+<p>This page signs in with the token in its own address, shows the picture, and presses A on 1P. Save it as <code>index.html</code>.</p>
+<pre><code>&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;My remote&lt;/title&gt;
+&lt;video autoplay muted playsinline controls width=&quot;640&quot;&gt;&lt;/video&gt;
+&lt;p&gt;&lt;button&gt;Press A&lt;/button&gt; &lt;output&gt;Connecting&lt;/output&gt;&lt;/p&gt;
+&lt;script type=&quot;module&quot;&gt;
+const [video, button, output] = [&quot;video&quot;, &quot;button&quot;, &quot;output&quot;].map((name) =&gt; document.querySelector(name));
+
+// 1. Sign in: the token comes from the address of this page, ?k=&lt;token&gt;
+const token = new URLSearchParams(location.search).get(&quot;k&quot;) ?? &quot;&quot;;
+const api = (path) =&gt; `${path}?k=${encodeURIComponent(token)}`;
+const ws = new WebSocket(location.origin.replace(&quot;http&quot;, &quot;ws&quot;) + api(&quot;/ws&quot;));
+ws.onmessage = ({ data }) =&gt; {
+  const message = JSON.parse(data);
+  if (message.denied) output.value = &quot;The token is wrong&quot;;
+  if (message.slots) output.value = `1P is ${message.slots[0].state}`;
+};
+ws.onclose = () =&gt; { output.value += &quot; (disconnected)&quot;; };
+
+// 2. Show the picture
+const show = async () =&gt; {
+  const ice = await fetch(api(&quot;/ice&quot;));
+  if (!ice.ok) return; // wrong token
+  const pc = new RTCPeerConnection({ iceServers: await ice.json() });
+  pc.ontrack = ({ streams }) =&gt; { video.srcObject = streams[0]; };
+  pc.addTransceiver(&quot;video&quot;, { direction: &quot;recvonly&quot; });
+  pc.addTransceiver(&quot;audio&quot;, { direction: &quot;recvonly&quot; });
+  await pc.setLocalDescription();
+  await new Promise((done) =&gt; {
+    pc.onicegatheringstatechange = () =&gt; pc.iceGatheringState === &quot;complete&quot; &amp;&amp; done();
+    setTimeout(done, 2000);
+  });
+  const answer = await fetch(api(&quot;/whep&quot;), {
+    method: &quot;POST&quot;,
+    headers: { &quot;Content-Type&quot;: &quot;application/sdp&quot; },
+    body: pc.localDescription.sdp,
+  });
+  if (answer.ok) await pc.setRemoteDescription({ type: &quot;answer&quot;, sdp: await answer.text() });
+  else console.error(&quot;No picture:&quot;, answer.status, await answer.text());
+};
+show();
+
+// 3. Press A on 1P for a moment. To hold a button, send the same message again every 100 ms.
+const press = (b) =&gt; ws.send(JSON.stringify({ b, l: [0, 0], r: [0, 0], s: 0 }));
+button.onclick = () =&gt; {
+  press([&quot;A&quot;]);
+  setTimeout(press, 100, []);
+};
+&lt;/script&gt;</code></pre>
+<p>The page has to come from the same address as the server. The quickest way is <a href="https://caddyserver.com">Caddy</a> with a file named <code>Caddyfile</code> next to the page:</p>
+<pre><code>:8081
+@server path /ws /whep /ice
+reverse_proxy @server &lt;server-ip&gt;:8080
+file_server</code></pre>
+<p>Put the address of your server into the file, run <code>caddy run</code> in that folder and open <code>http://localhost:8081/?k=&lt;token&gt;</code>. If the server has no <code>TOKEN</code>, leave out everything after the slash.</p>
+</main>
+<footer class="wrap">
+<nav aria-label="Documentation">
+<a href="https://github.com/seungwook0417/switch2-remote/wiki">Wiki</a>
+<a href="../install/">Installation</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
+<a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
+<a href="./">API</a>
+<a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
+<a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.8.1">Release v0.8.1</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">Changelog</a>
+<a href="https://github.com/seungwook0417/switch2-remote/blob/main/LICENSE">MIT License</a>
+</nav>
+<p>Nintendo Switch, Joy-Con, and Pro Controller are trademarks of Nintendo. This project is not affiliated with, endorsed by, or sponsored by Nintendo.</p>
+</footer>
+</body>
+</html>

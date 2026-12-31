@@ -88,7 +88,7 @@ Choose one of the following to add HTTPS:
   sudo tailscale serve --bg http://127.0.0.1:8080
   ```
 
-- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws`, `/whep`, and `/ice` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
+- **Reverse proxy** (Caddy, nginx, etc.): Proxy HTTPS (including WebSocket upgrades on `/ws`) to `http://127.0.0.1:8080` and keep `8189/udp` (WebRTC media) and host UDP reachable for the `aiortc` input DataChannel (if UDP is blocked, input falls back to `/ws`). If accessible outside your LAN, require authentication at the proxy. The bridge refuses `/ws`, `/whep`, `/ice`, `/diag`, and `/diag/bundle` requests sent by pages from other sites (403 when the request `Origin` differs from `Host`), so the proxy must pass the original `Host` through or add `X-Forwarded-Host` (nginx: `proxy_set_header Host $host;`).
 
 ## Access from outside your home
 
@@ -172,7 +172,7 @@ If a host firewall is on, allow these from your LAN or tailnet: `47984/tcp` and 
 
 Seats follow the Moonlight controller number: controller 1 is the first free seat, controller 2 the next, up to the number of Bluetooth adapters. A gamepad that disconnects and reconnects gets its number, and so its seat, back. Seats taken by browsers are skipped while free ones remain. Rumble goes only to the gamepad on that seat.
 
-One gamepad can play several seats: hold − and press L / R to reach a seat (the same shortcut as in the browser) and press any button there. Unlike in the browser, the shortcut still reaches free seats after that. The gamepad buzzes the seat number when it moves, and while it is idle it moves to its seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). Set `TURN_FOLLOW=0` to stop the automatic moves. The shortcut goes to the next free seat. When no seat is free, it swaps with another Moonlight gamepad, and only when there is none it joins a seat a browser is playing. Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
+One gamepad can play several seats: hold − and press L / R to reach a seat (the same shortcut as in the browser) and press any button there. Unlike in the browser, the shortcut still reaches free seats after that. The gamepad buzzes the seat number when it moves, and while it is idle it moves to its seat that rumbles ([how it decides](usage.md#multiple-players-experimental)). Unlike in the browser, this is on from the start, and a single gamepad too moves only between the seats where you pressed a button. Set `TURN_FOLLOW=0` to stop the automatic moves. The shortcut goes to the next free seat. When no seat is free, it swaps with another Moonlight gamepad, and only when there is none it joins a seat a browser is playing. Wolf does not tell the bridge the controller number, so the bridge counts the same way Moonlight does (lowest free number); it writes the numbers down (volume `bridge`), so the gamepads keep their seats when `moonlight-bridge` restarts mid-session. A sideways Joy-Con seat works as well: the server turns the input the same way it does for a browser.
 
 ### What is different from the browser
 
@@ -214,7 +214,7 @@ With a token set, only devices that know it can watch and control. It is off by 
 2. On each device, open the address once with the token appended: `http://<server-ip>:8080/?k=<token>`. The browser stores the token and removes it from the address bar, so afterwards the plain address or the home screen app works (open it once in the same browser before adding it to the home screen).
 3. Without a token, or with a wrong one, the status line at the top left shows `Access token required`. After changing the token, open the new address once on each device.
 
-The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws`, `/whep`, `/ice`, and `/diag` only; the static page still loads.
+The token travels in the address, so on plain `http://` other devices on the same network can read it. Use HTTPS when connecting from outside your network. The token guards `/ws`, `/whep`, `/ice`, `/diag`, and `/diag/bundle` only; the static page still loads.
 
 ### Links for Friends (Watch / Seat)
 
@@ -226,7 +226,7 @@ The token above gives full control: input on every seat, settings, pairing. To l
 | **Play 1P** to **Play 4P** | Video and sound, input on that seat only | Input on other seats, the HOME and Capture Buttons, change settings |
 
 - Only someone who opened the page with `TOKEN` (the admin) can create, copy, and delete links. Each link gets its own random token: `http://<server-ip>:8080/?k=<link token>`.
-- The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, and `/diag` are refused for link users. Their screen hides what they cannot use.
+- The server enforces the role, not just the page: input over WebSocket and DataChannel, quality, low-latency encoding, auto quality, controller type, re-pairing, reconnect, wake, `/diag`, and `/diag/bundle` are refused for link users. Their screen hides what they cannot use.
 - Only the admin can press the HOME and Capture Buttons. On a seat link the server drops those two buttons from the input (touch, keyboard, and gamepad alike) and passes the rest, so a friend cannot leave the game, open the console menu, or take screenshots. The on-screen controller does not show them.
 - A link can expire: pick **1 hour**, **24 hours**, **7 days**, or **Never** (the default) when you create it. The list shows the time left. At the expiry time the server deletes the link and disconnects everyone using it, the same way as **Delete**. The time is counted on the server's clock, so keep the host's clock right. Links created before this option have no expiry.
 - Deleting a link disconnects everyone who came in through it (input and video) and the link stops working. Links are stored in `/config/links` and survive restarts. Up to 32 links.

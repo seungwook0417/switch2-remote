@@ -31,6 +31,7 @@
 <a href="./" aria-current="page">Install</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
+<a href="../api/">API</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="../ko/install/" lang="ko" hreflang="ko">한국어</a>
 </nav>
@@ -64,7 +65,7 @@
 <ul>
 <li><strong>GPU with H.264 encoding.</strong> Intel (tested), AMD, or NVIDIA. The encoder picks it by itself, and without one the CPU encodes. NVIDIA needs one more step: see <a href="https://github.com/seungwook0417/switch2-remote/blob/main/docs/configuration.md#video-encoder">Video Encoder</a>.</li>
 <li><strong>HTTPS.</strong> Browsers need it for physical gamepads, keeping the screen on, and tilt control. See <a href="#https">below</a>.</li>
-<li><strong>More Bluetooth adapters.</strong> One per extra player, up to four seats (experimental).</li>
+<li><strong>More Bluetooth adapters.</strong> One per extra player, up to four seats by default (experimental).</li>
 <li><strong>Bluetooth 5.0 adapter with extended advertising.</strong> Only for <a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide#wake-the-switch-2">Wake Switch</a>.</li>
 </ul>
 <p>Before you pick the host, know that the <code>nxbt</code> container takes the Bluetooth adapter over completely: other Bluetooth devices on that host disconnect. It also runs with <code>network_mode: host</code> and <code>privileged: true</code> to reach the adapter. A dedicated host or adapter is best. You do not need a third-party controller adapter, an HDMI dummy plug, or a gaming PC running Sunshine.</p>
@@ -176,6 +177,7 @@ docker compose up -d --build --remove-orphans</code></pre>
 <a href="./">Installation</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/User-Guide">How to use it</a>
 <a href="https://github.com/seungwook0417/switch2-remote/wiki/Moonlight">Moonlight</a>
+<a href="../api/">API</a>
 <a href="https://github.com/seungwook0417/switch2-remote">GitHub</a>
 <a href="https://github.com/seungwook0417/switch2-remote/releases/tag/v0.8.1">Release v0.8.1</a>
 <a href="https://github.com/seungwook0417/switch2-remote/blob/main/CHANGELOG.md">Changelog</a>

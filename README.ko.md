@@ -8,7 +8,7 @@
 
 [![release](https://img.shields.io/github/v/release/seungwook0417/switch2-remote)](https://github.com/seungwook0417/switch2-remote/releases/latest) [![test](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml/badge.svg)](https://github.com/seungwook0417/switch2-remote/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://seungwook0417.github.io/switch2-remote/ko/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
+**[사용 방법: 위키의 단계별 안내](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)** · [설치](https://seungwook0417.github.io/switch2-remote/ko/install/) · [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko) · [API](https://seungwook0417.github.io/switch2-remote/ko/api/) · [위키 홈](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko) · [프로젝트 사이트](https://seungwook0417.github.io/switch2-remote/ko/) · [문서](#문서)
 
 <p align="center"><a href="docs/media/demo.mp4"><img src="docs/images/demo.webp" alt="34초 데모: 브라우저에서 Switch 2 HOME 메뉴를 조작하고, 설정에서 키보드 배치와 Moonlight 페어링을 본 뒤, Moonlight 앱에서 같은 스위치를 엽니다. 게임 그림과 사용자 아이콘은 흐리게 가렸습니다." width="820"></a><br><sub>34초 데모, 게임 그림은 흐리게 가렸습니다. <a href="docs/media/demo.mp4">더 선명한 MP4로 보기</a>.</sub></p>
 
@@ -50,7 +50,7 @@ HOME은 **Create + Options** 동시 입력이고, iPad Safari에서는 패드 �
 
 ## 주요 기능
 
-- **수신기 없이 블루투스 컨트롤러로**: [NXBT](https://github.com/Brikwerk/nxbt)로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 에뮬레이션합니다. 블루투스 어댑터 하나당 한 자리, 최대 4자리(실험적).
+- **수신기 없이 블루투스 컨트롤러로**: [NXBT](https://github.com/Brikwerk/nxbt)로 Pro 컨트롤러 또는 옆으로 잡은 조이콘 L·R을 에뮬레이션합니다. 블루투스 어댑터 하나당 한 자리, 기본은 최대 4자리(실험적).
 - **1080p60 영상과 소리를 WebRTC로**: H.264(Intel/AMD VAAPI, NVIDIA NVENC, CPU x264 중 자동 선택)와 Opus, 화질 프리셋 5단계, 저지연 인코딩, 수신 버퍼 선택.
 - **입력 방법은 자유롭게**: 물리 게임패드, 화면 터치 컨트롤러, 키보드, 버튼 재지정. 폰에서는 진동과 기울여 조작.
 - **패드 여러 개**: 패드는 붙는 순서대로 1P · 2P · 3P 를 받고 그 자리를 기억합니다. 진동은 그 자리의 패드만 울려 자기 차례를 손으로 알 수 있고, 패드 2개로 3~4명이 번갈아 할 때는 패드가 차례를 따라 맡은 자리로 옮겨 갑니다. Chrome · Edge 에서는 시작 화면에서 패드 버튼으로도 시작합니다. [여러 명 플레이](docs/usage.ko.md#여러-명-플레이-실험적) 참고.
@@ -127,7 +127,7 @@ docker compose up -d --build --remove-orphans
 
 ## 문서
 
-단계별 [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/)는 프로젝트 사이트에, [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)와 [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko)는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 참고 문서는 이 저장소에 있습니다.
+단계별 [설치 안내](https://seungwook0417.github.io/switch2-remote/ko/install/)와 웹 화면이나 앱을 직접 만들 때 보는 [API 문서](https://seungwook0417.github.io/switch2-remote/ko/api/)는 프로젝트 사이트에, [사용 설명서](https://github.com/seungwook0417/switch2-remote/wiki/User-Guide-ko)와 [Moonlight](https://github.com/seungwook0417/switch2-remote/wiki/Moonlight-ko)는 [위키](https://github.com/seungwook0417/switch2-remote/wiki/Home-ko)에 있습니다. 참고 문서는 이 저장소에 있습니다.
 
 - [사용법](docs/usage.ko.md): 조작, 설정 항목 전체, 키보드 매핑, 버튼 재지정, 컨트롤러 종류, 여러 명 플레이, 진동, 모션
 - [설정](docs/configuration.ko.md)과 [`.env.example`](.env.example): 환경변수, 볼륨, 포트, HTTPS, 집 밖에서 접속, Moonlight로 연결, 접속 토큰, 친구에게 줄 링크, 영상 인코더(Intel · AMD · NVIDIA · CPU)
